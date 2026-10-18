@@ -116,31 +116,44 @@ AI-Delivery-Squad/
    │   └─ Trích xuất input từ: Prompt CLI | File .docx | File .xlsx
    │   └─ Kết quả: Chuỗi Markdown chuẩn hóa -> Gán vào state["raw_input"]
    │
-   ├─► STEP 2: Tech Lead Planning (src/nodes/planner.py)
-   │   └─ Đọc: state["raw_input"] + rules/tech_lead_rules.md + knowledge/architecture.md
-   │   └─ Hành động: Phân tích kiến trúc, chia task, viết Acceptance Criteria
-   │   └─ Kết quả: Gán vào state["spec_and_tasks"]
+   ├─► STEP 2: Requirements Analysis (src/nodes/pm.py)
+   │   └─ Đọc: state["raw_input"] + rules/pm_rules.md
+   │   └─ Hành động: Bóc tách In/Out Scope, Agile User Stories, Ma trận Business Rules, Business AC
+   │   └─ Kết quả: Gán vào state["prd_and_stories"]
    │
-   ├─► STEP 3: Developer Implementation (src/nodes/developer.py) ◄──────────────┐
-   │   └─ Đọc: state["spec_and_tasks"] + rules/coding_standards.md             │
-   │   └─ Đọc thêm: state["review_feedback"] (nếu là vòng sửa lỗi)             │ (FAILED &
-   │   └─ Hành động: Viết mã nguồn hoàn chỉnh + viết Unit Test tương ứng       │  retries < 3)
-   │   └─ Kết quả: Gán state["source_code"], state["test_code"], retries += 1  │
+   ├─► STEP 3: Tech Lead Draft Spec (src/nodes/planner.py)
+   │   └─ Đọc: state["prd_and_stories"] + rules/tech_lead_rules.md + rules/database_standards.md
+   │   └─ Hành động: Lập Draft Spec, Data Model (DDL), phân phối TASK-DB-XX cho Dev & AC-DB-XX cho QA
+   │   └─ Kết quả: Gán vào state["draft_spec"]
+   │
+   ├─► STEP 4: Debate Room & Consensus (src/nodes/debate.py)
+   │   └─ Đọc: state["prd_and_stories"] + state["draft_spec"] + rules/debate_rules.md
+   │   └─ Hành động: PM Critic (Check Scope) + Dev Critic (Check Feasibility) -> Tech Lead Refinement
+   │   └─ Kết quả: Gán state["debate_minutes"] và chốt state["approved_spec"]
+   │
+   ├─► STEP 5: Developer Implementation (src/nodes/developer.py) ◄──────────────┐
+   │   └─ Đọc: state["approved_spec"] + rules/coding_standards.md               │
+   │           + rules/testing_standards.md + rules/database_standards.md       │
+   │   └─ Đọc thêm: state["review_feedback"] (nếu là vòng sửa lỗi)              │ (FAILED &
+   │   └─ Hành động: Viết FE/BE, Reversible Migrations (V.../U...), Unit Test   │  retries < 3)
+   │   └─ Kết quả: Gán state["source_code"], state["test_code"],                 │
+   │               state["db_migration_code"], iteration_count += 1             │
    │                                                                            │
-   ├─► STEP 4: Code Review (src/nodes/reviewer.py)                              │
-   │   └─ Đọc: source_code + test_code + spec_and_tasks + review_checklist.md │
-   │   └─ Hành động: Đánh giá khắt khe, trả về Structured Output Pydantic      │
-   │   └─ Kết quả: state["review_status"] = "PASSED" | "FAILED"                │
-   │               state["review_feedback"] = "Các điểm cần sửa..."            │
+   ├─► STEP 6: Quality Gate & Review (src/nodes/reviewer.py)                    │
+   │   └─ Đọc: source_code + test_code + db_migration_code + approved_spec      │
+   │           + rules/review_checklist.md                                      │
+   │   └─ Hành động: Chấm điểm 100đ, phân loại [BLOCKER] vs [NIT]               │
+   │   └─ Kết quả: state["review_status"] = "PASSED" | "FAILED"                 │
+   │               state["review_feedback"] = "Chi tiết điểm và lỗi cần sửa..." │
    │                                                                            │
-   ├─► STEP 5: Conditional Branching (src/graph.py)                             │
+   ├─► Phân nhánh điều kiện (src/graph.py)                                      │
    │   ├─ Nếu FAILED và retries < 3 ───────────────────────────────────────────┘
-   │   ├─ Nếu FAILED và retries >= 3 ─► Abort / Báo cáo cần can thiệp thủ công
+   │   ├─ Nếu FAILED và retries >= 3 ─► Abort / Báo cáo cần can thiệp thủ công (Escalate)
    │   └─ Nếu PASSED ─────────────────► Tiến hành xuất Artifacts
    │
-   └─► STEP 6: Artifact Export & CLI Report (main.py)
-       └─ Ghi mã nguồn và test ra thư mục output/
-       └─ In báo cáo tổng kết hoàn thành dự án ra màn hình
+   └─► STEP 7: Artifact Export & Delivery Report (main.py / server.py)
+       └─ Ghi mã nguồn, test, script migration SQL ra thư mục output/
+       └─ Tạo DELIVERY_REPORT.md và stream logs thời gian thực tới Web UI / Terminal
 ```
 
 ---
