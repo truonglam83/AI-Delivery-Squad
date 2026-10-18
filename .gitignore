@@ -1,0 +1,19 @@
+# Python environment
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# Environment Variables
+.env
+
+# Project Output
+output/
+
+# macOS & IDE
+.DS_Store
+.vscode/
+.idea/
