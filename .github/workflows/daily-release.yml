@@ -1,0 +1,68 @@
+name: Daily release (develop -> main)
+
+# Mỗi ngày 1 lần: nếu develop có commit mới so với main, chạy test,
+# merge develop vào main, gắn tag vYYYY.MM.DD và tạo GitHub Release.
+# Lưu ý: workflow có lịch (schedule) chỉ chạy từ file nằm trên nhánh mặc định (main).
+on:
+  schedule:
+    - cron: "0 17 * * *" # 17:00 UTC = 00:00 giờ Việt Nam
+  workflow_dispatch: {}  # cho phép bấm chạy tay trong tab Actions
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Kiểm tra develop có gì mới
+        id: diff
+        run: |
+          git fetch origin main develop
+          AHEAD=$(git rev-list --count origin/main..origin/develop)
+          echo "ahead=$AHEAD" >> "$GITHUB_OUTPUT"
+          echo "develop đi trước main $AHEAD commit"
+
+      - name: Chạy test trên develop
+        if: steps.diff.outputs.ahead != '0'
+        run: |
+          git checkout -q origin/develop
+          pip install -q -r requirements.txt
+          python -m pytest -q tests
+
+      - name: Merge develop vào main
+        if: steps.diff.outputs.ahead != '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -B main origin/main
+          git merge --no-ff origin/develop -m "Release $(date -u +%Y.%m.%d): merge develop vào main"
+          git push origin main
+
+      - name: Gắn tag và tạo Release
+        if: steps.diff.outputs.ahead != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(date -u +%Y.%m.%d)"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            TAG="$TAG.$(date -u +%H%M)"
+          fi
+          git tag "$TAG"
+          git push origin "$TAG"
+          gh release create "$TAG" --target main --title "$TAG" --generate-notes
+
+      - name: Đồng bộ main về develop
+        if: steps.diff.outputs.ahead != '0'
+        run: |
+          git checkout -q -B develop origin/develop
+          git merge --ff-only main
+          git push origin develop
