@@ -272,3 +272,16 @@ def test_test_report_xlsx_embeds_boxed_screenshots(tmp_path):
     ws = load_workbook(rep.report_xlsx)["Test case"]
     assert ws["M1"].value == "Evidence" and ws["A2"].value == "TC-001" and ws["J3"].value == "pass"
     assert len(ws._images) == 1 and ws["M3"].value == "https://x/TC-002.png"
+
+
+def test_solution_proposal_message_is_a_letter_to_lead():
+    from src.contracts.artifacts import SolutionProposal
+
+    base = dict(task_id="TASK-001", approach="Thêm calculator và endpoint mới cho thuế",
+                files=[{"path": "src/tax.py", "change": "add", "reason": "logic"}], impact="low", impact_reasons=["ít file"])
+    ok = SolutionProposal(**base, message="Dear @lam,\n\nEm định thêm calculator, nhờ anh duyệt hướng làm.\n\nThanks,\nAn")
+    assert ok.message.startswith("Dear @lam")
+    with pytest.raises(ValidationError, match="Dear"):
+        SolutionProposal(**base, message="Em định thêm calculator, nhờ anh duyệt.\nThanks,\nAn")
+    with pytest.raises(ValidationError, match="Thanks"):
+        SolutionProposal(**base, message="Dear @lam,\nEm định thêm calculator, nhờ anh duyệt.\nThanks,")

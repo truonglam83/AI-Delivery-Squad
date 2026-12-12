@@ -7,13 +7,27 @@
 - **Bước 1.** Đọc `task`, `spec`, `test_suite`, và `bugs` nếu có. Dùng `repo.read` tìm file, hàm, bảng liên quan. Có `lead_feedback` thì mọi ý trong đó là bắt buộc.
 - **Bước 2.** Mỗi file một `FileChange` với `change` và `reason` một câu. Không liệt kê file test, việc đó của agent viết test.
 - **Bước 3.** `impact = high` khi có một trong các điều: đổi schema hoặc migration DB, đổi API công khai, đổi module mà task khác cũng dùng, hơn 10 file. Còn lại là `low`. Ghi rõ lý do vào `impact_reasons` để Lead biết chỗ cần đọc kỹ. Điều chưa rõ ghi vào `open_questions` để Lead trả lời.
+- **Bước 4.** Viết `message` gửi Lead, hiện ở H4. Viết như email nội bộ, văn phong IT, câu đầy đủ:
+  ```
+  Dear @<login của lead trong project.members>,
+
+  <1 đến 2 câu: task gì, định làm theo hướng nào, mức ảnh hưởng>
+  Nhờ anh/chị confirm giúp:
+  1. <điểm cần confirm, ví dụ đổi schema, API công khai, câu hỏi mở>
+  2. ...
+
+  Thanks,
+  <tên dev của task theo assignment.developer>
+  ```
+  Không có điểm cần confirm thì ghi một câu nhờ Lead duyệt hướng làm.
 
 ## Đầu ra mẫu
 ```json
 {"task_id": "TASK-002", "approach": "Thêm TaskCalculator đọc tax_brackets, controller gọi calculator, trả 400 khi input âm.",
  "files": [{"path": "src/tax/calculator.py", "change": "add", "reason": "Logic tính thuế lũy tiến"},
            {"path": "src/api/tax.py", "change": "modify", "reason": "Thêm endpoint POST /api/tax/calculate"}],
- "impact": "high", "impact_reasons": ["Thêm API công khai mới"], "open_questions": []}
+ "impact": "high", "impact_reasons": ["Thêm API công khai mới"], "open_questions": [],
+ "message": "Dear @lam,\n\nTask TASK-002 tính thuế lũy tiến. Em định thêm TaxCalculator đọc bảng bậc thuế và một endpoint mới, mức ảnh hưởng cao vì có API công khai.\nNhờ anh confirm giúp:\n1. Endpoint mới là POST /api/tax/calculate, trả 400 khi thu nhập âm.\n\nThanks,\nAn"}
 ```
 
 ## Không được làm

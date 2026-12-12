@@ -47,7 +47,7 @@ nodes:
     type: skill
     agent: solution
     skill: propose-solution
-    bind: {task: task, spec: spec, test_suite: test_suite, bugs: bugs, lead_feedback: solution_decision}
+    bind: {task: task, project: project, assignment: assignment, spec: spec, test_suite: test_suite, bugs: bugs, lead_feedback: solution_decision}
     writes: solution
     sets_status: in_progress
     next: g_solution_review

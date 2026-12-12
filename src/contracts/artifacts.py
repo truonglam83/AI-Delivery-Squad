@@ -144,6 +144,16 @@ def parse_decision(text: str) -> str:
     return parse_review(text)[0]
 
 
+def _check_letter(text: str, what: str) -> None:
+    """Thư nội bộ: mở đầu 'Dear @<login>,' mention người cần đọc, kết thúc 'Thanks,' rồi tên người gửi."""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines or not re.match(r"^Dear @[\w.-]+", lines[0].strip()):
+        raise ValueError(f"{what} phải mở đầu bằng 'Dear @<login>,' mention người cần đọc")
+    idx = next((i for i, ln in enumerate(lines) if re.match(r"^Thanks,\s*$", ln.strip())), None)
+    if idx is None or idx == len(lines) - 1:
+        raise ValueError(f"{what} phải kết thúc bằng 'Thanks,' và tên người gửi")
+
+
 class GateDecision(Contract):
     gate_id: str
     decision: Decision
@@ -191,11 +201,7 @@ class GateReviewDraft(Contract):
             raise ValueError("Text phải có mục 'Nội dung:'")
         if not content:
             raise ValueError("Mục 'Nội dung:' không được rỗng")
-        first = content.splitlines()[0].strip()
-        if not re.match(r"^Dear @[\w.-]+", first):
-            raise ValueError("Nội dung phải mở đầu bằng 'Dear @<login>,' mention người làm bước tiếp theo")
-        if not re.search(r"^Thanks,\s*$", content, re.MULTILINE):
-            raise ValueError("Nội dung phải kết thúc bằng 'Thanks,' và tên người duyệt")
+        _check_letter(content, "Nội dung")
         if self.recommendation == "approve" and any(f.blocking for f in self.findings):
             raise ValueError("Có góp ý chặn thì không được đề xuất Approve")
         return self
@@ -546,11 +552,13 @@ class SolutionProposal(Contract):
         description="high khi đổi schema DB, API công khai, code dùng chung hoặc > 10 file")
     impact_reasons: list[str] = Field(min_length=1)
     open_questions: list[str] = []
+    message: str = Field(min_length=20, description="Thư gửi Lead hiện ở H4: 'Dear @<lead>,', tóm tắt hướng làm, điểm cần Lead confirm (đánh số), 'Thanks,' và tên dev của task")
 
     @model_validator(mode="after")
     def _impact(self) -> "SolutionProposal":
         if len(self.files) > 10 and self.impact == "low":
             raise ValueError("Đổi hơn 10 file thì impact phải là high")
+        _check_letter(self.message, "message")
         return self
 
 
