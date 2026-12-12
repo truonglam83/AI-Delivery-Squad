@@ -398,8 +398,8 @@ class FileChange(Contract):
     reason: str = Field(min_length=5)
 
 
-class ChangePlan(Contract):
-    """Kế hoạch đổi code do agent chỉ-đọc lập trước khi code (giống units.md)."""
+class SolutionProposal(Contract):
+    """Đề xuất hướng xử lý do agent chỉ đọc lập, Lead duyệt ở H4 trước khi viết test và code."""
 
     task_id: str = Field(pattern=TASK_ID)
     approach: str = Field(min_length=20)
@@ -410,7 +410,7 @@ class ChangePlan(Contract):
     open_questions: list[str] = []
 
     @model_validator(mode="after")
-    def _impact(self) -> "ChangePlan":
+    def _impact(self) -> "SolutionProposal":
         if len(self.files) > 10 and self.impact == "low":
             raise ValueError("Đổi hơn 10 file thì impact phải là high")
         return self
@@ -526,6 +526,6 @@ CONTRACTS: dict[str, type[Contract]] = {
         ProjectConfig, GateDecision, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
         RequirementsPackage, TechSpec, Task, TaskPlan, PublishedIssue, IssueSet, Assignment,
         AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, BugIssueSet, ImplementationResult,
-        PullRequestRef, ReviewResult, MergeResult, CloseResult, ChangePlan, TestCodeResult,
+        PullRequestRef, ReviewResult, MergeResult, CloseResult, SolutionProposal, TestCodeResult,
     ]
 }

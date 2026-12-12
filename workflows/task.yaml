@@ -1,6 +1,6 @@
 id: task
 version: 1.0.0
-description: Vòng đời một issue - test case, dev nhận việc, kế hoạch chỉ đọc, checkpoint, viết test trước, code, mở MR cho dev duyệt, AI review độc lập, add reviewer, review người và merge, Need test, test, sửa bug theo nguyên nhân gốc, đóng issue bằng tool.
+description: Vòng đời một issue - test case, dev nhận việc, đề xuất hướng xử lý (chỉ đọc), Lead duyệt, viết test trước, code, mở MR cho dev duyệt, AI review độc lập, add reviewer, review người và merge, Need test, test, sửa bug theo nguyên nhân gốc, đóng issue bằng tool.
 scope: issue
 state:
   project: ProjectConfig
@@ -9,8 +9,8 @@ state:
   assignment: Assignment
   spec: TechSpec
   test_suite: TestSuite
-  plan: ChangePlan
-  plan_decision: GateDecision
+  solution: SolutionProposal
+  solution_decision: GateDecision
   test_code: TestCodeResult
   implementation: ImplementationResult
   g2_decision: GateDecision
@@ -42,30 +42,29 @@ nodes:
     mode: trigger
     role: dev
     actor: assignee
-    next: plan_change
+    next: propose_solution
 
-  - id: plan_change
+  - id: propose_solution
     type: skill
-    agent: dev_planner
-    skill: plan-change
-    bind: {task: task, spec: spec, test_suite: test_suite, bugs: bugs, plan_feedback: plan_decision}
-    writes: plan
+    agent: solution
+    skill: propose-solution
+    bind: {task: task, spec: spec, test_suite: test_suite, bugs: bugs, lead_feedback: solution_decision}
+    writes: solution
     sets_status: in_progress
-    next: plan_checkpoint
+    next: g_solution_review
 
-  # Ảnh hưởng thấp: agent tự đi tiếp. Ảnh hưởng cao: dừng chờ Lead duyệt
-  - id: plan_checkpoint
+  # H4: Lead duyệt hướng xử lý cho mọi task
+  - id: g_solution_review
     type: gate
-    mode: checkpoint
+    mode: approval
     role: lead
     actor: any
-    auto_when: {state: plan, field: impact, values: [low]}
-    shows: [plan]
+    shows: [solution]
     options: [approved, changes_requested]
-    writes: plan_decision
+    writes: solution_decision
     route:
       field: decision
-      cases: {approved: write_tests, changes_requested: plan_change}
+      cases: {approved: write_tests, changes_requested: propose_solution}
     max_visits: 3
     on_max_visits: escalate
 
@@ -73,7 +72,7 @@ nodes:
     type: skill
     agent: test_writer
     skill: write-tests
-    bind: {task: task, test_suite: test_suite, plan: plan, bugs: bugs}
+    bind: {task: task, test_suite: test_suite, solution: solution, bugs: bugs}
     writes: test_code
     next: implement
 
@@ -86,7 +85,7 @@ nodes:
       task: task
       spec: spec
       test_suite: test_suite
-      plan: plan
+      solution: solution
       test_code: test_code
       review: review
       peer_review: g3_decision
@@ -202,7 +201,7 @@ nodes:
     bind: {test_run: test_run}
     writes: bugs
     sets_status: in_progress
-    next: plan_change
+    next: propose_solution
 
   - id: close
     type: skill
@@ -223,7 +222,7 @@ nodes:
     writes: escalation
     route:
       field: decision
-      cases: {approved: plan_change, rejected: blocked}
+      cases: {approved: propose_solution, rejected: blocked}
 
   - id: done
     type: end

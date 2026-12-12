@@ -47,7 +47,7 @@ def implementation_keeps_tests(output: ImplementationResult, inputs: dict) -> li
     return [f"Dev Agent đã sửa file test {f}: phải trả về agent viết test nếu test sai" for f in sorted(touched)]
 
 
-def plan_matches_task(output, inputs: dict) -> list[str]:
+def solution_matches_task(output, inputs: dict) -> list[str]:
     task = inputs.get("task")
     if task is not None and output.task_id != task.id:
         return [f"task_id {output.task_id} không khớp {task.id}"]

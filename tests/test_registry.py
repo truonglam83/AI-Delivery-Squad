@@ -132,5 +132,5 @@ def test_llm_check_requires_evidence(sandbox):
 
 
 def test_unknown_contract(sandbox):
-    edit(sandbox / "skills/plan-change/skill.yaml", lambda s: s["output"].update(contract="Plan"))
+    edit(sandbox / "skills/propose-solution/skill.yaml", lambda s: s["output"].update(contract="Plan"))
     assert "REF-CONTRACT" in codes(sandbox)

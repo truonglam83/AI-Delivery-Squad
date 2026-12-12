@@ -7,7 +7,7 @@ inputs:
   - {name: task, contract: Task, description: "Task cần làm"}
   - {name: spec, contract: TechSpec, description: "Thiết kế kỹ thuật"}
   - {name: test_suite, contract: TestSuite, description: "Test case QA đã viết"}
-  - {name: plan, contract: ChangePlan, description: "Kế hoạch đã qua checkpoint"}
+  - {name: solution, contract: SolutionProposal, description: "Hướng xử lý đã được Lead duyệt ở H4"}
   - {name: test_code, contract: TestCodeResult, description: "Test tự động do agent viết test tạo, không được sửa"}
   - {name: review, contract: ReviewResult, required: false, description: "Kết quả Review Agent nếu vòng trước FAILED"}
   - {name: peer_review, contract: GateDecision, required: false, description: "Request changes của reviewer người"}

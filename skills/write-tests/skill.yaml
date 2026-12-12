@@ -6,7 +6,7 @@ kind: llm
 inputs:
   - {name: task, contract: Task, description: "Task"}
   - {name: test_suite, contract: TestSuite, description: "Test case QA đã thiết kế"}
-  - {name: plan, contract: ChangePlan, description: "Kế hoạch thay đổi đã qua checkpoint"}
+  - {name: solution, contract: SolutionProposal, description: "Hướng xử lý đã được Lead duyệt ở H4"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug cần test tái hiện"}
 output: {contract: TestCodeResult, description: "File test và bảng nối test case với hàm test"}
 steps:

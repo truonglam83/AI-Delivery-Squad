@@ -57,8 +57,8 @@ python -m src.registry prompt dev implement-task   # xem prompt thật agent nh�
 | Hệ thống migration | Ở đây |
 | --- | --- |
 | Người nhận lot (claim) | Cổng `dev_run` mode trigger |
-| screen-planner chỉ đọc → units.md | `plan-change` (agent `dev_planner`, access read) → `ChangePlan` |
-| Checkpoint: tự quyết khi nhỏ, chờ người khi ảnh hưởng lớn | `plan_checkpoint` mode checkpoint, `auto_when: impact=low` |
+| screen-planner chỉ đọc → units.md | `propose-solution` (agent `solution`, access read) → `SolutionProposal` |
+| Checkpoint kế hoạch | `g_solution_review`: Lead duyệt hướng xử lý cho mọi task (H4) |
 | screen-test-writer tách khỏi người code | `write-tests` (agent `test_writer`) viết test đỏ trước; check SK-IMPL-06 chặn Dev Agent sửa test |
 | Verify độc lập, chỉ đọc, model khác | `review_ai` và `run_tests` có `independent_of`, agent model `verifier`, access read |
 | Gate record, evidence | Mỗi cổng ghi `GateDecision`; `ac_evidence`, `case_map`, `evidence` trong contract |
@@ -78,4 +78,4 @@ python -m src.registry prompt dev implement-task   # xem prompt thật agent nh�
 
 ## Model tier
 
-`reasoning` (PM, BA, Tech Lead, Dev Planner), `worker` (Dev, Test Writer, QA Designer), `verifier` (Review, QA Runner). Verifier phải map sang model khác họ với worker trong `config/llm_router.py` khi engine được dựng (Phase 1).
+`reasoning` (PM, BA, Tech Lead, Solution), `worker` (Dev, Test Writer, QA Designer), `verifier` (Review, QA Runner). Verifier phải map sang model khác họ với worker trong `config/llm_router.py` khi engine được dựng (Phase 1).
