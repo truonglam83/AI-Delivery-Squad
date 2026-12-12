@@ -149,6 +149,7 @@ AI-Delivery-Squad/
 │   └── utils/         # rules_loader
 ├── docs/              # SKILL_SYSTEM.md
 ├── samples/           # tài liệu mẫu docx, xlsx
+├── web/               # Workspace UI theo role (mock API)
 └── tests/
 ```
 
@@ -168,4 +169,11 @@ Xem `.env.example`. Các biến chính: `ORCHESTRATOR_PROVIDER`, `WORKER_PROVIDE
 - [ ] Quản lý version tài liệu và change request (đã chốt thiết kế ở mục 2.3, chưa có code).
 - [ ] Chi tiết từng workflow: rule AI review, tiêu chí test, prompt từng skill.
 - [ ] Engine chạy workflow (LangGraph) và kết nối GitHub thật.
-- [ ] Workspace theo role: My Tasks, nút Run, nút Duyệt, xem đang ở agent nào.
+- [x] Workspace theo role chạy trên mock API (xem mục 8).
+- [ ] Nối Workspace với engine và GitHub thật.
+
+---
+
+## 8. Workspace (UI theo role)
+
+Thư mục [`web/`](web/README.md) chứa Workspace: My Tasks theo role, danh sách Task & Bug, Task Detail với sơ đồ workflow đang chạy tới agent nào, PM Overview và nút chạy thử project. Chạy `cd web && npm install && npm run dev`. Hiện dùng mock API; hợp đồng với backend ở [`docs/workspace-api.md`](docs/workspace-api.md).
