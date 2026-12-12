@@ -10,7 +10,7 @@ output: {contract: BugIssueSet, description: "Bug issue đã tạo"}
 preconditions:
   - Tester chọn có bug ở cổng G4
 steps:
-  - {id: 1, action: "Tạo issue cho từng bug với label type bug, status Todo, body link issue gốc"}
+  - {id: 1, action: "Tạo issue cho từng bug với label type bug, severity, status Todo, body link issue gốc"}
 tools: [github.create_issue]
 checks:
   - {id: SK-PBUG-01, method: schema, severity: blocker, description: "Mỗi bug nháp có một issue"}

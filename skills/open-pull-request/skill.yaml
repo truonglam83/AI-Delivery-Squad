@@ -11,7 +11,7 @@ inputs:
 output: {contract: PullRequestRef, description: "PR đã mở hoặc cập nhật"}
 steps:
   - {id: 1, action: "Tìm PR đang mở cho branch, có thì dùng lại"}
-  - {id: 2, action: "Chưa có thì mở PR với body Refs issue, tóm tắt và lệnh test"}
+  - {id: 2, action: "Chưa có thì mở PR vào develop với body Refs issue, tóm tắt và lệnh test"}
   - {id: 3, action: "Assign dev của task vào MR"}
 tools: [github.open_pr, github.read_pr, github.assign]
 checks:

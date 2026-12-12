@@ -158,8 +158,8 @@ class RecordingGitHub:
     def find_open_pr(self, head_branch):
         return None
 
-    def open_pr(self, head_branch, title, body):
-        self.calls.append(("open_pr", body))
+    def open_pr(self, head_branch, title, body, base):
+        self.calls.append(("open_pr", body, base))
         return 31, "https://example/pull/31"
 
     def assign(self, number, logins):
@@ -187,6 +187,7 @@ def test_mr_flow_assigns_dev_then_reviewer_then_tester():
     assert ("assign", 31, ["an"]) in gh.calls
     assert not any(c[0] == "request_review" for c in gh.calls), "chưa được add reviewer trước AI review"
     assert "Closes" not in gh.calls[0][1] and "Refs #12" in gh.calls[0][1]
+    assert gh.calls[0][2] == "develop", "MR phải vào develop"
 
     req = github_ops.request_review({"pull_request": pr, "assignment": assignment}, ctx)
     assert req.reviewer == "chi" and ("request_review", 31, ["chi"]) in gh.calls
@@ -194,3 +195,24 @@ def test_mr_flow_assigns_dev_then_reviewer_then_tester():
     merged = github_ops.merge_pull_request({"pull_request": PullRequestRef(number=31, url="u", head_branch="b", created=True),
                                             "issue": issue, "assignment": assignment}, ctx)
     assert merged.tester == "binh" and gh.calls[-1] == ("assign", 12, ["binh"])
+
+
+def test_issues_and_bugs_carry_type_label():
+    created = []
+
+    class GH:
+        def create_issue(self, title, body, labels):
+            created.append(labels)
+            return len(created), "u"
+
+    ctx = WorkerContext(github=GH())
+    plan = TaskPlan(tasks=[task()])
+    github_ops.publish_issues({"tasks": plan}, ctx)
+    run = TestRunResult(task_id="TASK-001", verdict="fail",
+                        executions=[{"case_id": "TC-001", "result": "fail", "actual": "500", "evidence": "HTTP 500"}],
+                        bug_drafts=[{"id": "BUG-001", "parent_issue": 1, "case_id": "TC-001", "title": "Lỗi 500",
+                                     "severity": "major", "steps_to_reproduce": ["gọi"], "expected": "400",
+                                     "actual": "500", "evidence": "HTTP 500"}])
+    github_ops.publish_bugs({"test_run": run}, ctx)
+    assert "type: task" in created[0] and "type: bug" not in created[0]
+    assert "type: bug" in created[1] and "severity: major" in created[1]

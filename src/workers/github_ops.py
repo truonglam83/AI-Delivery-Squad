@@ -43,7 +43,7 @@ def open_pull_request(inputs: dict, ctx: WorkerContext) -> PullRequestRef:
         created = False
     else:
         body = f"Refs #{issue.number}\n\n{impl.summary}\n\nTest: `{impl.test_command}`"
-        number, url = gh.open_pr(impl.branch, f"[{impl.task_id}] {impl.summary[:80]}", body)
+        number, url = gh.open_pr(impl.branch, f"[{impl.task_id}] {impl.summary[:80]}", body, ctx.base_branch)
         created = True
     gh.assign(number, [assignment.developer])  # dev của task duyệt code ngay trên MR (H5)
     return PullRequestRef(number=number, url=url, head_branch=impl.branch, created=created)
@@ -66,9 +66,10 @@ def merge_pull_request(inputs: dict, ctx: WorkerContext) -> MergeResult:
 
 def publish_bugs(inputs: dict, ctx: WorkerContext) -> BugIssueSet:
     gh, run = _gh(ctx), inputs["test_run"]
-    labels = [ctx.status_labels.get("todo", "status: Todo"), ctx.type_labels["bug"]]
     out = []
     for b in run.bug_drafts:
+        # Repo cá nhân không có GitHub issue type, nên loại và mức độ phân biệt bằng label
+        labels = [ctx.status_labels.get("todo", "status: Todo"), ctx.type_labels["bug"], f"severity: {b.severity}"]
         steps = "\n".join(f"{i}. {s}" for i, s in enumerate(b.steps_to_reproduce, 1))
         body = (f"Bug của #{b.parent_issue} · test case {b.case_id} · mức {b.severity}\n\n"
                 f"### Các bước\n{steps}\n\n**Mong đợi:** {b.expected}\n**Thực tế:** {b.actual}\n\n"

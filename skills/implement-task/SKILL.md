@@ -1,7 +1,7 @@
 # Code task
 
 ## Mục tiêu
-Sinh code cho đúng một task để dev người chỉ cần đọc và duyệt ở cổng G2. Code nằm trong git worktree riêng của task, branch `task/<TASK-ID>-<slug>`.
+Sinh code cho đúng một task để dev người chỉ cần đọc và duyệt ở cổng G2. Code nằm trong git worktree riêng của task, branch `task/<TASK-ID>-<slug>` do A6 đã tách từ `develop`.
 
 ## Cách làm
 - **Bước 1.** Xác định chế độ theo input có mặt:

@@ -12,7 +12,7 @@ output: {contract: TestCodeResult, description: "File test và bảng nối test
 steps:
   - {id: 1, action: "Mỗi test case và mỗi bug viết một hàm test theo AAA"}
   - {id: 2, action: "Chạy test, xác nhận test mới đỏ vì chưa có code chứ không phải vì lỗi cú pháp"}
-  - {id: 3, action: "Commit test lên branch của task"}
+  - {id: 3, action: "Tách branch task từ develop nếu chưa có, commit test lên đó"}
 rules: [testing_standards]
 knowledge: [common_errors]
 tools: [repo.read, repo.write, repo.run_tests, git.commit, git.push]
