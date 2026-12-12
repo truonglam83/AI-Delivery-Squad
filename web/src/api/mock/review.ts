@@ -42,104 +42,6 @@ function plannedFiles(i: Issue, p: ProjectConfig): ChangedFile[] {
   ]
 }
 
-function diffFor(f: ChangedFile, i: Issue, p: ProjectConfig): ChangedFile {
-  const { base, pascal } = names(i)
-  const py = isPython(p)
-  let diff: string
-  if (f.path.includes('test')) {
-    diff = py
-      ? `@@ -0,0 +1,18 @@
-+import pytest
-+from app.services.${base} import ${base}
-+
-+# AC-01 happy path
-+def test_${base}_happy():
-+    assert ${base}(valid_input()).ok
-+
-+# AC-02 biên: giá trị 0 và giá trị tối đa
-+@pytest.mark.parametrize("value", [0, MAX_VALUE])
-+def test_${base}_boundary(value):
-+    assert ${base}(make_input(value)).ok
-+
-+# AC-03 lỗi đầu vào: số âm trả 422
-+def test_${base}_negative(client):
-+    r = client.post("/api/${base}", json={"value": -1})
-+    assert r.status_code == 422`
-      : `@@ -0,0 +1,16 @@
-+import { render, screen } from '@testing-library/react'
-+import { ${pascal} } from './${pascal}'
-+
-+// AC-01 happy path
-+test('hiển thị dữ liệu đúng', async () => {
-+  render(<${pascal} />)
-+  expect(await screen.findByRole('table')).toBeInTheDocument()
-+})
-+
-+// AC-03 lỗi: API trả lỗi thì báo người dùng
-+test('báo lỗi khi API lỗi', async () => {
-+  mockApiError()
-+  render(<${pascal} />)
-+  expect(await screen.findByText(/không tải được/i)).toBeInTheDocument()
-+})`
-  } else if (f.path.endsWith('routes.py')) {
-    diff = `@@ -42,6 +42,14 @@ router = APIRouter(prefix="/api")
-+from app.services.${base} import ${base}
-+from app.schemas import ${pascal}In, ${pascal}Out
-+
-+@router.post("/${base}", response_model=${pascal}Out)
-+def post_${base}(body: ${pascal}In, user=Depends(current_user)):
-+    return ${base}(body, user)`
-  } else if (f.path.endsWith('schemas.py')) {
-    diff = `@@ -88,3 +88,12 @@ class BaseSchema(BaseModel):
-+class ${pascal}In(BaseSchema):
-+    value: Decimal = Field(ge=0)
-+
-+class ${pascal}Out(BaseSchema):
-+    ok: bool
-+    result: Decimal`
-  } else if (f.path.endsWith('routes.tsx')) {
-    diff = `@@ -12,6 +12,7 @@ export const routes = [
-   { path: '/', element: <Home /> },
-+  { path: '/${base.replace(/_/g, '-')}', element: <${pascal} /> },
- ]`
-  } else if (py) {
-    diff = f.change === 'add'
-      ? `@@ -0,0 +1,22 @@
-+"""${ascii(i.title)}"""
-+from decimal import Decimal, ROUND_HALF_UP
-+
-+def ${base}(data, user=None):
-+    if data.value < 0:
-+        raise ValueError("value phải >= 0")
-+    result = compute(data)
-+    return Result(ok=True, result=result.quantize(Decimal("1"), ROUND_HALF_UP))`
-      : `@@ -31,7 +31,9 @@ def ${base}(data, user=None):
--    result = float(data.value) * RATE
-+    # Dùng Decimal thay float để không lệch 1 đồng khi làm tròn
-+    result = Decimal(data.value) * RATE
-+    result = result.quantize(Decimal("1"), ROUND_HALF_UP)`
-  } else {
-    diff = f.change === 'add'
-      ? `@@ -0,0 +1,20 @@
-+export function ${pascal}() {
-+  const { data, error } = use${pascal}()
-+  if (error) return <p role="alert">Không tải được dữ liệu</p>
-+  return (
-+    <table>
-+      {data?.map((row) => <Row key={row.id} row={row} />)}
-+    </table>
-+  )
-+}`
-      : `@@ -18,5 +18,6 @@ export function ${pascal}() {
--  const value = Number(input)
-+  // Chấp nhận dấu chấm phân cách nghìn: 15.000.000
-+  const value = Number(input.replace(/\\./g, ''))`
-  }
-  const additions = diff.split('\n').filter((l) => l.startsWith('+')).length
-  const deletions = diff.split('\n').filter((l) => l.startsWith('-')).length
-  return { ...f, diff, additions, deletions }
-}
-
 const CHECKLIST: [string, string][] = [
   ['REV-DSG-01', 'Thiết kế đúng hướng đã duyệt ở H4'],
   ['REV-TYP-02', 'Kiểu dữ liệu, validate đầu vào'],
@@ -176,11 +78,9 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
       }
     }
     case 'g2_dev_accept': {
-      const files = planned.map((f) => diffFor(f, i, p))
       return {
         gate: nodeId,
-        ask: 'Dev Agent đã code xong và mở MR. Bấm Check để agent kiểm tra các file đã đổi và test, đọc nhận xét rồi Submit.',
-        files,
+        ask: 'Dev Agent đã code xong và mở MR. Xem thay đổi trên MR, bấm Check để agent kiểm tra và viết nhận xét, đọc xong thì Submit.',
         implementation: {
           summary: `Đã làm "${i.title}" theo hướng đã duyệt ở H4.`,
           testCommand: isPython(p) ? 'pytest -q' : 'npm test',
@@ -198,11 +98,10 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
       }
     }
     case 'g3_peer_review': {
-      const files = planned.map((f) => diffFor(f, i, p))
+      const files = planned
       return {
         gate: nodeId,
-        ask: 'Review Agent đã đạt hết checklist, không có lỗi chặn. Bấm Check để agent tổng hợp nhận xét, Submit Approve thì MR được merge.',
-        files,
+        ask: 'Review Agent đã đạt hết checklist, không có lỗi chặn. Xem MR, bấm Check để agent tổng hợp nhận xét, Submit Approve thì MR được merge.',
         aiReview: {
           status: 'PASSED',
           checklist: CHECKLIST.map(([id, label]) => ({ id, label, pass: true })),
@@ -229,7 +128,7 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
       ]
       return {
         gate: nodeId,
-        ask: fail ? 'QA Runner thấy 1 case fail. Xem lại bằng mắt, xác nhận là bug thì agent tự tạo issue bug.' : 'QA Runner chạy hết case, đều pass. Bạn xác nhận để đóng issue.',
+        ask: fail ? 'QA Runner thấy 1 case fail. Bấm Check để agent đối chiếu bằng chứng; Change request thì agent tự log bug.' : 'QA Runner chạy hết case, đều pass. Bấm Check để agent đối chiếu bằng chứng rồi Submit.',
         testRun: { verdict: fail ? 'fail' : 'pass', executions },
         pullRequest: pr,
         checklist: ['Mở bản chạy thử ở dưới, bấm thử 1 lần luồng chính', 'Case fail có đúng là bug không (hay do dữ liệu test)'],
@@ -238,7 +137,7 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
     case 'escalate':
       return {
         gate: nodeId,
-        ask: 'Task lặp quá số vòng cho phép. Quyết định cho agent làm tiếp hay dừng task.',
+        ask: 'Task đã vượt giới hạn vòng sửa. Bấm Check để agent đề xuất tiếp tục (Approve) hay dừng (Reject).',
         loops: [`Review: ${i.reviewRound} vòng`, `Bug: ${i.bugRound} vòng`, ...run.steps.filter((s) => /Yêu cầu sửa|Request changes|đổi hướng/i.test(s.summary ?? '')).map((s) => s.summary!)],
         files: planned,
         checklist: ['Yêu cầu có mơ hồ khiến agent sửa mãi không', 'Có nên tách task nhỏ hơn không'],
@@ -250,7 +149,7 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
 /** Nhận xét Review Assistant viết khi người duyệt bấm Check. Dòng đầu là quyết định đề xuất. */
 export function draftCheck(nodeId: string, i: Issue, run: RunState): string {
   const rv = run.review
-  const files = rv?.files ?? []
+  const files = rv?.files?.length ? rv.files : []
   const fileLines = files.map((f) => `- ${f.path} (${f.change === 'add' ? 'thêm' : f.change === 'modify' ? 'sửa' : 'xoá'}): ${f.reason ?? 'ok'}`)
   const hadFeedback = run.logs.some((l) => l.nodeId === '_feedback')
 
@@ -298,8 +197,10 @@ export function draftCheck(nodeId: string, i: Issue, run: RunState): string {
       '',
       'Tóm tắt: code đúng hướng đã duyệt ở H4, test pass, sẵn sàng cho Review Agent.',
       '',
-      'Đã kiểm tra từng file:',
-      ...files.map((f) => `- ${f.path}: +${f.additions ?? 0}/−${f.deletions ?? 0}, ${f.reason ?? ''}`),
+      `Đã đọc diff trên MR #${i.prNumber}:`,
+      '- Logic chính nằm ở service, endpoint chỉ gọi service.',
+      '- Validate đầu vào bằng schema, số âm trả 422.',
+      '- Không đụng file ngoài hướng đã duyệt ở H4.',
       '',
       `Test: ${impl?.testCommand ?? ''} → ${impl?.testPassed ? 'pass' : 'fail'}`,
       ...(impl?.acEvidence ?? []).map((a) => `- ${a.ac}: ${a.evidence}`),
@@ -318,10 +219,35 @@ export function draftCheck(nodeId: string, i: Issue, run: RunState): string {
       '',
       'Gợi ý chưa sửa (không chặn merge):',
       ...(ai?.suggestions ?? []).map((f) => `- ${f.file}${f.line ? `:${f.line}` : ''}: ${f.problem} → ${f.fix}`),
-      '',
-      'File đã xem:',
-      ...files.map((f) => `- ${f.path}`),
     ].join('\n')
   }
+
+  if (nodeId === 'g4_test_signoff') {
+    const ex = rv?.testRun?.executions ?? []
+    const failed = ex.filter((e) => e.result !== 'pass')
+    if (failed.length)
+      return [
+        'Change request',
+        '',
+        `Tóm tắt: ${failed.length}/${ex.length} case fail, bằng chứng rõ, cần log bug.`,
+        '',
+        ...failed.flatMap((e) => [`Bug: ${e.title}`, `- Mong đợi: ${e.expected}`, `- Thực tế: ${e.actual}`, `- Bằng chứng: ${e.evidence}`]),
+        '',
+        'Case pass:',
+        ...ex.filter((e) => e.result === 'pass').map((e) => `- ${e.caseId} ${e.title}`),
+      ].join('\n')
+    return ['Approve', '', `Tóm tắt: ${ex.length}/${ex.length} case pass, mỗi case có bằng chứng.`, '', ...ex.map((e) => `- ${e.caseId} ${e.title}: ${e.evidence}`)].join('\n')
+  }
+
+  if (nodeId === 'escalate')
+    return [
+      'Approve',
+      '',
+      'Tóm tắt: các vòng sửa xoay quanh cùng một lỗi nhỏ, hướng xử lý vẫn đúng. Cho agent sửa tiếp một vòng.',
+      '',
+      ...(rv?.loops ?? []).map((l) => `- ${l}`),
+      '',
+      'Nếu vòng tới vẫn lỗi thì nên Reject và tách task.',
+    ].join('\n')
   return 'Approve'
 }

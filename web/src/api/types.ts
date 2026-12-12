@@ -223,7 +223,8 @@ export interface ReviewPacket {
   checklist: string[]
 }
 
-export type GateDecision = 'approve' | 'reject'
+/** approve đi tiếp, change_request quay lại sửa, reject chỉ ở escalate (dừng task) */
+export type GateDecision = 'approve' | 'change_request' | 'reject'
 
 /** Sự kiện stream qua SSE: GET /api/issues/:n/run/events */
 export type RunEvent =
@@ -411,7 +412,8 @@ export interface WorkspaceApi {
   listProjectRuns(): Promise<ProjectRun[]>
   /** Bấm Run: dev chạy Dev Agent (Todo/In progress), tester chạy QA Runner (Need test). */
   startRun(n: number, actor: string): Promise<void>
-  decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string): Promise<void>
+  /** Submit: gửi nguyên nhận xét (text). Backend đọc từ khoá dòng đầu bằng parse_decision; decision là kết quả UI đã đọc, để đối chiếu. */
+  decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, text?: string): Promise<void>
   /** Bấm Check ở cổng duyệt: Review Assistant đọc nội dung cổng và viết nhận xét. Dòng đầu là "Approve" hoặc "Change request". */
   checkGate(n: number, nodeId: string, actor: string): Promise<string>
   /** Dev được giao đổi reviewer (Assigner gợi ý trước, luôn khác người code). */

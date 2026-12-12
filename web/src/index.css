@@ -343,3 +343,4 @@ textarea.check-text { width: 100%; min-height: 260px; font: 14px/1.6 inherit; fo
 .badge.dec-ok { background: var(--ok-soft); color: var(--ok); }
 .badge.dec-back { background: rgba(207,34,46,.12); color: var(--danger); }
 .row.end { justify-content: flex-end; }
+.mr-link { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

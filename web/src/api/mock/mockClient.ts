@@ -22,6 +22,7 @@ import type {
   WorkspaceRegistry,
 } from '../types'
 import { buildReview, draftCheck } from './review'
+import { allowedAt, decisionSummary, parseDecision } from '../decision'
 import { looksLikePrivateKey, parseRepoUrl } from '../repoUrl'
 import { AGENT_MODELS, TASK_WORKFLOW } from '../workflow'
 import { store } from '../../state/store'
@@ -322,7 +323,7 @@ class MockEngine implements WorkspaceApi {
     }
     for (let k = 0; k < (s.reviewRound ?? 0) && steps >= 3; k++) {
       adv(); this.gate(n, 'g2_dev_accept', 'approve', s.assignee)
-      adv(); this.gate(n, 'g3_peer_review', 'reject', s.reviewer, 'Thiếu test cho trường hợp thu nhập = 0')
+      adv(); this.gate(n, 'g3_peer_review', 'change_request', s.reviewer, 'Thiếu test cho trường hợp thu nhập = 0')
     }
     if (steps >= 3) { adv(); this.gate(n, 'g2_dev_accept', 'approve', s.assignee) }
     if (steps >= 4) { adv(); this.gate(n, 'g3_peer_review', 'approve', s.reviewer) }
@@ -745,9 +746,18 @@ class MockEngine implements WorkspaceApi {
     } else this.log(n, 'request_review', `Dev đổi reviewer dự kiến ${old} → ${reviewer}`)
     this.emit(n)
   }
-  async decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string) {
+  async decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, text?: string) {
     const run = this.db.runs[n]
     if (run.waitingFor && run.waitingFor !== actor) throw new Error(`Chỉ ${run.waitingFor} được duyệt cổng này`)
+    let comment = text
+    if (text && text.includes('\n')) {
+      const parsed = parseDecision(text)
+      if (!parsed) throw new Error('Dòng đầu cần là Approve, Change request hoặc Reject')
+      if (!allowedAt(nodeId).includes(parsed)) throw new Error(`Cổng này không nhận "${parsed}"`)
+      decision = parsed
+      comment = decisionSummary(text) || undefined
+      this.log(n, nodeId, `${actor} submit nhận xét: ${text.split('\n')[0].trim()} (${text.split('\n').length} dòng, lưu ở GateDecision.comment)`)
+    }
     this.gate(n, nodeId, decision, actor, comment)
   }
   async checkGate(n: number, nodeId: string, actor: string) {

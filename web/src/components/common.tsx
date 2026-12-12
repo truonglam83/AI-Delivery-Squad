@@ -4,7 +4,7 @@ import type { Issue, RunState, Status } from '../api'
 import { useWs } from '../state/workspace'
 import { TASK_WORKFLOW } from '../api/workflow'
 import { useSession } from '../state/session'
-import { CHECK_GATES, decisionBody, parseDecision } from '../api/decision'
+import { allowedAt, CHECK_GATES, parseDecision } from '../api/decision'
 
 export const STATUS_CLASS: Record<Status, string> = {
   Todo: 'st-todo',
@@ -155,6 +155,8 @@ const NEXT: Record<string, [string, string]> = {
   g_solution_review: ['Test Writer viết test, rồi Dev Agent code', 'Solution Agent đề xuất lại hướng xử lý'],
   g2_dev_accept: ['Review Agent review MR', 'Dev Agent sửa code'],
   g3_peer_review: ['Merge MR, chuyển Need test và assign tester', 'Dev Agent sửa code theo nhận xét'],
+  g4_test_signoff: ['Đóng issue', 'Log bug, Dev Agent sửa'],
+  escalate: ['Cho agent sửa tiếp', 'Dừng task'],
 }
 
 /** Cổng duyệt bằng Check: agent viết nhận xét vào ô lớn, người đọc rồi Submit. Dòng đầu quyết định đi tiếp hay quay lại. */
@@ -164,7 +166,8 @@ function GateCheck({ issue, gateId, me }: { issue: Issue; gateId: string; me: st
   const [checking, setChecking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string>()
-  const decision = text !== undefined ? parseDecision(text) : undefined
+  const parsed = text !== undefined ? parseDecision(text) : undefined
+  const decision = parsed && allowedAt(gateId).includes(parsed) ? parsed : undefined
   const [okNext, backNext] = NEXT[gateId] ?? ['Đi tiếp', 'Quay lại']
 
   const check = async () => {
@@ -183,7 +186,7 @@ function GateCheck({ issue, gateId, me }: { issue: Issue; gateId: string; me: st
     setBusy(true)
     setErr(undefined)
     try {
-      await api.decideGate(issue.number, gateId, decision, me, decisionBody(text) || undefined)
+      await api.decideGate(issue.number, gateId, decision, me, text)
     } catch (e) {
       setErr((e as Error).message)
       setBusy(false)
@@ -209,10 +212,10 @@ function GateCheck({ issue, gateId, me }: { issue: Issue; gateId: string; me: st
           Kết quả:{' '}
           {decision === 'approve' ? (
             <span className="badge dec-ok">Approve → {okNext}</span>
-          ) : decision === 'reject' ? (
-            <span className="badge dec-back">Change request → {backNext}</span>
+          ) : decision ? (
+            <span className="badge dec-back">{decision === 'reject' ? 'Reject' : 'Change request'} → {backNext}</span>
           ) : (
-            <span className="badge warn">Dòng đầu cần là "Approve" hoặc "Change request"</span>
+            <span className="badge warn">Dòng đầu cần là {allowedAt(gateId).map((d) => (d === 'approve' ? 'Approve' : d === 'reject' ? 'Reject' : 'Change request')).join(' hoặc ')}</span>
           )}
         </span>
       </div>

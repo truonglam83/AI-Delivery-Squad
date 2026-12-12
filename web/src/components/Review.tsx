@@ -86,6 +86,15 @@ export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issu
       </div>
       <p className="ask">{review.ask}</p>
 
+      {pullRequest && (review.gate === 'g2_dev_accept' || review.gate === 'g3_peer_review') && (
+        <div className="rv-block mr-link">
+          <a className="btn" href={pullRequest.url ? `${pullRequest.url}/files` : undefined} target="_blank" rel="noreferrer">
+            Xem file đã đổi trên MR #{pullRequest.number} ↗
+          </a>
+          <span className="muted small">Diff, comment từng dòng xem trực tiếp trên GitHub/GitLab.</span>
+        </div>
+      )}
+
       {solution && (
         <div className="rv-block">
           <h3>Hướng xử lý</h3>
