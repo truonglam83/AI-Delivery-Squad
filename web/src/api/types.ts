@@ -159,6 +159,60 @@ export interface RunState {
   steps: RunStep[]
   artifacts: Artifact[]
   logs: LogLine[]
+  /** Nội dung người cần duyệt ở cổng đang chờ (theo `shows:` của node trong workflows/task.yaml). */
+  review?: ReviewPacket
+}
+
+/* ---------- Nội dung duyệt ở cổng (khớp src/contracts/artifacts.py) ---------- */
+
+export interface ChangedFile {
+  path: string
+  change: 'add' | 'modify' | 'delete'
+  /** Lý do đổi file (SolutionProposal.files[].reason) */
+  reason?: string
+  additions?: number
+  deletions?: number
+  /** Unified diff rút gọn để xem nhanh */
+  diff?: string
+}
+
+export interface ReviewFindingView {
+  criterionId: string
+  severity: 'blocker' | 'nit'
+  file: string
+  line?: number
+  problem: string
+  fix: string
+}
+
+export interface TestExecutionView {
+  caseId: string
+  title: string
+  result: 'pass' | 'fail' | 'blocked'
+  expected: string
+  actual: string
+  evidence: string
+}
+
+export interface ReviewPacket {
+  gate: string
+  /** Một câu: bạn cần kiểm tra gì ở cổng này */
+  ask: string
+  /** H4: SolutionProposal */
+  solution?: { approach: string; impact: 'low' | 'high'; impactReasons: string[]; openQuestions: string[] }
+  /** H4: file sẽ đổi; H5/H6: file đã đổi kèm diff */
+  files?: ChangedFile[]
+  /** H5: ImplementationResult */
+  implementation?: { summary: string; testCommand: string; testPassed: boolean; testsAdded: string[]; acEvidence: { ac: string; evidence: string }[]; commits: string[] }
+  pullRequest?: { number: number; url?: string; branch: string }
+  /** H6: ReviewResult của Review Agent */
+  aiReview?: { status: 'PASSED' | 'FAILED'; score: number; scores: Record<string, number>; findings: ReviewFindingView[]; summary: string }
+  /** H8: TestRunResult */
+  testRun?: { verdict: 'pass' | 'fail'; executions: TestExecutionView[] }
+  /** H9: lịch sử vòng lặp */
+  loops?: string[]
+  /** Những điều người nên tự kiểm tra (agent không chắc) */
+  checklist: string[]
 }
 
 export type GateDecision = 'approve' | 'reject'

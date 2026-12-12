@@ -62,5 +62,6 @@ Mọi path dưới đây có tiền tố `/api/workspaces/:id`.
 - Gate có 3 mode: `trigger` (người bấm Run), `approval` (người duyệt), `checkpoint` (tự qua theo `auto_when`, không thì chờ người). UI chọn nút theo mode.
 - `sets_status` (`todo`, `in_progress`, ...) được đổi sang nhãn hiển thị (`Todo`, `In progress`, ...).
 - `RunState.nodeStates[id]`: `pending | running | waiting | done | failed`. Node chờ người có `status: waiting`, `currentNode`, `waitingFor` (GitHub login), `waitingNote`.
+- `RunState.review` (`ReviewPacket`): có khi run đang chờ ở cổng approval. Server dựng từ `shows:` của node: H4 `solution` (SolutionProposal: hướng xử lý, file sẽ đổi kèm lý do, impact, câu hỏi mở), H5 `implementation` + `pull_request` (file đã đổi kèm diff rút gọn, lệnh test, AC → bằng chứng), H6 `review` (ReviewResult: điểm từng tiêu chí, finding), H8 `test_run` (TestExecution từng case), H9 lịch sử vòng lặp. UI đặt khối này lên đầu trang task, log xuống cuối.
 - `RunStep.subagents[]`: các sub-agent một agent sinh ra (tên, trạng thái, tóm tắt). Server đẩy `snapshot` mỗi khi sub-agent đổi trạng thái.
 - Quyền: server kiểm tra `actor` đúng người được chờ (`waitingFor`).

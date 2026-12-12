@@ -21,6 +21,7 @@ import type {
   WorkspaceApi,
   WorkspaceRegistry,
 } from '../types'
+import { buildReview } from './review'
 import { looksLikePrivateKey, parseRepoUrl } from '../repoUrl'
 import { AGENT_MODELS, TASK_WORKFLOW } from '../workflow'
 import { store } from '../../state/store'
@@ -33,7 +34,7 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v4'
+const VERSION = 'v5'
 const HOUR = 3600_000
 
 interface DB {
@@ -401,12 +402,14 @@ class MockEngine implements WorkspaceApi {
     run.waitingFor = who
     run.waitingNote = note
     if (node(nodeId)?.kind === 'gate') run.nodeStates[nodeId] = 'waiting'
+    run.review = buildReview(nodeId, this.issue(n), this.project, run)
   }
 
   private gateStep(n: number, nodeId: string, actor: string, summary: string) {
     const run = this.db.runs[n]
     run.steps.push({ id: `${nodeId}-${run.steps.length}`, nodeId, label: nodeLabel(nodeId), startedAt: iso(this.now()), endedAt: iso(this.now()), status: 'done', summary: `${actor}: ${summary}` })
     run.nodeStates[nodeId] = 'done'
+    run.review = undefined
   }
 
   /* ----- chạy node ----- */
@@ -415,6 +418,7 @@ class MockEngine implements WorkspaceApi {
     const run = this.db.runs[n]
     const i = this.issue(n)
     run.status = 'running'
+    run.review = undefined
     run.currentNode = nodeId
     run.waitingFor = undefined
     run.waitingNote = undefined

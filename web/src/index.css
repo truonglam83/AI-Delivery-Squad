@@ -307,3 +307,29 @@ input, select, textarea { color-scheme: inherit; }
 label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-size: 13px; white-space: nowrap; }
 .enable-form { padding: 8px 4px 4px; }
 .enable-form .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+
+/* Khối cần duyệt */
+.card.review { border-color: var(--wait); box-shadow: inset 3px 0 0 var(--wait); }
+.review .ask { margin: 4px 0 12px; font-weight: 500; }
+.rv-block { border-top: 1px solid var(--border); padding: 12px 0; }
+.rv-block h3 { margin: 0 0 8px; font-size: 14px; }
+.rv-block ul { margin: 4px 0; padding-left: 18px; }
+.rv-block ul.check { list-style: none; padding-left: 0; }
+.rv-actions { border-top: 1px solid var(--border); padding-top: 12px; display: flex; justify-content: flex-end; }
+.scores { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 8px; }
+.files { display: flex; flex-direction: column; gap: 6px; }
+.file { border: 1px solid var(--border); border-radius: 6px; }
+.file summary, .row-file { display: flex; align-items: center; gap: 10px; padding: 6px 10px; cursor: pointer; flex-wrap: wrap; }
+.row-file { cursor: default; }
+.fpath { font-weight: 600; }
+.freason { flex: 1 1 240px; }
+.ch { font-size: 11px; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+.ch-add { background: var(--ok-soft, rgba(46,160,67,.15)); color: var(--ok); }
+.ch-mod { background: var(--wait-soft); color: var(--wait-ink); }
+.ch-del { background: rgba(207,34,46,.12); color: var(--danger); }
+.plus { color: var(--ok); } .minus { color: var(--danger); }
+pre.diff { margin: 0; padding: 8px 0; font-size: 12px; line-height: 1.5; overflow-x: auto; border-top: 1px solid var(--border); background: var(--code-bg, var(--surface-2, rgba(127,127,127,.06))); }
+pre.diff > div { padding: 0 12px; white-space: pre; }
+pre.diff .d-add { background: rgba(46,160,67,.14); }
+pre.diff .d-del { background: rgba(207,34,46,.14); }
+pre.diff .d-hunk { color: var(--text-2); }

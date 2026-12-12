@@ -1,0 +1,176 @@
+import type { ChangedFile, Issue, ReviewPacket, RunState } from '../api'
+import { ActionButtons, nodeLabel, Person } from './common'
+
+const CHANGE: Record<ChangedFile['change'], [string, string]> = {
+  add: ['Thêm', 'ch-add'],
+  modify: ['Sửa', 'ch-mod'],
+  delete: ['Xoá', 'ch-del'],
+}
+
+function Diff({ text }: { text: string }) {
+  return (
+    <pre className="diff">
+      {text.split('\n').map((l, k) => (
+        <div key={k} className={l.startsWith('+') ? 'd-add' : l.startsWith('-') ? 'd-del' : l.startsWith('@@') ? 'd-hunk' : ''}>
+          {l || ' '}
+        </div>
+      ))}
+    </pre>
+  )
+}
+
+function Files({ files, withDiff }: { files: ChangedFile[]; withDiff: boolean }) {
+  return (
+    <div className="files">
+      {files.map((f, k) => {
+        const head = (
+          <>
+            <span className={`ch ${CHANGE[f.change][1]}`}>{CHANGE[f.change][0]}</span>
+            <code className="fpath">{f.path}</code>
+            {f.additions !== undefined && (
+              <span className="small"><span className="plus">+{f.additions}</span> <span className="minus">−{f.deletions}</span></span>
+            )}
+            {f.reason && <span className="muted small freason">{f.reason}</span>}
+          </>
+        )
+        return withDiff && f.diff ? (
+          <details key={f.path} className="file" open={k < 2}>
+            <summary>{head}</summary>
+            <Diff text={f.diff} />
+          </details>
+        ) : (
+          <div key={f.path} className="file row-file">{head}</div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issue: Issue; run: RunState }) {
+  const { solution, files, implementation, aiReview, testRun, pullRequest, loops } = review
+  const withDiff = !!files?.some((f) => f.diff)
+  return (
+    <section className="card review">
+      <div className="card-head">
+        <h2>Cần duyệt · {nodeLabel(review.gate)}</h2>
+        <span className="small">
+          người duyệt: <Person login={run.waitingFor} />
+          {pullRequest && (
+            <>
+              {' · '}
+              <a href={pullRequest.url} target="_blank" rel="noreferrer">MR #{pullRequest.number} ↗</a> <code>{pullRequest.branch}</code>
+            </>
+          )}
+        </span>
+      </div>
+      <p className="ask">{review.ask}</p>
+
+      {solution && (
+        <div className="rv-block">
+          <h3>Hướng xử lý</h3>
+          <p>{solution.approach}</p>
+          <p className="small">
+            Ảnh hưởng: <span className={`badge ${solution.impact === 'high' ? 'warn' : ''}`}>{solution.impact === 'high' ? 'cao' : 'thấp'}</span>{' '}
+            <span className="muted">{solution.impactReasons.join(' · ')}</span>
+          </p>
+          {solution.openQuestions.length > 0 && (
+            <div className="small">
+              <strong>Câu hỏi agent cần bạn trả lời:</strong>
+              <ul>{solution.openQuestions.map((q) => <li key={q}>{q}</li>)}</ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {aiReview && (
+        <div className="rv-block">
+          <h3>
+            Review Agent: <span className={aiReview.status === 'PASSED' ? 'ok' : 'danger'}>{aiReview.status === 'PASSED' ? 'Đạt' : 'Chưa đạt'}</span> · {aiReview.score}/100
+          </h3>
+          <p className="small">{aiReview.summary}</p>
+          <div className="scores small">
+            {Object.entries(aiReview.scores).map(([k, v]) => <span key={k} className="score"><code>{k}</code> {v}</span>)}
+          </div>
+          {aiReview.findings.length > 0 && (
+            <table className="tasks small">
+              <thead><tr><th>Mức</th><th>File</th><th>Vấn đề</th><th>Cách sửa</th></tr></thead>
+              <tbody>
+                {aiReview.findings.map((f, k) => (
+                  <tr key={k}>
+                    <td><span className={`badge ${f.severity === 'blocker' ? 'warn' : ''}`}>{f.severity === 'blocker' ? 'chặn' : 'nhỏ'}</span></td>
+                    <td><code>{f.file}{f.line ? `:${f.line}` : ''}</code></td>
+                    <td>{f.problem}</td>
+                    <td className="muted">{f.fix}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {implementation && (
+        <div className="rv-block">
+          <h3>
+            Test: <span className={implementation.testPassed ? 'ok' : 'danger'}>{implementation.testPassed ? '✓ pass' : '✗ fail'}</span>{' '}
+            <code className="small">{implementation.testCommand}</code>
+          </h3>
+          <p className="small">{implementation.summary}</p>
+          <table className="tasks small">
+            <thead><tr><th>AC</th><th>Bằng chứng</th></tr></thead>
+            <tbody>
+              {implementation.acEvidence.map((a) => <tr key={a.ac}><td><code>{a.ac}</code></td><td>{a.evidence}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {testRun && (
+        <div className="rv-block">
+          <h3>
+            Kết quả test: <span className={testRun.verdict === 'pass' ? 'ok' : 'danger'}>{testRun.verdict === 'pass' ? 'tất cả pass' : `${testRun.executions.filter((e) => e.result !== 'pass').length} case fail`}</span>
+          </h3>
+          <table className="tasks small">
+            <thead><tr><th>Case</th><th>Kết quả</th><th>Mong đợi</th><th>Thực tế</th><th>Bằng chứng</th></tr></thead>
+            <tbody>
+              {testRun.executions.map((e) => (
+                <tr key={e.caseId} className={e.result !== 'pass' ? 'need-me' : ''}>
+                  <td><code>{e.caseId}</code> {e.title}</td>
+                  <td className={e.result === 'pass' ? 'ok' : 'danger'}>{e.result}</td>
+                  <td>{e.expected}</td>
+                  <td>{e.actual}</td>
+                  <td className="muted">{e.evidence}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {loops && (
+        <div className="rv-block">
+          <h3>Các vòng đã lặp</h3>
+          <ul className="small">{loops.map((l, k) => <li key={k}>{l}</li>)}</ul>
+        </div>
+      )}
+
+      {files && files.length > 0 && (
+        <div className="rv-block">
+          <h3>{withDiff ? `File đã đổi (${files.length})` : `File sẽ đổi (${files.length})`}</h3>
+          <Files files={files} withDiff={withDiff} />
+        </div>
+      )}
+
+      {review.checklist.length > 0 && (
+        <div className="rv-block">
+          <h3>Bạn nên tự kiểm tra</h3>
+          <ul className="small check">{review.checklist.map((c) => <li key={c}>☐ {c}</li>)}</ul>
+        </div>
+      )}
+
+      <div className="rv-actions">
+        <ActionButtons issue={issue} run={run} />
+      </div>
+    </section>
+  )
+}

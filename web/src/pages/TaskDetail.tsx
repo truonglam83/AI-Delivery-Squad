@@ -6,6 +6,7 @@ import { useBase, useWs } from '../state/workspace'
 import { ActionButtons, Person, StatusBadge, StepCell, TypeBadge } from '../components/common'
 import { Artifacts, LogPanel, PreviewPanel, Timeline } from '../components/Panels'
 import { WorkflowDiagram } from '../components/WorkflowDiagram'
+import { ReviewPanel } from '../components/Review'
 import { ago, useIssues, useRun, useTick, useWorkflow } from '../state/hooks'
 
 function ReviewerField({ issue, reviewDone }: { issue: Issue; reviewDone: boolean }) {
@@ -88,32 +89,15 @@ export function TaskDetail() {
             <StepCell run={run} />
             {run.waitingFor && run.status === 'waiting' && <span className="small"> · người cần làm: <Person login={run.waitingFor} /></span>}
           </div>
-          <ActionButtons issue={issue} run={run} />
+          {!(run.review && run.status === 'waiting') ? <ActionButtons issue={issue} run={run} /> : <a href="#review" className="small" onClick={(e) => { e.preventDefault(); document.querySelector('.card.review')?.scrollIntoView({ behavior: 'smooth' }) }}>Xem nội dung cần duyệt ↓</a>}
         </div>
       </section>
 
-      <section className="card">
-        <div className="card-head">
-          <h2>Workflow</h2>
-          <span className="muted small">workflows/task.yaml · repo {project.repo} · {totalTokens.toLocaleString('vi-VN')} token đã dùng</span>
-        </div>
-        <WorkflowDiagram def={wf} run={run} names={names} />
-      </section>
+      {run.review && run.status === 'waiting' && <ReviewPanel review={run.review} issue={issue} run={run} />}
 
       <div className="grid2">
         <section className="card">
-          <div className="card-head"><h2>Log trực tiếp</h2></div>
-          <LogPanel logs={run.logs} live={run.status === 'running'} />
-        </section>
-        <section className="card">
-          <div className="card-head"><h2>Timeline</h2></div>
-          <Timeline steps={run.steps} />
-        </section>
-      </div>
-
-      <div className="grid2">
-        <section className="card">
-          <div className="card-head"><h2>Artifact</h2></div>
+          <div className="card-head"><h2>Kết quả agent</h2></div>
           <Artifacts items={run.artifacts} />
           {children.length > 0 && (
             <>
@@ -133,6 +117,24 @@ export function TaskDetail() {
           <PreviewPanel issue={issue} project={project} mock={API_MODE === 'mock'} />
         </section>
       </div>
+
+      <section className="card">
+        <div className="card-head">
+          <h2>Workflow</h2>
+          <span className="muted small">workflows/task.yaml · repo {project.repo} · {totalTokens.toLocaleString('vi-VN')} token đã dùng</span>
+        </div>
+        <WorkflowDiagram def={wf} run={run} names={names} />
+      </section>
+
+      <section className="card">
+        <div className="card-head"><h2>Timeline</h2></div>
+        <Timeline steps={run.steps} />
+      </section>
+
+      <section className="card">
+        <div className="card-head"><h2>Log</h2><span className="muted small">để kiểm tra lại khi cần</span></div>
+        <LogPanel logs={run.logs} live={run.status === 'running'} />
+      </section>
     </div>
   )
 }
