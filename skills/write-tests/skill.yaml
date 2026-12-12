@@ -1,0 +1,26 @@
+id: write-tests
+version: 1.0.0
+name: Viết test tự động trước khi code
+description: Agent viết test (khác agent code) chuyển test case và bug thành test tự động, chứng minh test đỏ trước khi có code.
+kind: llm
+inputs:
+  - {name: task, contract: Task, description: "Task"}
+  - {name: test_suite, contract: TestSuite, description: "Test case QA đã thiết kế"}
+  - {name: plan, contract: ChangePlan, description: "Kế hoạch thay đổi đã qua checkpoint"}
+  - {name: bugs, contract: BugIssueSet, required: false, description: "Bug cần test tái hiện"}
+output: {contract: TestCodeResult, description: "File test và bảng nối test case với hàm test"}
+steps:
+  - {id: 1, action: "Mỗi test case và mỗi bug viết một hàm test theo AAA"}
+  - {id: 2, action: "Chạy test, xác nhận test mới đỏ vì chưa có code chứ không phải vì lỗi cú pháp"}
+  - {id: 3, action: "Commit test lên branch của task"}
+rules: [testing_standards]
+knowledge: [common_errors]
+tools: [repo.read, repo.write, repo.run_tests, git.commit, git.push]
+checks:
+  - {id: SK-WTST-01, method: schema, severity: blocker, description: "Output parse được thành TestCodeResult"}
+  - {id: SK-WTST-02, method: script, script: "src.checks.testing:test_code_covers_suite", severity: blocker, description: "Mọi test case và bug có test; test đỏ trước khi code"}
+  - {id: SK-WTST-03, method: llm, severity: major, evidence_required: true, description: "Assert so sánh giá trị cụ thể, không assert yếu kiểu not None"}
+definition_of_done:
+  - "Mỗi TC và BUG có đúng một hàm test"
+  - "Test đỏ với lý do là thiếu chức năng"
+failure: {max_attempts: 2, on_exhausted: escalate, escalate_to: tester}

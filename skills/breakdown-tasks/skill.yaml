@@ -1,0 +1,27 @@
+id: breakdown-tasks
+version: 1.0.0
+name: Chia task
+description: Tech Lead chia bộ yêu cầu và thiết kế thành task nhỏ có ước lượng, phụ thuộc và truy vết tới story, AC.
+kind: llm
+inputs:
+  - {name: requirements, contract: RequirementsPackage, description: "Bộ yêu cầu đã duyệt"}
+  - {name: spec, contract: TechSpec, description: "Thiết kế kỹ thuật"}
+  - {name: lead_feedback, contract: GateDecision, required: false, description: "Góp ý của Lead ở cổng G1b"}
+output: {contract: TaskPlan, description: "Danh sách task"}
+steps:
+  - {id: 1, action: "Chia theo lát cắt dọc (một story một hoặc vài task), tách task db nếu có migration"}
+  - {id: 2, action: "Gán story_ids, ac_ids, layer, estimate_points thuộc 1,2,3,5,8"}
+  - {id: 3, action: "Khai báo depends_on, đảm bảo không vòng"}
+  - {id: 4, action: "Viết definition_of_done kiểm chứng được cho từng task"}
+rules: [tech_lead_rules]
+knowledge: [architecture]
+tools: []
+checks:
+  - {id: SK-PLAN-01, method: schema, severity: blocker, description: "Output là TaskPlan hợp lệ, ID không trùng, phụ thuộc tồn tại và không vòng"}
+  - {id: SK-PLAN-02, method: script, script: "src.checks.planning:tasks_cover_all_ac", severity: blocker, description: "Mọi AC thuộc ít nhất một task, task chỉ tham chiếu story và AC có thật"}
+  - {id: SK-PLAN-03, method: llm, severity: major, evidence_required: true, description: "Không task nào cần quá 8 point; task lớn phải tách"}
+  - {id: SK-PLAN-04, method: llm, severity: blocker, evidence_required: true, description: "Nếu có lead_feedback thì mọi ý trong đó đã được xử lý"}
+definition_of_done:
+  - Mọi AC có chủ
+  - Task độc lập đủ để giao cho một dev
+failure: {max_attempts: 2, on_exhausted: escalate, escalate_to: lead}

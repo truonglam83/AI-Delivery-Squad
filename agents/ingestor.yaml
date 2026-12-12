@@ -1,0 +1,9 @@
+id: ingestor
+name: W1 Ingestor
+kind: worker
+persona: Worker đọc tài liệu, không dùng LLM.
+model: none
+access: read
+triggered_by: pm
+skills: [ingest-documents]
+tools_allowed: [docs.read]

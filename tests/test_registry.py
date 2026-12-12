@@ -1,0 +1,136 @@
+"""Validator phải chấp nhận registry thật và bắt được từng loại lỗi."""
+
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from src.registry import validate
+from src.registry.export import export_workflow
+from src.registry.prompt import build_prompt
+
+ROOT = Path(__file__).resolve().parent.parent
+DIRS = ["skills", "agents", "workflows", "config", "rules", "knowledge"]
+
+
+@pytest.fixture()
+def sandbox(tmp_path):
+    for d in DIRS:
+        shutil.copytree(ROOT / d, tmp_path / d, ignore=shutil.ignore_patterns("__pycache__", "*.py"))
+    return tmp_path
+
+
+def edit(path: Path, fn):
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    fn(data)
+    path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def node(wf: dict, node_id: str) -> dict:
+    return next(n for n in wf["nodes"] if n["id"] == node_id)
+
+
+def codes(root) -> set[str]:
+    _, issues = validate(root)
+    return {i.code for i in issues if i.level == "error"}
+
+
+def test_real_registry_is_clean():
+    reg, issues = validate()
+    assert [str(i) for i in issues if i.level == "error"] == []
+    assert len(reg.skills) >= 20 and len(reg.agents) >= 12
+    assert set(reg.workflows) == {"project", "task"}
+
+
+def test_every_llm_skill_builds_a_prompt():
+    reg, _ = validate()
+    for agent in reg.agents.values():
+        for sid in agent.skills:
+            if reg.skills[sid].kind == "llm":
+                prompt = build_prompt(reg, agent.id, sid)
+                assert "Định dạng trả về" in prompt and "Checklist bắt buộc" in prompt
+
+
+def test_export_has_every_node_and_edge():
+    reg, _ = validate()
+    data = export_workflow(reg, "task")
+    assert {n["id"] for n in data["nodes"]} == {n.id for n in reg.workflows["task"].nodes}
+    assert any(e["label"] == "status=FAILED" for e in data["edges"])
+
+
+def test_agent_missing_skill(sandbox):
+    edit(sandbox / "agents/dev.yaml", lambda a: a.update(skills=["design-test-cases"]))
+    assert {"WF-AGENT", "AGENT-KIND"} <= codes(sandbox) or "WF-AGENT" in codes(sandbox)
+
+
+def test_bind_type_mismatch(sandbox):
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "review_ai")["bind"].update(task="issue"))
+    assert "WF-TYPE" in codes(sandbox)
+
+
+def test_unguarded_loop(sandbox):
+    def strip(w):
+        for n in w["nodes"]:
+            n.pop("max_visits", None)
+            n.pop("on_max_visits", None)
+    edit(sandbox / "workflows/task.yaml", strip)
+    assert "WF-LOOP" in codes(sandbox)
+
+
+def test_illegal_status_transition(sandbox):
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "merge").update(sets_status="done"))
+    assert "WF-STATUS" in codes(sandbox)
+
+
+def test_route_must_cover_all_values(sandbox):
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "review_ai")["route"]["cases"].pop("FAILED"))
+    assert "WF-ROUTE" in codes(sandbox)
+
+
+def test_required_input_unbound(sandbox):
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "design_tests")["bind"].pop("spec"))
+    assert "WF-BIND" in codes(sandbox)
+
+
+def test_dataflow_detects_skipped_producer(sandbox):
+    # bỏ qua lập kế hoạch và viết test: implement đọc test_code chưa chắc đã có
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "dev_run").update(next="implement"))
+    assert "WF-DATAFLOW" in codes(sandbox)
+
+
+def test_verifier_must_use_other_model(sandbox):
+    edit(sandbox / "agents/reviewer.yaml", lambda a: a.update(model="worker"))
+    assert "WF-INDEP" in codes(sandbox)
+
+
+def test_read_only_agent_cannot_write(sandbox):
+    edit(sandbox / "agents/reviewer.yaml", lambda a: a["tools_allowed"].append("github.comment"))
+    assert "AGENT-ACCESS" in codes(sandbox)
+
+
+def test_skill_doc_must_explain_every_step(sandbox):
+    doc = sandbox / "skills/implement-task/SKILL.md"
+    doc.write_text(doc.read_text(encoding="utf-8").replace("**Bước 4.**", "**Phần 4.**"), encoding="utf-8")
+    assert "SKILL-DOC" in codes(sandbox)
+
+
+def test_check_script_must_exist(sandbox):
+    def bad(s):
+        s["checks"][1]["script"] = "src.checks.code:does_not_exist"
+    edit(sandbox / "skills/implement-task/skill.yaml", bad)
+    assert "CHECK-SCRIPT" in codes(sandbox)
+
+
+def test_llm_check_requires_evidence(sandbox):
+    def bad(s):
+        for c in s["checks"]:
+            if c["method"] == "llm":
+                c["evidence_required"] = False
+    edit(sandbox / "skills/analyze-scope/skill.yaml", bad)
+    assert "PARSE" in codes(sandbox)
+
+
+def test_unknown_contract(sandbox):
+    edit(sandbox / "skills/plan-change/skill.yaml", lambda s: s["output"].update(contract="Plan"))
+    assert "REF-CONTRACT" in codes(sandbox)

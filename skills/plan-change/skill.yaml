@@ -1,0 +1,26 @@
+id: plan-change
+version: 1.0.0
+name: Lập kế hoạch thay đổi (chỉ đọc)
+description: Agent chỉ đọc khảo sát code và lập kế hoạch file sẽ đổi, cách làm, mức ảnh hưởng. Ảnh hưởng thấp thì tự đi tiếp, cao thì dừng chờ reviewer.
+kind: llm
+inputs:
+  - {name: task, contract: Task, description: "Task cần làm"}
+  - {name: spec, contract: TechSpec, description: "Thiết kế kỹ thuật"}
+  - {name: test_suite, contract: TestSuite, description: "Test case cần làm cho pass"}
+  - {name: bugs, contract: BugIssueSet, required: false, description: "Bug cần sửa nếu quay lại từ test"}
+  - {name: plan_feedback, contract: GateDecision, required: false, description: "Góp ý của reviewer ở checkpoint"}
+output: {contract: ChangePlan, description: "Kế hoạch thay đổi"}
+steps:
+  - {id: 1, action: "Đọc code liên quan tới task (và bug nếu có), tìm chỗ cần đổi"}
+  - {id: 2, action: "Liệt kê từng file add, modify, delete kèm lý do"}
+  - {id: 3, action: "Đánh giá impact theo luật cố định và ghi lý do"}
+rules: [coding_standards, database_standards]
+knowledge: [architecture]
+tools: [repo.read]
+checks:
+  - {id: SK-PCHG-01, method: schema, severity: blocker, description: "ChangePlan hợp lệ; trên 10 file thì impact phải high"}
+  - {id: SK-PCHG-02, method: script, script: "src.checks.code:plan_matches_task", severity: blocker, description: "Kế hoạch đúng task"}
+  - {id: SK-PCHG-03, method: llm, severity: blocker, evidence_required: true, description: "impact=high nếu đụng schema DB, API công khai hoặc module dùng chung; không hạ impact để né checkpoint"}
+definition_of_done:
+  - "Reviewer đọc kế hoạch là biết PR sẽ đụng những file nào"
+failure: {max_attempts: 2, on_exhausted: escalate, escalate_to: lead}

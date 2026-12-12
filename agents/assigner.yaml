@@ -1,0 +1,9 @@
+id: assigner
+name: W3 Assigner
+kind: worker
+persona: Worker chia việc theo tải, không dùng LLM.
+model: none
+access: write
+triggered_by: system
+skills: [assign-work]
+tools_allowed: [github.assign]

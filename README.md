@@ -6,6 +6,10 @@ Hệ thống tích hợp sẵn **Deterministic Input Ingestion** (xử lý văn 
 
 ---
 
+> **Hệ thống agent, skill, workflow khai báo bằng file và có validator:** xem [docs/SKILL_SYSTEM.md](docs/SKILL_SYSTEM.md). Chạy `python -m src.registry validate`.
+
+---
+
 ## 1. Mục tiêu & Đội ngũ Tác nhân (Squad Personas)
 
 - **Mục tiêu:** Tự động hóa quy trình delivery từ tài liệu nghiệp vụ thô (gõ tay, PRD dạng Word `.docx`, hoặc ma trận User Story dạng Excel `.xlsx`) cho tới khi hoàn thiện code đa tầng (FE, BE, Database Migration), vượt qua kiểm thử tự động (ISTQB, BVA) và kiểm duyệt tiêu chuẩn khắt khe (100 điểm).

@@ -1,0 +1,21 @@
+id: open-pull-request
+version: 1.0.0
+name: Mở hoặc cập nhật PR
+description: Mở PR từ branch của task với Closes issue, hoặc dùng lại PR đang mở, rồi request review người được giao.
+kind: deterministic
+implementation: src.workers.github_ops:open_pull_request
+inputs:
+  - {name: implementation, contract: ImplementationResult, description: "Kết quả code đã được dev duyệt"}
+  - {name: issue, contract: PublishedIssue, description: "Issue của task"}
+  - {name: assignment, contract: Assignment, description: "Để biết reviewer"}
+output: {contract: PullRequestRef, description: "PR đã mở hoặc cập nhật"}
+steps:
+  - {id: 1, action: "Tìm PR đang mở cho branch, có thì dùng lại"}
+  - {id: 2, action: "Chưa có thì mở PR với body Closes issue, tóm tắt và lệnh test"}
+  - {id: 3, action: "Request review người reviewer được giao"}
+tools: [github.open_pr, github.read_pr, github.assign]
+checks:
+  - {id: SK-OPR-01, method: schema, severity: blocker, description: "Output parse được thành PullRequestRef"}
+definition_of_done:
+  - Mỗi branch có đúng một PR mở
+failure: {max_attempts: 3, on_exhausted: escalate, escalate_to: dev}

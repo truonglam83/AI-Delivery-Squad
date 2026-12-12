@@ -1,0 +1,220 @@
+id: task
+version: 1.0.0
+description: Vòng đời một issue - test case, dev nhận việc, kế hoạch chỉ đọc, checkpoint, viết test trước, code, verify độc lập, review người, test, sửa bug theo nguyên nhân gốc, đóng issue bằng tool.
+scope: issue
+state:
+  project: ProjectConfig
+  task: Task
+  issue: PublishedIssue
+  assignment: Assignment
+  spec: TechSpec
+  test_suite: TestSuite
+  plan: ChangePlan
+  plan_decision: GateDecision
+  test_code: TestCodeResult
+  implementation: ImplementationResult
+  g2_decision: GateDecision
+  pull_request: PullRequestRef
+  review: ReviewResult
+  g3_decision: GateDecision
+  merge: MergeResult
+  test_run: TestRunResult
+  g4_decision: GateDecision
+  bugs: BugIssueSet
+  escalation: GateDecision
+  closed: CloseResult
+inputs: [project, task, issue, assignment, spec]
+initial_status: todo
+start: design_tests
+nodes:
+  - id: design_tests
+    type: skill
+    agent: qa_designer
+    skill: design-test-cases
+    bind: {task: task, spec: spec}
+    writes: test_suite
+    next: dev_run
+
+  # Dev nhận việc (claim) bằng nút Run trên Workspace
+  - id: dev_run
+    type: gate
+    mode: trigger
+    role: dev
+    actor: assignee
+    next: plan_change
+
+  - id: plan_change
+    type: skill
+    agent: dev_planner
+    skill: plan-change
+    bind: {task: task, spec: spec, test_suite: test_suite, bugs: bugs, plan_feedback: plan_decision}
+    writes: plan
+    sets_status: in_progress
+    next: plan_checkpoint
+
+  # Ảnh hưởng thấp: agent tự đi tiếp. Ảnh hưởng cao: dừng chờ reviewer người
+  - id: plan_checkpoint
+    type: gate
+    mode: checkpoint
+    role: dev
+    actor: reviewer
+    auto_when: {state: plan, field: impact, values: [low]}
+    shows: [plan]
+    options: [approved, changes_requested]
+    writes: plan_decision
+    route:
+      field: decision
+      cases: {approved: write_tests, changes_requested: plan_change}
+    max_visits: 3
+    on_max_visits: escalate
+
+  - id: write_tests
+    type: skill
+    agent: test_writer
+    skill: write-tests
+    bind: {task: task, test_suite: test_suite, plan: plan, bugs: bugs}
+    writes: test_code
+    next: implement
+
+  # Mọi vòng sửa (review fail, dev góp ý, reviewer request changes, bug) đều quay về đây
+  - id: implement
+    type: skill
+    agent: dev
+    skill: implement-task
+    bind:
+      task: task
+      spec: spec
+      test_suite: test_suite
+      plan: plan
+      test_code: test_code
+      review: review
+      peer_review: g3_decision
+      dev_feedback: g2_decision
+      bugs: bugs
+    writes: implementation
+    sets_status: in_progress
+    next: g2_dev_accept
+    max_visits: 4
+    on_max_visits: escalate
+
+  - id: g2_dev_accept
+    type: gate
+    mode: approval
+    role: dev
+    actor: assignee
+    shows: [implementation]
+    options: [approved, changes_requested]
+    writes: g2_decision
+    route:
+      field: decision
+      cases: {approved: open_pr, changes_requested: implement}
+
+  - id: open_pr
+    type: skill
+    agent: github_sync
+    skill: open-pull-request
+    bind: {implementation: implementation, issue: issue, assignment: assignment}
+    writes: pull_request
+    sets_status: in_review
+    next: review_ai
+
+  - id: review_ai
+    type: skill
+    agent: reviewer
+    skill: review-pull-request
+    bind: {task: task, spec: spec, test_suite: test_suite, implementation: implementation, pull_request: pull_request}
+    writes: review
+    independent_of: [implement, write_tests]
+    route:
+      field: status
+      cases: {PASSED: g3_peer_review, FAILED: implement}
+
+  - id: g3_peer_review
+    type: gate
+    mode: approval
+    role: dev
+    actor: reviewer
+    shows: [review, pull_request]
+    options: [approved, changes_requested]
+    writes: g3_decision
+    route:
+      field: decision
+      cases: {approved: merge, changes_requested: implement}
+
+  - id: merge
+    type: skill
+    agent: github_sync
+    skill: merge-pull-request
+    bind: {pull_request: pull_request}
+    writes: merge
+    sets_status: ready_for_test
+    next: tester_run
+
+  - id: tester_run
+    type: gate
+    mode: trigger
+    role: tester
+    actor: tester
+    next: run_tests
+
+  - id: run_tests
+    type: skill
+    agent: qa_runner
+    skill: execute-tests
+    bind: {task: task, issue: issue, test_suite: test_suite, merge: merge}
+    writes: test_run
+    independent_of: [implement]
+    sets_status: testing
+    next: g4_test_signoff
+
+  - id: g4_test_signoff
+    type: gate
+    mode: approval
+    role: tester
+    actor: tester
+    shows: [test_run]
+    options: [approved, changes_requested]
+    writes: g4_decision
+    route:
+      field: decision
+      cases: {approved: close, changes_requested: log_bugs}
+    max_visits: 4
+    on_max_visits: escalate
+
+  - id: log_bugs
+    type: skill
+    agent: github_sync
+    skill: publish-bugs
+    bind: {test_run: test_run}
+    writes: bugs
+    sets_status: in_progress
+    next: plan_change
+
+  - id: close
+    type: skill
+    agent: github_sync
+    skill: close-issue
+    bind: {issue: issue, test_run: test_run, bugs: bugs}
+    writes: closed
+    sets_status: done
+    next: done
+
+  - id: escalate
+    type: gate
+    mode: approval
+    role: lead
+    actor: any
+    shows: [task]
+    options: [approved, rejected]
+    writes: escalation
+    route:
+      field: decision
+      cases: {approved: plan_change, rejected: blocked}
+
+  - id: done
+    type: end
+    outcome: success
+
+  - id: blocked
+    type: end
+    outcome: blocked
