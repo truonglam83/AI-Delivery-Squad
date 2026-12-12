@@ -50,6 +50,8 @@ export interface Issue {
   assignee?: string
   /** Reviewer người (G3), luôn khác assignee. */
   reviewer?: string
+  /** Lead phụ trách task (Assigner chia đều khi team có nhiều Lead): duyệt H4, xử lý H9 */
+  lead?: string
   /** Tester được Assigner chia sẵn; chỉ được assign trên GitHub khi merge xong (Need test). */
   tester?: string
   testerAssigned?: boolean
@@ -235,6 +237,8 @@ export interface ReviewPacket {
   testSpec?: TestCaseView[]
   /** H8: TestRunResult */
   testRun?: { verdict: 'pass' | 'fail'; executions: TestExecutionView[] }
+  /** Lời nhắn của người gửi yêu cầu duyệt (agent viết thay dev): "Dear @người duyệt, ..." */
+  request?: { from: string; text: string }
   /** H5: nhận xét Change request của reviewer, Dev Agent sẽ sửa theo */
   feedback?: string
   /** H9: lịch sử vòng lặp */

@@ -2,6 +2,7 @@ import type { Member, ProjectConfig, ProjectRun, Status, IssueType } from '../ty
 
 export const TEAM: Member[] = [
   { login: 'tom', name: 'Tom', roles: ['pm', 'lead'] },
+  { login: 'ha', name: 'Hà', roles: ['lead', 'dev'] },
   { login: 'giang', name: 'Giang (BA)', roles: ['ba'] },
   { login: 'an', name: 'An', roles: ['dev'] },
   { login: 'binh', name: 'Bình', roles: ['dev'] },

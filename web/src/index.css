@@ -352,3 +352,4 @@ button.shot img { width: 200px; display: block; border-radius: 6px; }
 .lightbox img { max-width: 90vw; max-height: 85vh; background: #fff; border-radius: 8px; }
 ol.steps { margin: 0; padding-left: 16px; }
 pre.feedback { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 13px; padding: 10px 12px; border-radius: 6px; background: var(--wait-soft); color: var(--text); }
+pre.feedback.request { background: var(--accent-soft, rgba(37,99,235,.08)); }

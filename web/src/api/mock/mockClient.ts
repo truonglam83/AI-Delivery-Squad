@@ -36,7 +36,7 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v7'
+const VERSION = 'v9'
 const HOUR = 3600_000
 
 interface DB {
@@ -255,8 +255,14 @@ class MockEngine implements WorkspaceApi {
     this.resumeLive()
   }
 
-  private get lead() {
-    return this.project.members.find((m) => m.roles.includes('lead'))?.login
+  /** Lead phụ trách task: Assigner chia đều theo số task đang giữ giữa các Lead. */
+  private leadOf(i: Issue) {
+    if (i.lead) return i.lead
+    const leads = this.project.members.filter((m) => m.roles.includes('lead')).map((m) => m.login)
+    if (!leads.length) return undefined
+    const load = (l: string) => this.db.issues.filter((x) => x.lead === l && x.status !== 'Done').length
+    i.lead = leads.reduce((a, b) => (load(b) < load(a) ? b : a))
+    return i.lead
   }
 
   /* ----- seed ----- */
@@ -286,6 +292,7 @@ class MockEngine implements WorkspaceApi {
       labels: [],
       assignee: s.assignee,
       reviewer: s.reviewer,
+      lead: undefined,
       tester: s.tester,
       points: s.points,
       milestone: s.milestone,
@@ -299,6 +306,7 @@ class MockEngine implements WorkspaceApi {
       description: s.description,
     }
     this.db.issues.push(issue)
+    this.leadOf(issue)
     this.db.runs[s.number] = freshRun(s.number)
     this.syncLabels(issue)
     const order = ['todo', 'dev_running', 'g2', 'g3', 'ready', 'qa_running', 'g4', 'done']
@@ -315,11 +323,11 @@ class MockEngine implements WorkspaceApi {
         this.vclock = changed - 8 * 60_000
         this.trigger(n, 'dev_run', false)
         this.vclock = changed - 5 * 60_000
-        this.gate(n, 'g_solution_review', 'approve', this.lead ?? s.assignee, undefined, 'implement')
+        this.gate(n, 'g_solution_review', 'approve', this.leadOf(issue) ?? s.assignee, undefined, 'implement')
       } else {
         if (s.phase === 'solution') this.vclock = changed
         this.trigger(n, 'dev_run', false)
-        if (s.phase !== 'solution') { adv(); this.gate(n, 'g_solution_review', 'approve', this.lead ?? s.assignee) }
+        if (s.phase !== 'solution') { adv(); this.gate(n, 'g_solution_review', 'approve', this.leadOf(issue) ?? s.assignee) }
       }
     }
     for (let k = 0; k < (s.reviewRound ?? 0) && steps >= 3; k++) {
@@ -478,7 +486,7 @@ class MockEngine implements WorkspaceApi {
         if (i.status === 'Todo') this.wait(n, 'dev_run', i.assignee, 'Chờ dev bấm Run Dev Agent')
         return
       case 'propose_solution':
-        this.wait(n, 'g_solution_review', this.lead, 'Chờ Lead duyệt hướng xử lý (H4)')
+        this.wait(n, 'g_solution_review', this.leadOf(i), `Chờ Lead ${this.leadOf(i)} duyệt hướng xử lý (H4)`)
         return
       case 'write_tests':
         return 'implement'
@@ -582,7 +590,7 @@ class MockEngine implements WorkspaceApi {
     this.setStatus(i, 'In progress')
     if (i.bugRound > this.project.loopLimit) {
       i.needsLead = true
-      this.wait(i.number, 'escalate', this.lead, `Bug lặp quá ${this.project.loopLimit} lần, chờ Lead quyết định`)
+      this.wait(i.number, 'escalate', this.leadOf(i), `Bug lặp quá ${this.project.loopLimit} lần, chờ Lead quyết định`)
     } else this.wait(i.number, 'dev_run', i.assignee, `Chờ bug #${bugNumber} Done rồi test lại`)
     this.syncLabels(i)
   }
@@ -617,7 +625,7 @@ class MockEngine implements WorkspaceApi {
         this.setStatus(i, 'In progress')
         if (i.reviewRound > this.project.loopLimit) {
           i.needsLead = true
-          this.wait(n, 'escalate', this.lead, `Review lặp quá ${this.project.loopLimit} lần, chờ Lead quyết định`)
+          this.wait(n, 'escalate', this.leadOf(i), `Review lặp quá ${this.project.loopLimit} lần, chờ Lead quyết định`)
         } else {
           for (const id of FIX_CHAIN) run.nodeStates[id] = 'pending'
           this.wait(n, 'dev_fix', i.assignee, `Reviewer yêu cầu sửa, chờ ${i.assignee} bấm Run Dev Agent sửa (H5)`)
@@ -662,6 +670,7 @@ class MockEngine implements WorkspaceApi {
       labels: [],
       assignee: parent.assignee,
       reviewer: parent.reviewer,
+      lead: parent.lead,
       tester: parent.tester,
       points: 1,
       milestone: parent.milestone,

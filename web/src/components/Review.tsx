@@ -90,6 +90,13 @@ export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issu
       </div>
       <p className="ask">{review.ask}</p>
 
+      {review.request && (
+        <div className="rv-block">
+          <h3>Lời nhắn của <Person login={review.request.from} /></h3>
+          <pre className="feedback request">{review.request.text}</pre>
+        </div>
+      )}
+
       {pullRequest && (review.gate === 'dev_fix' || review.gate === 'g3_peer_review') && (
         <div className="rv-block mr-link">
           <a className="btn" href={pullRequest.url ? `${pullRequest.url}/files` : undefined} target="_blank" rel="noreferrer">

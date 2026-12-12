@@ -53,7 +53,62 @@ const CHECKLIST: [string, string][] = [
   ['REV-DOC-07', 'Comment, docstring đủ hiểu'],
 ]
 
+const memberName = (p: ProjectConfig, login?: string) => p.members.find((m) => m.login === login)?.name.replace(/\s*\(.*\)$/, '') ?? login ?? ''
+
 export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: RunState): ReviewPacket | undefined {
+  const packet = buildPacket(nodeId, i, p, run)
+  if (!packet) return packet
+  const request = buildRequest(packet, i, p, run)
+  return request ? { ...packet, request } : packet
+}
+
+/** Lời nhắn dev gửi người duyệt khi tới cổng (agent soạn thay), văn phong email nội bộ. */
+function buildRequest(rv: ReviewPacket, i: Issue, p: ProjectConfig, run: RunState): ReviewPacket['request'] {
+  const from = i.assignee ?? ''
+  const sign = ['', 'Thanks,', memberName(p, from)]
+  if (rv.gate === 'g_solution_review') {
+    const to = i.lead
+    const sol = rv.solution
+    const again = run.logs.some((l) => l.nodeId === '_feedback')
+    return {
+      from,
+      text: [
+        `Dear @${to},`,
+        '',
+        again
+          ? `Mình đã cập nhật hướng xử lý cho task #${i.number} "${i.title}" theo góp ý lần trước. Nhờ review lại và confirm giúp mình:`
+          : `Mình đã có hướng xử lý cho task #${i.number} "${i.title}". Nhờ review và confirm giúp mình các điểm sau trước khi agent viết test và code:`,
+        '',
+        `1. Hướng làm: ${sol?.approach ?? ''}`,
+        `2. Phạm vi: ${rv.files?.length ?? 0} file (${(rv.files ?? []).map((f) => f.path.split('/').pop()).join(', ')}), không đổi schema DB, không đổi API đang dùng.`,
+        `3. Test case: ${rv.testSpec?.length ?? 0} case gồm happy path, biên và lỗi đầu vào.`,
+        ...(sol?.openQuestions.length ? [`4. Cần confirm: ${sol.openQuestions.join(' ')}`] : []),
+        ...sign,
+      ].join('\n'),
+    }
+  }
+  if (rv.gate === 'g3_peer_review') {
+    const round = i.reviewRound
+    return {
+      from,
+      text: [
+        `Dear @${i.reviewer},`,
+        '',
+        round
+          ? `Mình đã sửa MR #${i.prNumber} theo nhận xét vòng trước và push lên cùng MR. Nhờ review lại giúp mình.`
+          : `Mình đã xong task #${i.number} "${i.title}", MR #${i.prNumber} đã mở. Sub-agent đã tự check đạt hết checklist trước khi mở MR. Nhờ review giúp mình:`,
+        '',
+        '1. Logic chính nằm ở service, endpoint chỉ gọi service.',
+        `2. Test: ${rv.implementation?.testCommand ?? 'test'} pass, mỗi AC đều có test chứng minh.`,
+        `3. Không đụng file ngoài hướng đã được Lead ${i.lead ? '@' + i.lead + ' ' : ''}duyệt ở H4.`,
+        ...sign,
+      ].join('\n'),
+    }
+  }
+  return undefined
+}
+
+function buildPacket(nodeId: string, i: Issue, p: ProjectConfig, run: RunState): ReviewPacket | undefined {
   const planned = plannedFiles(i, p)
   const web = p.webBase
   const pr = i.prNumber ? { number: i.prNumber, url: web ? `${web}/pull/${i.prNumber}` : undefined, branch: i.branch ?? '' } : undefined
