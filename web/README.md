@@ -1,6 +1,9 @@
 # Workspace (web)
 
-Giao diện theo role cho AI Delivery Squad: **My Tasks**, **Task & Bug**, **Task Detail** (sơ đồ workflow sống, log, timeline, artifact, chạy thử project) và **PM Overview**.
+Giao diện cho AI Delivery Squad. Agent và sub-agent làm việc chính, người chỉ bấm Run, duyệt ở các cổng và bắt lỗi cơ bản.
+
+- **Workspace**: nhiều workspace, mỗi workspace bắt buộc gắn một repo git qua SSH (deploy key). Vào workspace nào chỉ thấy task của repo đó.
+- Trong workspace: **My Tasks** (việc cần bạn duyệt, agent đang làm), **Task & Bug**, **Task Detail** (sơ đồ workflow sống, sub-agent, log, timeline, artifact, chạy thử project), **PM Overview**, **Repo & thành viên**.
 
 ## Chạy
 
@@ -12,7 +15,9 @@ npm run dev          # http://localhost:5173, dùng mock API + dữ liệu mẫu
 
 Dùng ô **Đăng nhập với** trên thanh trên để đổi người và role (Dev, Tester, Lead, PM). Nút **Reset dữ liệu mẫu** đưa mọi thứ về ban đầu.
 
-Thử nhanh một vòng: đăng nhập `An · Dev` → mở #113 → **Run Dev Agent** → **Accept code** → đổi sang `Bình` → **Approve PR** → đổi sang `Dũng · Tester` → **Run QA Runner** → **Pass hết** hoặc **Xác nhận bug** (tạo Bug issue mới, issue gốc chờ bug Done).
+Có sẵn 2 workspace mẫu (Tính thuế TNCN, Cổng nhân sự). Bấm **+ Tạo workspace** để thử form gắn repo SSH và tạo key.
+
+Thử nhanh một vòng trong workspace Tính thuế: đăng nhập `An` → mở #113 → **Run Dev Agent** → **Accept code** → đổi sang `Bình` → **Approve PR** → đổi sang `Dũng · Tester` → **Run QA Runner** → **Pass hết** hoặc **Xác nhận bug** (tạo Bug issue mới, issue gốc chờ bug Done).
 
 ## Nối backend thật
 

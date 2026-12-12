@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { STATUSES, type Issue, type ProjectConfig, type RunState } from '../api'
+import { STATUSES, type Issue, type RunState } from '../api'
+import { useBase, useWs } from '../state/workspace'
 import { nodeLabel, Person, StatusBadge, StepCell, TypeBadge } from '../components/common'
 import { ago, useIssues, useTick } from '../state/hooks'
 
 const DAY = 86400_000
-const GATES = ['g2_dev_accept', 'g3_peer_review', 'g4_test_signoff']
+const GATES = ['g2_dev_accept', 'g3_peer_review', 'g4_test_signoff', 'escalate', 'plan_checkpoint']
 
 function isStuck(i: Issue, r?: RunState) {
   if (i.status === 'Done') return false
@@ -78,7 +79,9 @@ function DailyBars({ title, data, color, unit, stock }: { title: string; data: {
 
 /* ---------- Trang ---------- */
 
-export function Overview({ project }: { project: ProjectConfig }) {
+export function Overview() {
+  const { project } = useWs()
+  const base = useBase()
   useTick()
   const { issues, runs } = useIssues()
   const [milestone, setMilestone] = useState('')
@@ -141,7 +144,7 @@ export function Overview({ project }: { project: ProjectConfig }) {
   return (
     <div className="stack">
       <div className="row between wrap">
-        <h1>PM Overview</h1>
+        <h1>PM Overview <span className="muted small">{project.repo}</span></h1>
         <div className="filters">
           <select value={milestone} onChange={(e) => setMilestone(e.target.value)}>
             <option value="">Mọi milestone</option>
@@ -194,7 +197,7 @@ export function Overview({ project }: { project: ProjectConfig }) {
                 {col.map((i) => {
                   const r = runs[i.number]
                   return (
-                    <Link key={i.number} to={`/tasks/${i.number}`} className={`board-card ${isStuck(i, r) ? 'stuck' : ''}`}>
+                    <Link key={i.number} to={`${base}/tasks/${i.number}`} className={`board-card ${isStuck(i, r) ? 'stuck' : ''}`}>
                       <div className="row between small">
                         <span className="muted">#{i.number}</span>
                         <TypeBadge t={i.type} />
@@ -253,7 +256,7 @@ export function Overview({ project }: { project: ProjectConfig }) {
                 const r = runs[i.number]
                 return (
                   <li key={i.number}>
-                    <Link to={`/tasks/${i.number}`}>#{i.number} {i.title}</Link>
+                    <Link to={`${base}/tasks/${i.number}`}>#{i.number} {i.title}</Link>
                     <div className="small row gap">
                       <StepCell run={r} />
                       {r?.status === 'waiting' && r.waitingFor && <span className="muted">· {r.waitingFor}</span>}

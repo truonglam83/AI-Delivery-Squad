@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, type Artifact, type Issue, type LogLine, type ProjectConfig, type RunStep } from '../api'
+import type { Artifact, Issue, LogLine, ProjectConfig, RunStep } from '../api'
+import { useWs } from '../state/workspace'
 import { ago, usePreview } from '../state/hooks'
 import { nodeLabel } from './common'
 
@@ -26,6 +27,15 @@ export function Timeline({ steps }: { steps: RunStep[] }) {
             </span>
           </div>
           <div className="small">{s.status === 'running' ? <em>Đang chạy…</em> : s.summary}</div>
+          {s.subagents && (
+            <ul className="subagents">
+              {s.subagents.map((x) => (
+                <li key={x.id} className={`sa-${x.status}`}>
+                  <span className="sa-dot" /> <code>{x.name}</code> {x.status === 'running' ? <em className="muted">đang chạy</em> : <span className="muted">{x.summary}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
         </li>
       ))}
     </ol>
@@ -114,10 +124,11 @@ export function Artifacts({ items }: { items: Artifact[] }) {
 /** Chạy project lên để check code đã xong (branch của PR, hoặc main sau khi merge). */
 export function PreviewPanel({ issue, project, mock }: { issue: Issue; project: ProjectConfig; mock: boolean }) {
   const p = usePreview(issue.number)
+  const { api } = useWs()
   const [copied, setCopied] = useState(false)
   const [err, setErr] = useState<string>()
   const merged = ['Ready for test', 'Testing', 'Done'].includes(issue.status)
-  const branch = merged ? 'main' : issue.branch
+  const branch = merged ? project.defaultBranch : issue.branch
   if (!branch) return <p className="muted">Chưa có code để chạy. Dev Agent cần chạy xong trước.</p>
 
   const port = project.preview.port + (issue.number % 100)
@@ -136,7 +147,7 @@ export function PreviewPanel({ issue, project, mock }: { issue: Issue; project: 
   return (
     <div className="preview">
       <p className="small">
-        Chạy code của <code>{branch}</code> {merged ? '(đã merge)' : `(PR #${issue.prNumber ?? '—'})`} trên máy để kiểm tra trước khi duyệt.
+        Chạy code của <code>{branch}</code> trong <code>{project.repo}</code> {merged ? '(đã merge)' : `(PR #${issue.prNumber ?? '—'})`} trên máy để kiểm tra trước khi duyệt.
       </p>
       <div className="row gap">
         {!running ? (

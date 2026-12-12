@@ -1,24 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Issue, type PreviewSession, type ProjectConfig, type ProjectRun, type RunState, type WorkflowDef } from '../api'
-
-export function useProject() {
-  const [p, setP] = useState<ProjectConfig>()
-  useEffect(() => {
-    api.getProject().then(setP)
-  }, [])
-  return p
-}
+import type { Issue, PreviewSession, ProjectRun, RunState, WorkflowDef } from '../api'
+import { useWs } from './workspace'
 
 export function useWorkflow(id = 'task') {
+  const { api } = useWs()
   const [w, setW] = useState<WorkflowDef>()
   useEffect(() => {
     api.getWorkflow(id).then(setW)
-  }, [id])
+  }, [api, id])
   return w
 }
 
 /** Danh sách issue + run, tự cập nhật khi có sự kiện. */
 export function useIssues() {
+  const { api } = useWs()
   const [issues, setIssues] = useState<Issue[]>([])
   const [runs, setRuns] = useState<Record<number, RunState>>({})
   const [projectRuns, setProjectRuns] = useState<ProjectRun[]>([])
@@ -28,7 +23,7 @@ export function useIssues() {
     setIssues(list)
     setRuns(Object.fromEntries(rs.map((r) => [r.issueNumber, r])))
     setProjectRuns(await api.listProjectRuns())
-  }, [])
+  }, [api])
   useEffect(() => {
     load()
     let pending: ReturnType<typeof setTimeout> | undefined
@@ -40,11 +35,12 @@ export function useIssues() {
       clearTimeout(pending)
       off()
     }
-  }, [load])
+  }, [api, load])
   return { issues, runs, projectRuns, reload: load }
 }
 
 export function useRun(n: number) {
+  const { api } = useWs()
   const [run, setRun] = useState<RunState>()
   const [issue, setIssue] = useState<Issue>()
   useEffect(() => {
@@ -58,11 +54,12 @@ export function useRun(n: number) {
         setRun((r) => (r ? { ...r, logs: [...r.logs, e.line] } : r))
       }
     })
-  }, [n])
+  }, [api, n])
   return { run, issue }
 }
 
 export function usePreview(n: number) {
+  const { api } = useWs()
   const [p, setP] = useState<PreviewSession>()
   useEffect(() => {
     let alive = true
@@ -72,7 +69,7 @@ export function usePreview(n: number) {
       alive = false
       off()
     }
-  }, [n])
+  }, [api, n])
   return p
 }
 

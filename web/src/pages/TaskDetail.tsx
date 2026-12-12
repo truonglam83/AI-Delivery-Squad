@@ -1,11 +1,14 @@
 import { Link, useParams } from 'react-router-dom'
-import { API_MODE, type ProjectConfig } from '../api'
+import { API_MODE } from '../api'
+import { useBase, useWs } from '../state/workspace'
 import { ActionButtons, Person, StatusBadge, StepCell, TypeBadge } from '../components/common'
 import { Artifacts, LogPanel, PreviewPanel, Timeline } from '../components/Panels'
 import { WorkflowDiagram } from '../components/WorkflowDiagram'
 import { ago, useIssues, useRun, useTick, useWorkflow } from '../state/hooks'
 
-export function TaskDetail({ project }: { project: ProjectConfig }) {
+export function TaskDetail() {
+  const { project } = useWs()
+  const base = useBase()
   useTick(10000)
   const n = Number(useParams().n)
   const { run, issue } = useRun(n)
@@ -20,7 +23,7 @@ export function TaskDetail({ project }: { project: ProjectConfig }) {
   return (
     <div className="stack">
       <div className="crumbs small">
-        <Link to="/">My Tasks</Link> / <Link to="/issues">Task &amp; Bug</Link> / #{n}
+        <Link to={base}>My Tasks</Link> / <Link to={`${base}/issues`}>Task &amp; Bug</Link> / #{n}
       </div>
 
       <section className="card detail-head">
@@ -41,15 +44,15 @@ export function TaskDetail({ project }: { project: ProjectConfig }) {
           <span>{issue.points} point</span>
           {issue.branch && <span>Branch: <code>{issue.branch}</code></span>}
           {issue.prNumber && (
-            <a href={`https://github.com/${project.repo}/pull/${issue.prNumber}`} target="_blank" rel="noreferrer">PR #{issue.prNumber} ↗</a>
+            <a href={project.webBase ? `${project.webBase}/pull/${issue.prNumber}` : undefined} target="_blank" rel="noreferrer">PR #{issue.prNumber} ↗</a>
           )}
           <span>Review: lần {issue.reviewRound + 1}/{project.loopLimit}</span>
           <span>Bug: {issue.bugRound}</span>
-          {issue.parent && <span>Bug của <Link to={`/tasks/${issue.parent}`}>#{issue.parent}</Link></span>}
+          {issue.parent && <span>Bug của <Link to={`${base}/tasks/${issue.parent}`}>#{issue.parent}</Link></span>}
         </div>
         <div className="now">
           <div>
-            <div className="muted small">Đang ở</div>
+            <div className="muted small">{run.status === 'running' ? 'Agent đang làm' : run.status === 'waiting' ? 'Cần người' : 'Trạng thái'}</div>
             <StepCell run={run} />
             {run.waitingFor && run.status === 'waiting' && <span className="small"> · người cần làm: <Person login={run.waitingFor} /></span>}
           </div>
@@ -60,7 +63,7 @@ export function TaskDetail({ project }: { project: ProjectConfig }) {
       <section className="card">
         <div className="card-head">
           <h2>Workflow</h2>
-          <span className="muted small">workflows/task.yaml · {totalTokens.toLocaleString('vi-VN')} token đã dùng</span>
+          <span className="muted small">workflows/task.yaml · repo {project.repo} · {totalTokens.toLocaleString('vi-VN')} token đã dùng</span>
         </div>
         <WorkflowDiagram def={wf} run={run} names={names} />
       </section>
@@ -86,7 +89,7 @@ export function TaskDetail({ project }: { project: ProjectConfig }) {
               <ul className="plain">
                 {children.map((b) => (
                   <li key={b.number}>
-                    <Link to={`/tasks/${b.number}`}>#{b.number} {b.title}</Link> <StatusBadge s={b.status} /> <span className="muted small">{ago(b.statusChangedAt)}</span>
+                    <Link to={`${base}/tasks/${b.number}`}>#{b.number} {b.title}</Link> <StatusBadge s={b.status} /> <span className="muted small">{ago(b.statusChangedAt)}</span>
                   </li>
                 ))}
               </ul>
