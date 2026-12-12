@@ -11,6 +11,8 @@ REQ-001 (yêu cầu) → US-001 (user story) → AC-001 (acceptance criterion)
 
 from __future__ import annotations
 
+import re
+
 from datetime import datetime
 from typing import Any, Literal, Optional
 
@@ -162,6 +164,9 @@ class GateContext(Contract):
     question: str = Field(description="Cổng này duyệt điều gì")
     options: list[Decision] = Field(min_length=2)
     artifacts: dict[str, Any] = Field(description="Tên state → nội dung, theo shows của cổng")
+    reviewer_name: str = Field(min_length=1, description="Tên người duyệt, ký cuối nhận xét")
+    addressee: str = Field(min_length=1, description="Login người làm bước tiếp theo, được mention ở đầu nhận xét")
+    cc: list[str] = Field(default=[], description="Login được cc, ví dụ tester khi H6 Approve")
 
 
 class GateFinding(Contract):
@@ -186,6 +191,11 @@ class GateReviewDraft(Contract):
             raise ValueError("Text phải có mục 'Nội dung:'")
         if not content:
             raise ValueError("Mục 'Nội dung:' không được rỗng")
+        first = content.splitlines()[0].strip()
+        if not re.match(r"^Dear @[\w.-]+", first):
+            raise ValueError("Nội dung phải mở đầu bằng 'Dear @<login>,' mention người làm bước tiếp theo")
+        if not re.search(r"^Thanks,\s*$", content, re.MULTILINE):
+            raise ValueError("Nội dung phải kết thúc bằng 'Thanks,' và tên người duyệt")
         if self.recommendation == "approve" and any(f.blocking for f in self.findings):
             raise ValueError("Có góp ý chặn thì không được đề xuất Approve")
         return self

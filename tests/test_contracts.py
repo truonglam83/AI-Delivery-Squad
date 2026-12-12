@@ -233,11 +233,18 @@ def test_gate_review_common_format():
                                      datetime.now(timezone.utc))
     assert d.decision == "change_request" and d.comment == "- thiếu test biên"
     with pytest.raises(ValueError, match="khớp"):
-        GateReviewDraft(gate_id="g1", recommendation="approve", text="Kết quả: Change request\nNội dung: thiếu AC cho case 0 đồng")
+        GateReviewDraft(gate_id="g1", recommendation="approve", text="Kết quả: Change request\nNội dung:\nDear @an,\nthiếu AC\nThanks,\nChi")
     with pytest.raises(ValueError, match="Nội dung"):
         GateReviewDraft(gate_id="g1", recommendation="approve", text="Kết quả: Approve\ntổng thể ổn, đủ AC")
+    with pytest.raises(ValueError, match="Dear"):
+        GateReviewDraft(gate_id="g1", recommendation="approve", text="Kết quả: Approve\nNội dung:\nTổng thể ổn, đủ AC\nThanks,\nChi")
+    with pytest.raises(ValueError, match="Thanks"):
+        GateReviewDraft(gate_id="g1", recommendation="approve", text="Kết quả: Approve\nNội dung:\nDear @an,\nTổng thể ổn, đủ AC")
+    ok = GateReviewDraft(gate_id="g6", recommendation="approve",
+                         text="Kết quả: Approve\nNội dung:\nDear @an,\n\nMình đã review MR #31, code ổn, mình merge nhé.\n\ncc @binh\n\nThanks,\nChi")
+    assert ok.recommendation == "approve"
     with pytest.raises(ValueError, match="chặn"):
-        GateReviewDraft(gate_id="g1", recommendation="approve", text="Kết quả: Approve\nNội dung: tổng thể ổn, một chỗ nhỏ",
+        GateReviewDraft(gate_id="g1", recommendation="approve", text="Kết quả: Approve\nNội dung:\nDear @an,\nổn\nThanks,\nChi",
                         findings=[{"target": "AC-004", "issue": "sai", "suggestion": "sửa", "blocking": True}])
 
 
