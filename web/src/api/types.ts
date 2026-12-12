@@ -108,7 +108,7 @@ export interface WorkflowDef {
 export type NodeState = 'pending' | 'running' | 'waiting' | 'done' | 'failed'
 export type RunStatus = 'idle' | 'running' | 'waiting' | 'done' | 'failed'
 
-/** Sub-agent do một agent sinh ra để làm song song (ví dụ Dev Agent tách backend, frontend, migration). */
+/** Sub-agent do một agent sinh ra để làm song song (ví dụ Dev Agent fullstack tách theo từng AC). */
 export interface SubAgent {
   id: string
   name: string
@@ -130,7 +130,7 @@ export interface RunStep {
   status: 'running' | 'done' | 'failed'
 }
 
-export type ArtifactKind = 'spec' | 'test_cases' | 'code' | 'pr' | 'review' | 'test_result' | 'bug'
+export type ArtifactKind = 'spec' | 'test_cases' | 'code' | 'pr' | 'review' | 'test_result' | 'test_report' | 'bug'
 
 export interface Artifact {
   kind: ArtifactKind
@@ -159,9 +159,88 @@ export interface RunState {
   steps: RunStep[]
   artifacts: Artifact[]
   logs: LogLine[]
+  /** Nội dung người cần duyệt ở cổng đang chờ (theo `shows:` của node trong workflows/task.yaml). */
+  review?: ReviewPacket
 }
 
-export type GateDecision = 'approve' | 'reject'
+/* ---------- Nội dung duyệt ở cổng (khớp src/contracts/artifacts.py) ---------- */
+
+export interface ChangedFile {
+  path: string
+  change: 'add' | 'modify' | 'delete'
+  /** Lý do đổi file (SolutionProposal.files[].reason) */
+  reason?: string
+  additions?: number
+  deletions?: number
+  /** Unified diff rút gọn để xem nhanh */
+  diff?: string
+}
+
+export interface ReviewFindingView {
+  criterionId: string
+  severity: 'blocker' | 'nit'
+  file: string
+  line?: number
+  problem: string
+  fix: string
+}
+
+/** Test case dạng spec (TestCase của engine), tester xem trước khi Run */
+export interface TestCaseView {
+  caseId: string
+  acIds: string[]
+  title: string
+  technique: 'happy' | 'boundary' | 'negative' | 'edge' | 'regression'
+  steps: string[]
+  expected: string
+  priority: 'p0' | 'p1' | 'p2'
+}
+
+export interface TestExecutionView {
+  caseId: string
+  title: string
+  result: 'pass' | 'fail' | 'blocked'
+  expected: string
+  actual: string
+  evidence: string
+  /** Ảnh chụp màn hình đã khoanh chỗ được test (cột Evidence) */
+  screenshots?: string[]
+  steps?: string[]
+}
+
+export interface ReviewPacket {
+  gate: string
+  /** Một câu: bạn cần kiểm tra gì ở cổng này */
+  ask: string
+  /** H4: SolutionProposal */
+  solution?: { approach: string; impact: 'low' | 'high'; impactReasons: string[]; openQuestions: string[] }
+  /** H4: file sẽ đổi; H5/H6: file đã đổi kèm diff */
+  files?: ChangedFile[]
+  /** H5: ImplementationResult */
+  implementation?: { summary: string; testCommand: string; testPassed: boolean; testsAdded: string[]; acEvidence: { ac: string; evidence: string }[]; commits: string[] }
+  pullRequest?: { number: number; url?: string; branch: string }
+  /** H6: kết quả Review Agent: đạt/không đạt từng mục checklist + danh sách lỗi chặn (không chấm điểm) */
+  aiReview?: {
+    status: 'PASSED' | 'FAILED'
+    checklist: { id: string; label: string; pass: boolean; note?: string }[]
+    /** Lỗi chặn merge. PASSED khi và chỉ khi mọi mục đạt và không có lỗi chặn */
+    blockers: ReviewFindingView[]
+    /** Gợi ý không chặn */
+    suggestions: ReviewFindingView[]
+    summary: string
+  }
+  /** H7: test case dạng spec để tester xem trước khi Run */
+  testSpec?: TestCaseView[]
+  /** H8: TestRunResult */
+  testRun?: { verdict: 'pass' | 'fail'; executions: TestExecutionView[] }
+  /** H9: lịch sử vòng lặp */
+  loops?: string[]
+  /** Những điều người nên tự kiểm tra (agent không chắc) */
+  checklist: string[]
+}
+
+/** approve đi tiếp, change_request quay lại sửa, reject chỉ ở escalate (dừng task) */
+export type GateDecision = 'approve' | 'change_request' | 'reject'
 
 /** Sự kiện stream qua SSE: GET /api/issues/:n/run/events */
 export type RunEvent =
@@ -349,7 +428,10 @@ export interface WorkspaceApi {
   listProjectRuns(): Promise<ProjectRun[]>
   /** Bấm Run: dev chạy Dev Agent (Todo/In progress), tester chạy QA Runner (Need test). */
   startRun(n: number, actor: string): Promise<void>
-  decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string): Promise<void>
+  /** Submit: gửi nguyên nhận xét (text). Backend đọc từ khoá dòng đầu bằng parse_decision; decision là kết quả UI đã đọc, để đối chiếu. */
+  decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, text?: string): Promise<void>
+  /** Bấm Check ở cổng duyệt: Review Assistant đọc nội dung cổng và viết nhận xét. Dòng đầu là "Approve" hoặc "Change request". */
+  checkGate(n: number, nodeId: string, actor: string): Promise<string>
   /** Dev được giao đổi reviewer (Assigner gợi ý trước, luôn khác người code). */
   setReviewer(n: number, reviewer: string, actor: string): Promise<void>
   /** Trả về hàm huỷ đăng ký. */

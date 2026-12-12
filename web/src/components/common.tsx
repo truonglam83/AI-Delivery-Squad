@@ -4,6 +4,7 @@ import type { Issue, RunState, Status } from '../api'
 import { useWs } from '../state/workspace'
 import { TASK_WORKFLOW } from '../api/workflow'
 import { useSession } from '../state/session'
+import { allowedAt, CHECK_GATES, parseDecision } from '../api/decision'
 
 export const STATUS_CLASS: Record<Status, string> = {
   Todo: 'st-todo',
@@ -103,6 +104,8 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
     )
   }
 
+  if (CHECK_GATES.includes(gate.id) && !compact) return <GateCheck issue={issue} gateId={gate.id} me={me.login} />
+
   const texts: Record<string, [string, string, string]> = {
     g2_dev_accept: ['✓ Duyệt code trên MR', '✎ Yêu cầu Dev Agent sửa', 'Dev Agent cần sửa gì?'],
     g3_peer_review: ['✓ Approve và merge', '↩ Request changes', 'Cần sửa gì?'],
@@ -145,5 +148,82 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
       )}
       {err && <span className="error small">{err}</span>}
     </span>
+  )
+}
+
+const NEXT: Record<string, [string, string]> = {
+  g_solution_review: ['Test Writer viết test, rồi Dev Agent code', 'Solution Agent đề xuất lại hướng xử lý'],
+  g2_dev_accept: ['Review Agent review MR', 'Dev Agent sửa code'],
+  g3_peer_review: ['Merge MR, chuyển Need test và assign tester', 'Dev Agent sửa code theo nhận xét'],
+  g4_test_signoff: ['Xuất xlsx test case, đóng issue', 'Log bug, Dev Agent sửa'],
+  escalate: ['Cho agent sửa tiếp', 'Dừng task'],
+}
+
+/** Cổng duyệt bằng Check: agent viết nhận xét vào ô lớn, người đọc rồi Submit. Dòng đầu quyết định đi tiếp hay quay lại. */
+function GateCheck({ issue, gateId, me }: { issue: Issue; gateId: string; me: string }) {
+  const { api } = useWs()
+  const [text, setText] = useState<string>()
+  const [checking, setChecking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string>()
+  const parsed = text !== undefined ? parseDecision(text) : undefined
+  const decision = parsed && allowedAt(gateId).includes(parsed) ? parsed : undefined
+  const [okNext, backNext] = NEXT[gateId] ?? ['Đi tiếp', 'Quay lại']
+
+  const check = async () => {
+    setChecking(true)
+    setErr(undefined)
+    try {
+      setText(await api.checkGate(issue.number, gateId, me))
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setChecking(false)
+    }
+  }
+  const submit = async () => {
+    if (!decision || text === undefined) return
+    setBusy(true)
+    setErr(undefined)
+    try {
+      await api.decideGate(issue.number, gateId, decision, me, text)
+    } catch (e) {
+      setErr((e as Error).message)
+      setBusy(false)
+    }
+  }
+
+  if (text === undefined)
+    return (
+      <div className="gate-check">
+        <button className="btn primary" disabled={checking} onClick={check}>
+          {checking ? 'Agent đang check…' : '🔍 Check'}
+        </button>
+        <span className="muted small">{checking ? 'Review Assistant đang đọc nội dung ở trên và viết nhận xét' : 'Agent đọc nội dung ở trên và viết nhận xét, bạn đọc rồi Submit.'}</span>
+        {err && <span className="error small">{err}</span>}
+      </div>
+    )
+
+  return (
+    <div className="gate-check open">
+      <div className="row between wrap">
+        <strong>Nhận xét của Review Assistant</strong>
+        <span className="small">
+          Kết quả:{' '}
+          {decision === 'approve' ? (
+            <span className="badge dec-ok">Approve → {okNext}</span>
+          ) : decision ? (
+            <span className="badge dec-back">{decision === 'reject' ? 'Reject' : 'Change request'} → {backNext}</span>
+          ) : (
+            <span className="badge warn">Dòng đầu cần là "Kết quả: {allowedAt(gateId).map((d) => (d === 'approve' ? 'Approve' : d === 'reject' ? 'Reject' : 'Change request')).join(' / ')}"</span>
+          )}
+        </span>
+      </div>
+      <textarea className="check-text" value={text} onChange={(e) => setText(e.target.value)} rows={Math.min(24, Math.max(10, text.split('\n').length + 1))} />
+      <div className="row end">
+        {err && <span className="error small">{err}</span>}
+        <button className="btn primary" disabled={!decision || busy} onClick={submit}>Submit</button>
+      </div>
+    </div>
   )
 }
