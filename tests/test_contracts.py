@@ -293,3 +293,31 @@ def test_solution_proposal_message_is_a_letter_to_lead():
         SolutionProposal(**base, message="Em định thêm calculator, nhờ anh duyệt.\nThanks,\nAn")
     with pytest.raises(ValidationError, match="Thanks"):
         SolutionProposal(**base, message="Dear @lam,\nEm định thêm calculator, nhờ anh duyệt.\nThanks,")
+
+
+def test_node_results_are_posted_to_github_with_summary():
+    from datetime import datetime, timezone
+    from src.contracts.artifacts import GateDecision, SolutionProposal
+    from src.workers.github_comments import post_node_result
+
+    class GH:
+        posted = []
+
+        def comment(self, number, body):
+            self.posted.append((number, body))
+            return f"https://github.com/org/repo/issues/{number}#issuecomment-1"
+
+    ctx = WorkerContext(github=GH())
+    sol = SolutionProposal(task_id="TASK-001", approach="Thêm calculator và endpoint mới cho thuế",
+                           files=[{"path": "src/tax.py", "change": "add", "reason": "logic tính"}], impact="low",
+                           impact_reasons=["ít file"],
+                           message="Dear @lan,\n\nEm định thêm calculator, nhờ chị duyệt hướng làm.\n\nThanks,\nAn")
+    c = post_node_result("propose_solution", "issue", 12, sol, ctx)
+    assert c.comment_url.endswith("issuecomment-1") and "TASK-001" in c.summary
+    assert GH.posted[0][1].startswith("Dear @lan") and "`src/tax.py`" in GH.posted[0][1]
+    d = GateDecision.from_submission("g3_peer_review", "chi",
+                                     "Kết quả: Change request\nNội dung:\nDear @an,\nSửa làm tròn giúp mình.\nThanks,\nChi",
+                                     datetime.now(timezone.utc))
+    c2 = post_node_result("g3_peer_review", "pull_request", 31, d, ctx)
+    assert GH.posted[1][1].startswith("**Kết quả: Change request**") and "Change request bởi @chi" in c2.summary
+    assert len(c2.summary.splitlines()) <= 3

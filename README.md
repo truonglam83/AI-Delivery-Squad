@@ -53,6 +53,8 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 
 **Cách duyệt ở mỗi cổng (H1, H2, H4, H6, H8, H9):** người duyệt bấm **Check**, A8 soạn sẵn nội dung review vào ô lớn trên Workspace. Người đọc, sửa nếu cần rồi bấm **Submit**. Mọi cổng dùng chung format: dòng `Kết quả: Approve | Change request | Reject` (Approve đi tiếp, Change request quay lại, Reject chỉ ở H9 để dừng task), sau đó `Nội dung:` ghi góp ý. Phần Nội dung được lưu vào quyết định của cổng để agent ở bước sau làm theo.
 
+**GitHub là nguồn sự thật:** hướng xử lý, kết quả sub-agent review, nhận xét ở mọi cổng sau khi Submit, kết quả test và file xlsx đều được post thành comment lên issue hoặc MR (khai báo `post_to` trên node, code ở `src/workers/github_comments.py`). Workspace chỉ hiện tóm tắt 2-3 dòng, link tới comment và nút Check/Submit.
+
 **Vòng sửa:**
 - Sub-agent review thấy lỗi chặn trước khi tạo MR: A7 sửa tiếp. Reviewer chọn Change request ở H6: ping dev đã code, A7 sửa và push lên cùng MR.
 - Không còn cổng H5 riêng: việc duyệt code gộp vào H6 do dev khác người code làm.

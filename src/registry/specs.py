@@ -206,6 +206,9 @@ class Node(Spec):
     optional_flag: Optional[str] = Field(default=None, description="Tên field ProjectConfig bật/tắt cổng")
     auto_when: Optional[AutoWhen] = Field(default=None, description="Chỉ cho checkpoint: điều kiện agent tự quyết")
     independent_of: list[str] = Field(default=[], description="Node mà skill này kiểm tra độc lập (khác model, chỉ đọc)")
+    # GitHub là nguồn sự thật: sau khi node ghi kết quả, engine post nội dung thành comment lên issue hoặc MR
+    post_to: Optional[Literal["issue", "pull_request"]] = Field(
+        default=None, description="Tên state (issue hoặc pull_request) để engine post kết quả node thành comment")
     # end
     outcome: Optional[Literal["success", "blocked"]] = None
     spawns: Optional[str] = Field(default=None, description="workflow con chạy cho từng issue")
@@ -239,12 +242,12 @@ class Node(Spec):
                 if (self.mode == "checkpoint") != (self.auto_when is not None):
                     raise ValueError(f"node {self.id}: auto_when bắt buộc với checkpoint và chỉ dùng cho checkpoint")
             else:
-                forbid("options", "writes", "route", "optional_flag", "auto_when", "assist")
+                forbid("options", "writes", "route", "optional_flag", "auto_when", "assist", "post_to")
         else:
             if not self.outcome:
                 raise ValueError(f"node {self.id}: end cần outcome")
             forbid("agent", "skill", "bind", "writes", "mode", "role", "actor", "next", "route",
-                   "max_visits", "on_max_visits", "optional_flag", "auto_when", "independent_of", "assist")
+                   "max_visits", "on_max_visits", "optional_flag", "auto_when", "independent_of", "assist", "post_to")
         if self.type != "end" and bool(self.next) == bool(self.route):
             raise ValueError(f"node {self.id}: cần đúng một trong next hoặc route")
         if bool(self.max_visits) != bool(self.on_max_visits):

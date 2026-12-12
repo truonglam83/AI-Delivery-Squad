@@ -145,3 +145,8 @@ def test_gate_assist_must_be_read_only_drafter(sandbox):
     edit(sandbox / "workflows/task.yaml",
          lambda w: node(w, "g3_peer_review")["assist"].update(agent="dev", skill="implement-task"))
     assert "WF-ASSIST" in codes(sandbox)
+
+
+def test_task_gates_must_post_to_github(sandbox):
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "g3_peer_review").pop("post_to"))
+    assert "WF-POST" in codes(sandbox)

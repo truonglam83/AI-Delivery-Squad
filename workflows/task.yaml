@@ -44,6 +44,7 @@ nodes:
     next: propose_solution
 
   - id: propose_solution
+    post_to: issue
     type: skill
     agent: solution
     skill: propose-solution
@@ -54,6 +55,7 @@ nodes:
 
   # H4: Lead duyệt hướng xử lý cho mọi task
   - id: g_solution_review
+    post_to: issue
     type: gate
     mode: approval
     role: lead
@@ -98,6 +100,7 @@ nodes:
 
   # Sub-agent A8 tự check trước khi tạo MR (độc lập với Dev Agent); chưa đạt thì Dev Agent sửa tiếp
   - id: review_ai
+    post_to: issue
     type: skill
     agent: reviewer
     skill: review-pull-request
@@ -121,6 +124,7 @@ nodes:
 
   # H6: reviewer được add vào MR review, approve và merge
   - id: g3_peer_review
+    post_to: pull_request
     type: gate
     mode: approval
     role: dev
@@ -161,6 +165,7 @@ nodes:
     next: run_tests
 
   - id: run_tests
+    post_to: issue
     type: skill
     agent: qa_runner
     skill: execute-tests
@@ -171,6 +176,7 @@ nodes:
     next: g4_test_signoff
 
   - id: g4_test_signoff
+    post_to: issue
     type: gate
     mode: approval
     role: tester
@@ -196,6 +202,7 @@ nodes:
 
   # Bước chốt: xuất file xlsx test case kèm ảnh bằng chứng rồi mới đóng issue
   - id: export_report
+    post_to: issue
     type: skill
     agent: test_reporter
     skill: export-test-report
@@ -213,6 +220,7 @@ nodes:
     next: done
 
   - id: escalate
+    post_to: issue
     type: gate
     mode: approval
     role: lead

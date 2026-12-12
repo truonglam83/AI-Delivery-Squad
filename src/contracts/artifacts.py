@@ -493,6 +493,22 @@ class BugReport(Contract):
     evidence: str = Field(min_length=3)
 
 
+class PostedComment(Contract):
+    """Comment engine đã post lên GitHub cho một node; Workspace hiện summary và link."""
+
+    node_id: str
+    target: Literal["issue", "pull_request"]
+    number: int = Field(ge=1)
+    comment_url: str = Field(min_length=5)
+    summary: str = Field(min_length=3, description="Tóm tắt tối đa 3 dòng để hiện trên Workspace")
+
+    @model_validator(mode="after")
+    def _short(self) -> "PostedComment":
+        if len(self.summary.splitlines()) > 3:
+            raise ValueError("summary tối đa 3 dòng")
+        return self
+
+
 class TestReport(Contract):
     """File xlsx test case xuất ở bước chốt (sau H8 Approve): mỗi dòng một case, cột Evidence nhúng ảnh đã khoanh."""
 
@@ -672,7 +688,7 @@ CONTRACTS: dict[str, type[Contract]] = {
     for cls in [
         ProjectConfig, GateDecision, GateContext, GateReviewDraft, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
         RequirementsPackage, TechSpec, Task, TaskPlan, PublishedIssue, IssueSet, Assignment,
-        AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, TestReport, BugIssueSet, ImplementationResult,
+        AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, TestReport, PostedComment, BugIssueSet, ImplementationResult,
         PullRequestRef, ReviewResult, MergeResult, CloseResult, SolutionProposal, TestCodeResult,
     ]
 }

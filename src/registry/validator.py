@@ -189,6 +189,11 @@ class Validator:
             for s in n.shows:
                 if s not in wf.state:
                     self.err("WF-STATE", nw, f"shows '{s}' không có trong state")
+            if n.post_to and n.post_to not in wf.state:
+                self.err("WF-POST", nw, f"post_to '{n.post_to}' không có trong state")
+            if (n.type == "gate" and n.mode in ("approval", "checkpoint") and "issue" in wf.state
+                    and not n.post_to):
+                self.err("WF-POST", nw, "cổng duyệt của task phải post nhận xét lên GitHub (post_to)")
             if n.type == "skill":
                 self._check_skill_node(wf, n, nw)
             elif n.type == "gate" and n.mode in ("approval", "checkpoint"):
