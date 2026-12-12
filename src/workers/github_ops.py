@@ -41,8 +41,9 @@ def open_pull_request(inputs: dict, ctx: WorkerContext) -> PullRequestRef:
     if existing:
         number, url = existing
         created = False
+        gh.comment(number, impl.message)  # lần sửa sau Change request: báo reviewer đã sửa gì, ngay trên MR
     else:
-        body = f"Refs #{issue.number}\n\n{impl.summary}\n\nTest: `{impl.test_command}`"
+        body = f"Refs #{issue.number}\n\n{impl.message}\n\n---\n{impl.summary}\n\nTest: `{impl.test_command}`"
         number, url = gh.open_pr(impl.branch, f"[{impl.task_id}] {impl.summary[:80]}", body, ctx.base_branch)
         created = True
     if created:

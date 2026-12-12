@@ -59,7 +59,8 @@ def test_debate_cannot_agree_with_open_blocker():
 
 def test_bug_fix_needs_root_cause():
     base = dict(task_id="TASK-001", branch="task/TASK-001-x", commits=["abc1234 fix"], files_changed=["a.py"],
-                tests_added=["t::x"], test_command="pytest", test_passed=True, ac_evidence={}, summary="Sửa bug âm")
+                tests_added=["t::x"], test_command="pytest", test_passed=True, ac_evidence={}, summary="Sửa bug âm",
+                message="Dear @chi,\nĐã sửa bug âm.\nThanks,\nAn")
     with pytest.raises(ValidationError, match="nguyên nhân gốc"):
         ImplementationResult(**base, fixed_bugs=[40])
     ImplementationResult(**base, fixed_bugs=[40], root_causes={40: "Thiếu validate đầu vào"})
@@ -84,7 +85,8 @@ def test_dev_agent_cannot_touch_tests():
                         case_map={"TC-001": "tests/test_a.py::t"}, red_before_code=True, commit="abc1234")
     impl = ImplementationResult(task_id="TASK-001", branch="task/x", commits=["abc1234 x"],
                                 files_changed=["src/a.py", "tests/test_a.py"], tests_added=["x"], test_command="pytest",
-                                test_passed=True, ac_evidence={"AC-001": "t", "AC-002": "t"}, summary="Code xong task")
+                                test_passed=True, ac_evidence={"AC-001": "t", "AC-002": "t"}, summary="Code xong task",
+                                message="Dear @chi,\nMR làm task 1.\nThanks,\nAn")
     assert code.implementation_keeps_tests(impl, {"test_code": tc})
 
 
@@ -176,6 +178,10 @@ class RecordingGitHub:
     def request_review(self, pr_number, logins):
         self.calls.append(("request_review", pr_number, logins))
 
+    def comment(self, number, body):
+        self.calls.append(("comment", number, body))
+        return f"https://example/pull/{number}#c1"
+
     def merge_pr(self, pr_number):
         self.calls.append(("merge", pr_number))
         return "9f8e7d6c"
@@ -188,7 +194,7 @@ def test_mr_opens_with_author_and_reviewer_then_tester():
     ctx = WorkerContext(github=gh)
     issue = PublishedIssue(task_id="TASK-001", number=12, url="u")
     assignment = Assignment(task_id="TASK-001", issue_number=12, developer="an", tester="binh", reviewer="chi", lead="lan")
-    impl = ImplementationResult.model_construct(task_id="TASK-001", branch="task/TASK-001", summary="Thêm API",
+    impl = ImplementationResult.model_construct(task_id="TASK-001", branch="task/TASK-001", summary="Thêm API", message="Dear @chi,\nMR thêm API.\nThanks,\nAn",
                                                 test_command="pytest")
 
     pr = github_ops.open_pull_request({"implementation": impl, "issue": issue, "assignment": assignment}, ctx)
@@ -196,7 +202,13 @@ def test_mr_opens_with_author_and_reviewer_then_tester():
     assert "Closes" not in gh.calls[0][1] and "Refs #12" in gh.calls[0][1]
     assert gh.calls[0][2] == "develop", "MR phải vào develop"
 
-    assert pr.created
+    assert pr.created and "Dear @chi" in gh.calls[0][1]
+
+    # lần sửa sau Change request: MR đã có, thư báo đã sửa gì được post thành comment, không đổi reviewer
+    gh.find_open_pr = lambda branch: (31, "https://example/pull/31")
+    n = len(gh.calls)
+    pr2 = github_ops.open_pull_request({"implementation": impl, "issue": issue, "assignment": assignment}, ctx)
+    assert not pr2.created and gh.calls[n:] == [("comment", 31, impl.message)]
 
     merged = github_ops.merge_pull_request({"pull_request": PullRequestRef(number=31, url="u", head_branch="b", created=True),
                                             "issue": issue, "assignment": assignment}, ctx)

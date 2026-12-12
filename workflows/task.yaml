@@ -28,6 +28,7 @@ initial_status: todo
 start: design_tests
 nodes:
   - id: design_tests
+    post_to: issue
     type: skill
     agent: qa_designer
     skill: design-test-cases
@@ -85,6 +86,7 @@ nodes:
     skill: implement-task
     bind:
       task: task
+      assignment: assignment
       spec: spec
       test_suite: test_suite
       solution: solution

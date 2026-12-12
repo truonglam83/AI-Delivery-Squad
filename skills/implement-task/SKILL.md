@@ -13,6 +13,17 @@ Sinh code cho đúng một task để dev người chỉ cần đọc và duyệ
 - **Bước 3.** Test đã có sẵn trong `test_code` (agent viết test làm, đang đỏ). Code cho các test đó xanh. Thấy test sai thì dừng, ghi vào `summary`, không tự sửa test. Với bug: tìm nguyên nhân gốc rồi mới sửa, không vá triệu chứng.
 - **Bước 4.** Chạy `repo.run_tests` với lệnh test của project. Đỏ thì sửa, tối đa 3 lần trong một lượt; vẫn đỏ thì trả `test_passed: false` để engine báo người.
 - **Bước 5.** Commit `feat(TASK-002): …` hoặc `fix(BUG-001): …`, push. `ac_evidence` ghi `AC-002: tests/test_tax.py::test_bracket_1_boundary`. `fixed_bugs` ghi số issue bug đã sửa, `root_causes` ghi nguyên nhân gốc cho từng bug.
+- **Bước 6.** Viết `message` gửi reviewer, W2 post lên MR (lần đầu là body MR, các lần sửa sau là comment). Văn phong IT, câu đầy đủ:
+  ```
+  Dear @<assignment.reviewer>,
+
+  <lần đầu: MR làm gì, test đã pass; lần sửa: đã sửa theo nhận xét của bạn như sau>
+  1. <điểm nhận xét> → <đã sửa thế nào, file nào>
+  2. ...
+
+  Thanks,
+  <assignment.developer>
+  ```
 
 ## Đầu ra mẫu
 ```json
@@ -20,7 +31,8 @@ Sinh code cho đúng một task để dev người chỉ cần đọc và duyệ
  "files_changed": ["src/tax/calculator.py", "tests/test_tax.py"], "tests_added": ["tests/test_tax.py::test_bracket_1_boundary"],
  "test_command": "pytest -q", "test_passed": true,
  "ac_evidence": {"AC-002": "tests/test_tax.py::test_bracket_1_boundary", "AC-003": "tests/test_tax.py::test_negative_income"},
- "fixed_bugs": [], "root_causes": {}, "summary": "Thêm TaxCalculator dùng tax_brackets, trả 400 khi thu nhập âm."}
+ "fixed_bugs": [], "root_causes": {}, "summary": "Thêm TaxCalculator dùng tax_brackets, trả 400 khi thu nhập âm.",
+ "message": "Dear @chi,\n\nMR này thêm API tính thuế lũy tiến cho TASK-002, toàn bộ test đã pass.\n1. Logic tính ở src/tax/calculator.py, đọc bảng tax_brackets.\n2. Thu nhập âm trả 400.\n\nBạn review giúp mình nhé.\n\nThanks,\nAn"}
 ```
 
 ## Không được làm

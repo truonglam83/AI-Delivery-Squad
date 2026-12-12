@@ -9,7 +9,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from src.contracts.artifacts import (
-    GateDecision, PostedComment, ReviewResult, SolutionProposal, TestReport, TestRunResult,
+    GateDecision, PostedComment, ReviewResult, SolutionProposal, TestReport, TestRunResult, TestSuite,
 )
 from src.workers.context import WorkerContext
 
@@ -55,7 +55,15 @@ def _report(v: TestReport) -> tuple[str, str]:
     return body, f"Xuất file xlsx test case, {v.case_count} case"
 
 
-FORMATTERS = {SolutionProposal: _solution, GateDecision: _decision, ReviewResult: _review,
+def _suite(v: TestSuite) -> tuple[str, str]:
+    rows = "\n".join(f"| {c.id} | {', '.join(c.ac_ids)} | {c.title} | {c.technique} | {'<br>'.join(c.steps)} | {c.expected} |"
+                     for c in v.cases)
+    body = (f"**Test case dạng spec cho {v.task_id}** ({len(v.cases)} case)\n\n"
+            f"| ID | AC | Tiêu đề | Kỹ thuật | Các bước | Mong đợi |\n|---|---|---|---|---|---|\n{rows}")
+    return body, f"Test case dạng spec: {len(v.cases)} case"
+
+
+FORMATTERS = {TestSuite: _suite, SolutionProposal: _solution, GateDecision: _decision, ReviewResult: _review,
               TestRunResult: _test_run, TestReport: _report}
 
 

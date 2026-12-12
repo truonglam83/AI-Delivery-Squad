@@ -603,6 +603,12 @@ class ImplementationResult(Contract):
     fixed_bugs: list[int] = []
     root_causes: dict[int, str] = Field(default={}, description="Số issue bug → nguyên nhân gốc")
     summary: str = Field(min_length=10)
+    message: str = Field(min_length=20, description="Thư gửi reviewer, post lên MR: 'Dear @<reviewer>,', MR làm gì hoặc lần này đã sửa gì theo từng nhận xét, 'Thanks,' và tên dev")
+
+    @model_validator(mode="after")
+    def _letter(self) -> "ImplementationResult":
+        _check_letter(self.message, "message")
+        return self
 
     @model_validator(mode="after")
     def _root_cause(self) -> "ImplementationResult":
