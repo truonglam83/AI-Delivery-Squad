@@ -6,7 +6,7 @@ import { nodeLabel, Person, StatusBadge, StepCell, TypeBadge } from '../componen
 import { ago, useIssues, useTick } from '../state/hooks'
 
 const DAY = 86400_000
-const GATES = ['g2_dev_accept', 'g3_peer_review', 'g4_test_signoff', 'escalate', 'plan_checkpoint']
+const GATES = ['g2_dev_accept', 'g3_peer_review', 'g4_test_signoff', 'escalate', 'g_solution_review']
 
 function isStuck(i: Issue, r?: RunState) {
   if (i.status === 'Done') return false
@@ -101,7 +101,7 @@ export function Overview() {
     { label: 'Hoàn thành', v: filtered.length ? `${Math.round((done / filtered.length) * 100)}%` : '—', sub: `${done} Done` },
     { label: 'Đang làm', v: count((i) => i.status === 'In progress') },
     { label: 'Chờ review', v: count((i) => i.status === 'In review') },
-    { label: 'Chờ test / đang test', v: count((i) => i.status === 'Ready for test' || i.status === 'Testing') },
+    { label: 'Chờ test / đang test', v: count((i) => i.status === 'Need test' || i.status === 'Testing') },
     { label: 'Bug mở', v: count((i) => i.type === 'bug' && i.status !== 'Done') },
     { label: 'Bị kẹt', v: count((i) => isStuck(i, runs[i.number])), warn: true, sub: '>2 ngày hoặc cổng chờ >24h' },
   ]
@@ -133,7 +133,7 @@ export function Overview() {
         devTasks: dev.length,
         points: dev.reduce((s, i) => s + i.points, 0),
         reviews: open.filter((i) => i.reviewer === m.login && i.status === 'In review').length,
-        tests: open.filter((i) => i.tester === m.login && ['Ready for test', 'Testing'].includes(i.status)).length,
+        tests: open.filter((i) => i.tester === m.login && ['Need test', 'Testing'].includes(i.status)).length,
       }
     })
   const maxPts = Math.max(1, ...load.map((l) => l.points))

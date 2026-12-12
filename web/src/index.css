@@ -299,3 +299,11 @@ table.tasks tr.need-me td:first-child { box-shadow: inset 3px 0 0 var(--wait); }
 
 .theme-btn { min-width: 40px; justify-content: center; }
 input, select, textarea { color-scheme: inherit; }
+
+/* Workspace từ repo */
+.conn-bar { padding: 10px 14px; gap: 10px; }
+.danger { color: var(--danger); }
+.warn { color: var(--wait-ink); }
+label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-size: 13px; white-space: nowrap; }
+.enable-form { padding: 8px 4px 4px; }
+.enable-form .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }

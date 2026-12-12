@@ -9,7 +9,7 @@ const ROW_H = 96
 const BOX_W = 132
 const BOX_H = 50
 const PAD_X = 44
-const PAD_Y = 44
+const PAD_Y = 76
 
 type Box = { x: number; y: number; cx: number; cy: number; n: WorkflowNode }
 
@@ -69,13 +69,14 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
       lx = (a.cx + b.cx) / 2
       ly = mid - 4
     } else {
-      // lên nhiều hàng: xuống khe dưới node, sang lề trái, lên, vào cạnh trái node đích
-      const lane = gutter++ % 3
-      const g = 26 - lane * 9
-      const below = a.y + BOX_H + 10 + lane * 6
-      const ey = b.cy + 6 + lane * 6
-      d = `M${a.cx - 20},${a.y + BOX_H} L${a.cx - 20},${below} L${g},${below} L${g},${ey} L${b.x - 4},${ey}`
-      lx = a.cx - 50
+      // lên nhiều hàng: xuống khe dưới node, sang lề trái, lên trên cùng, sang phải, vào đỉnh node đích
+      const lane = gutter++ % 4
+      const g = 30 - lane * 7
+      const below = a.y + BOX_H + 10 + lane * 5
+      const top = PAD_Y - 40 - lane * 8
+      const bx = b.cx - 24 + lane * 8
+      d = `M${a.cx - 20},${a.y + BOX_H} L${a.cx - 20},${below} L${g},${below} L${g},${top} L${bx},${top} L${bx},${b.y - 4}`
+      lx = a.cx - 48
       ly = below + 12
     }
     const forward = b.x > a.x || (b.x === a.x && b.y > a.y)

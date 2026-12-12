@@ -1,10 +1,42 @@
 import { Link, useParams } from 'react-router-dom'
-import { API_MODE } from '../api'
+import { useState } from 'react'
+import { API_MODE, type Issue } from '../api'
+import { useSession } from '../state/session'
 import { useBase, useWs } from '../state/workspace'
 import { ActionButtons, Person, StatusBadge, StepCell, TypeBadge } from '../components/common'
 import { Artifacts, LogPanel, PreviewPanel, Timeline } from '../components/Panels'
 import { WorkflowDiagram } from '../components/WorkflowDiagram'
 import { ago, useIssues, useRun, useTick, useWorkflow } from '../state/hooks'
+
+function ReviewerField({ issue, reviewDone }: { issue: Issue; reviewDone: boolean }) {
+  const { project, api } = useWs()
+  const { me } = useSession()
+  const [err, setErr] = useState<string>()
+  const canEdit = me?.login === issue.assignee && !reviewDone && issue.status !== 'Done'
+  const options = project.members.filter((m) => m.login !== issue.assignee && (m.roles.includes('dev') || m.roles.includes('lead')))
+  if (!canEdit)
+    return (
+      <span>
+        Reviewer: <Person login={issue.reviewer} />
+      </span>
+    )
+  return (
+    <span className="row gap">
+      Reviewer:
+      <select
+        value={issue.reviewer}
+        title="Assigner gợi ý, dev có thể đổi. Reviewer được add vào MR sau khi Review Agent đạt"
+        onChange={(e) => api.setReviewer(issue.number, e.target.value, me!.login).then(() => setErr(undefined), (x: Error) => setErr(x.message))}
+      >
+        {options.map((m) => (
+          <option key={m.login} value={m.login}>{m.login}</option>
+        ))}
+      </select>
+      <span className="muted">(gợi ý, bạn đổi được)</span>
+      {err && <span className="error">{err}</span>}
+    </span>
+  )
+}
 
 export function TaskDetail() {
   const { project } = useWs()
@@ -39,8 +71,8 @@ export function TaskDetail() {
         {issue.description && <p>{issue.description}</p>}
         <div className="people row gap wrap small">
           <span>Dev: <Person login={issue.assignee} /></span>
-          <span>Reviewer: <Person login={issue.reviewer} /></span>
-          <span>Tester: <Person login={issue.tester} /></span>
+          <ReviewerField issue={issue} reviewDone={run.nodeStates['g3_peer_review'] === 'done'} />
+          <span>Tester: <Person login={issue.tester} />{!issue.testerAssigned && <span className="muted"> (dự kiến, assign khi merge)</span>}</span>
           <span>{issue.points} point</span>
           {issue.branch && <span>Branch: <code>{issue.branch}</code></span>}
           {issue.prNumber && (

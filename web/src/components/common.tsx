@@ -9,7 +9,7 @@ export const STATUS_CLASS: Record<Status, string> = {
   Todo: 'st-todo',
   'In progress': 'st-progress',
   'In review': 'st-review',
-  'Ready for test': 'st-ready',
+  'Need test': 'st-ready',
   Testing: 'st-testing',
   Done: 'st-done',
 }
@@ -56,7 +56,7 @@ export function StepCell({ run }: { run?: RunState }) {
 /**
  * Nút hành động đúng người, đúng bước:
  *  - Run Dev Agent (dev được giao, Todo / được yêu cầu sửa)
- *  - Run QA Runner (tester, Ready for test)
+ *  - Run QA Runner (tester, Need test)
  *  - Duyệt cổng G2/G3/G4 (người được chờ)
  */
 export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: RunState; compact?: boolean }) {
@@ -104,11 +104,11 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
   }
 
   const texts: Record<string, [string, string, string]> = {
-    g2_dev_accept: ['✓ Accept code, mở PR', '✎ Yêu cầu Dev Agent sửa', 'Dev Agent cần sửa gì?'],
-    g3_peer_review: ['✓ Approve PR', '↩ Request changes', 'Cần sửa gì?'],
+    g2_dev_accept: ['✓ Duyệt code trên MR', '✎ Yêu cầu Dev Agent sửa', 'Dev Agent cần sửa gì?'],
+    g3_peer_review: ['✓ Approve và merge', '↩ Request changes', 'Cần sửa gì?'],
     g4_test_signoff: ['✓ Pass hết', '🐞 Xác nhận bug', 'Mô tả bug (sẽ tạo Bug issue)'],
     escalate: ['▶ Cho chạy tiếp', '■ Dừng issue', 'Lý do dừng'],
-    plan_checkpoint: ['✓ Duyệt kế hoạch', '✎ Sửa kế hoạch', 'Cần sửa gì?'],
+    g_solution_review: ['✓ Duyệt hướng xử lý', '✎ Yêu cầu đổi hướng', 'Hướng xử lý cần đổi thế nào?'],
   }
   const [ok, no, ph] = texts[gate.id] ?? ['Duyệt', 'Từ chối', 'Lý do']
 
