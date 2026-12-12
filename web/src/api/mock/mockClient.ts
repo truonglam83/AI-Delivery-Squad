@@ -36,7 +36,7 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v6'
+const VERSION = 'v7'
 const HOUR = 3600_000
 
 interface DB {
@@ -146,42 +146,36 @@ const SCRIPTS: Record<string, NodeScript> = {
     logs: (i, _r, p) => [
       `git push origin ${i.branch} (SSH key của workspace)`,
       `Mở MR vào ${p.defaultBranch}: Closes #${i.number}`,
-      `Assign dev ${i.assignee} vào MR`,
+      `Assign dev ${i.assignee} (người code) vào MR`,
+      `Add reviewer ${i.reviewer} (dev khác người code) vào MR`,
       'Đổi label: status: In review',
     ],
-    summary: (i) => `MR #${i.prNumber}, assign ${i.assignee}`,
+    summary: (i) => `MR #${i.prNumber}, assign ${i.assignee}, reviewer ${i.reviewer}`,
     artifacts: (i, _r, p) => [{ kind: 'pr', title: `PR #${i.prNumber} · ${i.branch}`, url: web(p, `pull/${i.prNumber}`) }],
   },
   review_ai: {
     subagents: [
-      ['review:correctness', 'đúng spec, 1 NIT'],
-      ['review:security', 'không có lỗ hổng'],
-      ['review:tests', 'đủ test biên, 1 NIT'],
+      ['check:correctness', 'đúng AC và hướng đã duyệt'],
+      ['check:security', 'không có lỗ hổng'],
+      ['check:tests', 'đủ test biên, test pass'],
     ],
     durationMs: 5000,
     tokens: 11200,
     logs: (i) => [
-      `Đọc diff PR #${i.prNumber}`,
+      `Đọc diff trên branch ${i.branch} (chưa mở MR)`,
       'Model verifier (khác model của Dev Agent)',
-      'Skill: review_checklist',
-      'Đối chiếu với kế hoạch và test case',
+      'Skill: review_checklist, tách 3 sub-agent check song song',
+      'Đối chiếu với hướng đã duyệt ở H4 và test case',
       'Kiểm tra bảo mật, độ chính xác số',
-      `Comment lên PR #${i.prNumber}`,
     ],
-    summary: () => 'Đạt · 7/7 mục checklist · 0 lỗi chặn',
-    artifacts: (i, _r, p) => [
+    summary: () => 'Đạt · 7/7 mục checklist · 0 lỗi chặn, mở MR',
+    artifacts: () => [
       {
         kind: 'review',
-        title: 'Kết quả Review Agent: Đạt (7/7 mục)',
-        url: web(p, `pull/${i.prNumber}`),
+        title: 'Sub-agent check trước MR: Đạt (7/7 mục)',
         body: '✓ 7/7 mục checklist đạt\nKhông có lỗi chặn\nGợi ý (không chặn): đặt tên hằng số viết hoa; thêm docstring cho hàm tính',
       },
     ],
-  },
-  request_review: {
-    durationMs: 1000,
-    logs: (i) => ['Review Agent đạt, thêm reviewer người', `Add reviewer ${i.reviewer} vào MR #${i.prNumber}`],
-    summary: (i) => `Reviewer: ${i.reviewer}`,
   },
   merge: {
     durationMs: 1500,
@@ -226,8 +220,8 @@ const SCRIPTS: Record<string, NodeScript> = {
 const iso = (t: number) => new Date(t).toISOString()
 const node = (id: string) => TASK_WORKFLOW.nodes.find((x) => x.id === id)
 const nodeLabel = (id: string) => node(id)?.label ?? id
-const DEV_CHAIN = ['dev_run', 'propose_solution', 'g_solution_review', 'write_tests', 'implement', 'open_pr', 'g2_dev_accept', 'review_ai', 'request_review', 'g3_peer_review', 'merge', 'tester_run', 'run_tests', 'g4_test_signoff', 'export_report', 'close', 'done']
-const FIX_CHAIN = ['implement', 'open_pr', 'g2_dev_accept', 'review_ai', 'request_review', 'g3_peer_review']
+const DEV_CHAIN = ['dev_run', 'propose_solution', 'g_solution_review', 'write_tests', 'implement', 'review_ai', 'open_pr', 'g3_peer_review', 'dev_fix', 'merge', 'tester_run', 'run_tests', 'g4_test_signoff', 'export_report', 'close', 'done']
+const FIX_CHAIN = ['dev_fix', 'implement', 'review_ai', 'open_pr', 'g3_peer_review']
 const TEST_CHAIN = ['tester_run', 'run_tests', 'g4_test_signoff', 'export_report', 'close', 'done']
 
 function freshRun(n: number): RunState {
@@ -329,10 +323,10 @@ class MockEngine implements WorkspaceApi {
       }
     }
     for (let k = 0; k < (s.reviewRound ?? 0) && steps >= 3; k++) {
-      adv(); this.gate(n, 'g2_dev_accept', 'approve', s.assignee)
       adv(); this.gate(n, 'g3_peer_review', 'change_request', s.reviewer, 'Thiếu test cho trường hợp thu nhập = 0')
+      adv(); this.fix(n, s.assignee, false)
     }
-    if (steps >= 3) { adv(); this.gate(n, 'g2_dev_accept', 'approve', s.assignee) }
+    if (s.phase === 'g2') { adv(); this.gate(n, 'g3_peer_review', 'change_request', s.reviewer, 'Endpoint chưa kiểm tra quyền, thiếu test danh sách rỗng') }
     if (steps >= 4) { adv(); this.gate(n, 'g3_peer_review', 'approve', s.reviewer) }
     if (steps >= 5) {
       adv()
@@ -489,15 +483,12 @@ class MockEngine implements WorkspaceApi {
       case 'write_tests':
         return 'implement'
       case 'implement':
-        return 'open_pr'
+        return 'review_ai'
       case 'open_pr':
-        this.wait(n, 'g2_dev_accept', i.assignee, 'Chờ dev được assign duyệt MR (H5)')
+        this.wait(n, 'g3_peer_review', i.reviewer, 'Chờ reviewer Check và merge MR (H6)')
         return
       case 'review_ai':
-        return 'request_review'
-      case 'request_review':
-        this.wait(n, 'g3_peer_review', i.reviewer, 'Chờ reviewer duyệt và merge MR (H6)')
-        return
+        return 'open_pr'
       case 'merge':
         i.testerAssigned = true
         this.wait(n, 'tester_run', i.tester, 'Chờ tester bấm Run QA Runner (H7)')
@@ -596,6 +587,15 @@ class MockEngine implements WorkspaceApi {
     this.syncLabels(i)
   }
 
+  /** H5: dev đã code bấm Run để Dev Agent sửa theo nhận xét của reviewer, rồi check lại và cập nhật MR. */
+  private fix(n: number, actor: string, live = true) {
+    const i = this.issue(n)
+    const run = this.db.runs[n]
+    if (run.currentNode !== 'dev_fix' || run.status !== 'waiting') throw new Error('Chưa tới bước sửa')
+    this.gateStep(n, 'dev_fix', actor, 'Run Dev Agent sửa theo review')
+    this.setStatus(i, 'In progress')
+    this.chain(n, 'implement', live && this.vclock === undefined)
+  }
   private gate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string, stopAt?: string) {
     const i = this.issue(n)
     const run = this.db.runs[n]
@@ -606,22 +606,12 @@ class MockEngine implements WorkspaceApi {
       this.gateStep(n, nodeId, actor, decision === 'approve' ? 'Duyệt hướng xử lý' : `Yêu cầu đổi hướng: ${comment ?? ''}`)
       if (decision !== 'approve') this.log(n, '_feedback', comment || 'Đổi hướng xử lý')
       this.chain(n, decision === 'approve' ? 'write_tests' : 'propose_solution', live, stopAt)
-    } else if (nodeId === 'g2_dev_accept') {
-      if (decision === 'approve') {
-        this.gateStep(n, nodeId, actor, 'Duyệt code trên MR')
-        this.chain(n, 'review_ai', live)
-      } else {
-        this.gateStep(n, nodeId, actor, `Yêu cầu sửa: ${comment ?? ''}`)
-        for (const id of FIX_CHAIN) run.nodeStates[id] = 'pending'
-        this.log(n, '_feedback', comment || 'Sửa lại theo góp ý')
-        this.chain(n, 'implement', live)
-      }
     } else if (nodeId === 'g3_peer_review') {
       if (decision === 'approve') {
         this.gateStep(n, nodeId, actor, 'Approve và merge MR')
         this.chain(n, 'merge', live)
       } else {
-        this.gateStep(n, nodeId, actor, `Request changes: ${comment ?? ''}`)
+        this.gateStep(n, nodeId, actor, `Change request: ${comment ?? ''}`)
         i.reviewRound += 1
         this.log(n, '_feedback', comment || 'Reviewer yêu cầu sửa')
         this.setStatus(i, 'In progress')
@@ -630,7 +620,7 @@ class MockEngine implements WorkspaceApi {
           this.wait(n, 'escalate', this.lead, `Review lặp quá ${this.project.loopLimit} lần, chờ Lead quyết định`)
         } else {
           for (const id of FIX_CHAIN) run.nodeStates[id] = 'pending'
-          this.chain(n, 'implement', live)
+          this.wait(n, 'dev_fix', i.assignee, `Reviewer yêu cầu sửa, chờ ${i.assignee} bấm Run Dev Agent sửa (H5)`)
         }
         this.syncLabels(i)
       }
@@ -639,7 +629,7 @@ class MockEngine implements WorkspaceApi {
         this.gateStep(n, nodeId, actor, `Cho chạy tiếp${comment ? ': ' + comment : ''}`)
         i.needsLead = false
         for (const id of FIX_CHAIN) run.nodeStates[id] = 'pending'
-        this.chain(n, 'implement', live)
+        this.wait(n, 'dev_fix', i.assignee, `Lead cho sửa tiếp, chờ ${i.assignee} bấm Run Dev Agent sửa (H5)`)
       } else {
         this.gateStep(n, nodeId, actor, `Dừng: ${comment ?? ''}`)
         run.nodeStates['blocked'] = 'done'
@@ -738,6 +728,7 @@ class MockEngine implements WorkspaceApi {
   async startRun(n: number, actor: string) {
     const run = this.db.runs[n]
     if (run.status === 'waiting' && run.waitingFor && run.waitingFor !== actor) throw new Error(`Chỉ ${run.waitingFor} được bấm Run ở bước này`)
+    if (run.currentNode === 'dev_fix') return this.fix(n, actor)
     const nodeId = run.currentNode === 'tester_run' ? 'tester_run' : 'dev_run'
     this.trigger(n, nodeId, true)
   }
@@ -751,8 +742,8 @@ class MockEngine implements WorkspaceApi {
     const run = this.db.runs[n]
     if (run.currentNode === 'g3_peer_review' && run.status === 'waiting') {
       run.waitingFor = reviewer
-      this.log(n, 'request_review', `Đổi reviewer ${old} → ${reviewer}, request review lại trên MR`)
-    } else this.log(n, 'request_review', `Dev đổi reviewer dự kiến ${old} → ${reviewer}`)
+      this.log(n, 'open_pr', `Đổi reviewer ${old} → ${reviewer}, request review lại trên MR`)
+    } else this.log(n, 'open_pr', `Dev đổi reviewer dự kiến ${old} → ${reviewer}`)
     this.emit(n)
   }
   async decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, text?: string) {
@@ -764,9 +755,10 @@ class MockEngine implements WorkspaceApi {
       if (!parsed) throw new Error('Dòng đầu cần là Approve, Change request hoặc Reject')
       if (!allowedAt(nodeId).includes(parsed)) throw new Error(`Cổng này không nhận "${parsed}"`)
       decision = parsed
-      comment = (nodeId === 'g4_test_signoff' && text.match(/^\s*Bug:\s*(.+)$/m)?.[1]) || decisionSummary(text) || undefined
+      comment = (nodeId === 'g4_test_signoff' && text.match(/^\s*-?\s*Bug:\s*(.+)$/m)?.[1]) || decisionSummary(text) || undefined
       this.log(n, nodeId, `${actor} submit nhận xét: ${text.split('\n')[0].trim()} (${text.split('\n').length} dòng, lưu ở GateDecision.comment)`)
     }
+    if (text && text.includes('\n')) run.lastComment = { gate: nodeId, actor, text: text.split(/^\s*Nội dung:\s*$/m)[1]?.trim() ?? text }
     this.gate(n, nodeId, decision, actor, comment)
   }
   async checkGate(n: number, nodeId: string, actor: string) {
@@ -776,7 +768,7 @@ class MockEngine implements WorkspaceApi {
     this.log(n, nodeId, `▶ Review Assistant: ${actor} bấm Check, đọc nội dung cổng`)
     this.emit(n)
     await new Promise((r) => setTimeout(r, 2200))
-    const text = draftCheck(nodeId, this.issue(n), run)
+    const text = draftCheck(nodeId, this.issue(n), run, this.project)
     this.log(n, nodeId, `✔ Review Assistant: đề xuất ${text.split('\n')[0]}`)
     this.emit(n)
     return text

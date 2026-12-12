@@ -159,6 +159,8 @@ export interface RunState {
   steps: RunStep[]
   artifacts: Artifact[]
   logs: LogLine[]
+  /** Toàn bộ nhận xét của lần Submit gần nhất (GateDecision.comment) */
+  lastComment?: { gate: string; actor: string; text: string }
   /** Nội dung người cần duyệt ở cổng đang chờ (theo `shows:` của node trong workflows/task.yaml). */
   review?: ReviewPacket
 }
@@ -233,6 +235,8 @@ export interface ReviewPacket {
   testSpec?: TestCaseView[]
   /** H8: TestRunResult */
   testRun?: { verdict: 'pass' | 'fail'; executions: TestExecutionView[] }
+  /** H5: nhận xét Change request của reviewer, Dev Agent sẽ sửa theo */
+  feedback?: string
   /** H9: lịch sử vòng lặp */
   loops?: string[]
   /** Những điều người nên tự kiểm tra (agent không chắc) */

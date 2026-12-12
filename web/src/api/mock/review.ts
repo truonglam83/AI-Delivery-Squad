@@ -79,10 +79,21 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
         checklist: ['Hướng xử lý có đúng yêu cầu của issue không', 'Có file nào không nên đụng tới không', 'Trả lời câu hỏi mở (nếu có) trong ô góp ý'],
       }
     }
-    case 'g2_dev_accept': {
+    case 'dev_fix': {
+      const fb = run.logs.filter((l) => l.nodeId === '_feedback').slice(-1)[0]
       return {
         gate: nodeId,
-        ask: 'Dev Agent đã code xong và mở MR. Xem thay đổi trên MR, bấm Check để agent kiểm tra và viết nhận xét, đọc xong thì Submit.',
+        ask: `Reviewer ${i.reviewer} yêu cầu sửa (vòng ${i.reviewRound}/${p.loopLimit}). Bấm Run để Dev Agent sửa theo nhận xét, sub-agent check lại rồi cập nhật MR.`,
+        feedback: run.lastComment?.gate === 'g3_peer_review' || run.lastComment?.gate === 'escalate' ? run.lastComment.text : (fb?.text ?? 'Reviewer yêu cầu sửa'),
+        pullRequest: pr,
+        checklist: [],
+      }
+    }
+    case 'g3_peer_review': {
+      const files = planned
+      return {
+        gate: nodeId,
+        ask: `MR đã mở, bạn được add làm reviewer (người code: ${i.assignee}). Xem MR, bấm Check để agent review theo checklist, đọc rồi Submit: Approve thì merge, Change request thì ping ${i.assignee} sửa.`,
         implementation: {
           summary: `Đã làm "${i.title}" theo hướng đã duyệt ở H4.`,
           testCommand: isPython(p) ? 'pytest -q' : 'npm test',
@@ -95,15 +106,6 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
           ],
           commits: ['a1b2c3d test: viết test trước', 'e4f5a6b feat: ' + ascii(i.title).slice(0, 48)],
         },
-        pullRequest: pr,
-        checklist: ['Code đọc có hiểu không, đặt tên rõ không', 'Có chỗ nào agent làm thừa so với hướng đã duyệt', 'Chạy thử project ở dưới nếu muốn bấm tay'],
-      }
-    }
-    case 'g3_peer_review': {
-      const files = planned
-      return {
-        gate: nodeId,
-        ask: 'Review Agent đã đạt hết checklist, không có lỗi chặn. Xem MR, bấm Check để agent tổng hợp nhận xét, Submit Approve thì MR được merge.',
         aiReview: {
           status: 'PASSED',
           checklist: CHECKLIST.map(([id, label]) => ({ id, label, pass: true })),
@@ -112,7 +114,7 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
             { criterionId: 'REV-BVA-04', severity: 'nit', file: files[0].path, line: 6, problem: 'Chưa test giá trị ngay trên ngưỡng tối đa', fix: 'Thêm case MAX_VALUE + 1' },
             { criterionId: 'REV-DOC-07', severity: 'nit', file: files[0].path, line: 1, problem: 'Docstring chưa nêu đơn vị tiền', fix: 'Ghi rõ đơn vị VND' },
           ],
-          summary: 'Đạt: logic đúng AC, test phủ happy, biên và lỗi. Còn 2 gợi ý nhỏ không chặn merge.',
+          summary: 'Sub-agent check trước khi mở MR: đạt, logic đúng AC, test phủ happy, biên và lỗi. Còn 2 gợi ý nhỏ.',
         },
         pullRequest: pr,
         checklist: ['Đọc diff, nhất là phần logic chính', 'Góp ý nhỏ có cần sửa trước khi merge không', 'Duyệt là merge vào ' + p.defaultBranch],
@@ -149,150 +151,99 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
   return undefined
 }
 
-/** Nhận xét Review Assistant viết khi người duyệt bấm Check. Dòng đầu là quyết định đề xuất. */
-export function draftCheck(nodeId: string, i: Issue, run: RunState): string {
-  // Format chung: "Kết quả: <Approve|Change request|Reject>" rồi "Nội dung:"
-  const [result, ...rest] = rawDraft(nodeId, i, run).split('\n')
-  while (rest.length && !rest[0].trim()) rest.shift()
-  if (rest[0]) {
-    rest[0] = rest[0].replace(/^Tóm tắt:\s*/, '')
-    rest[0] = rest[0].charAt(0).toUpperCase() + rest[0].slice(1)
-  }
-  return [`Kết quả: ${result}`, '', 'Nội dung:', ...rest].join('\n')
-}
-
-function rawDraft(nodeId: string, i: Issue, run: RunState): string {
-  const prior = run.steps.filter((x) => x.nodeId === nodeId).length
+/** Nhận xét Review Assistant viết khi người duyệt bấm Check.
+ *  Format: "Kết quả: <Approve|Change request|Reject>", dòng trống, "Nội dung:", rồi lời nhắn
+ *  gửi người cần làm tiếp (Dear @login), viết như email nội bộ, ký tên người duyệt. */
+export function draftCheck(nodeId: string, i: Issue, run: RunState, p: ProjectConfig): string {
+  const name = (login?: string) => p.members.find((m) => m.login === login)?.name.replace(/\s*\(.*\)$/, '') ?? login ?? ''
+  const me = name(run.waitingFor)
+  const at = (login?: string) => `@${login ?? ''}`
   const rv = run.review
-  const files = rv?.files?.length ? rv.files : []
-  const fileLines = files.map((f) => `- ${f.path} (${f.change === 'add' ? 'thêm' : f.change === 'modify' ? 'sửa' : 'xoá'}): ${f.reason ?? 'ok'}`)
-  const hadFeedback = run.logs.some((l) => l.nodeId === '_feedback')
+  const prior = run.steps.filter((x) => x.nodeId === nodeId).length
+  const task = `task #${i.number} "${i.title}"`
+  const out = (result: string, to: string, body: string[], cc?: string) =>
+    [`Kết quả: ${result}`, '', 'Nội dung:', `Dear ${to},`, ...(cc ? [`(cc ${cc})`] : []), '', ...body, '', 'Thanks,', me].join('\n')
 
   if (nodeId === 'g_solution_review') {
-    const change = i.number % 5 === 3 && !hadFeedback
-    if (change)
-      return [
-        'Change request',
+    const files = rv?.files ?? []
+    if (i.number % 5 === 3 && !run.logs.some((l) => l.nodeId === '_feedback'))
+      return out('Change request', at(i.assignee), [
+        `Mình đã xem hướng xử lý cho ${task}. Hướng đi nhìn chung ổn nhưng còn vài chỗ chưa rõ, em nhờ agent đề xuất lại giúp mình nhé:`,
         '',
-        'Tóm tắt: hướng xử lý chưa đủ để code. Cần làm rõ trước khi viết test.',
+        '1. Dữ liệu lấy từ đâu: tính lại mỗi lần mở trang hay đọc từ bảng tổng hợp theo tháng? Mình nghiêng về đọc từ bảng tổng hợp cho nhẹ.',
+        '2. Phân quyền: nhân viên thường không được xem số liệu phòng khác, cần chặn ở service chứ không chỉ ẩn trên giao diện.',
+        '3. Test case chưa có trường hợp tháng không có dữ liệu, bổ sung thêm giúp mình.',
         '',
-        'Vấn đề:',
-        `1. Chưa nói dữ liệu lấy từ đâu cho "${i.title}": tính lại mỗi lần hay đọc từ bảng tổng hợp.`,
-        '2. Chưa có phân quyền: nhân viên thường không được xem số liệu của phòng khác.',
-        '3. Thiếu test biên cho tháng không có dữ liệu.',
-        '',
-        'Yêu cầu đổi hướng:',
-        '- Đọc từ bảng tổng hợp theo tháng, không tính lại khi mở trang.',
-        '- Thêm kiểm tra quyền ở service, không chỉ ở giao diện.',
-        '- Bổ sung AC cho tháng rỗng.',
-        '',
-        'File đề xuất:',
-        ...fileLines,
-      ].join('\n')
-    return [
-      'Approve',
+        'Cập nhật xong mình review lại liền.',
+      ])
+    return out('Approve', at(i.assignee), [
+      `Mình đã xem hướng xử lý cho ${task}. Hướng làm ổn, em cứ triển khai theo đề xuất.`,
       '',
-      `Tóm tắt: hướng xử lý "${rv?.solution?.approach ?? ''}" khớp yêu cầu của issue #${i.number}.`,
+      'Mấy điểm mình đã check:',
+      `- Phạm vi ${files.length} file, không đụng schema DB và code dùng chung, rủi ro thấp.`,
+      `- Test case (${rv?.testSpec?.length ?? 0} case) đã có đủ happy path, biên và lỗi đầu vào.`,
+      ...(rv?.solution?.openQuestions.length ? ['- Về câu hỏi phân quyền: dùng quyền hiện có của module, không cần tạo quyền mới.'] : []),
       '',
-      'Đã kiểm tra:',
-      `- Phạm vi: ${files.length} file, không đổi schema DB, không đụng code dùng chung.`,
-      '- Mỗi AC có test tương ứng sẽ được viết trước.',
-      '- Rủi ro thấp, không ảnh hưởng tính năng khác.',
-      ...(rv?.solution?.openQuestions.length ? ['', 'Trả lời câu hỏi mở:', ...rv.solution.openQuestions.map((q) => `- ${q} → Có, dùng quyền hiện có của module.`)] : []),
-      '',
-      'File sẽ đổi:',
-      ...fileLines,
-    ].join('\n')
-  }
-
-  if (nodeId === 'g2_dev_accept') {
-    const impl = rv?.implementation
-    if (prior === 0 && i.number % 2 === 0)
-      return [
-        'Change request',
-        '',
-        `Tóm tắt: code chạy được nhưng chưa khớp hướng đã duyệt ở H4, cần Dev Agent sửa trước khi AI review.`,
-        '',
-        `Vấn đề trên MR #${i.prNumber}:`,
-        '1. Service gọi thẳng DB trong vòng lặp, mỗi dòng một truy vấn (N+1). Hướng H4 là đọc một lần.',
-        '2. Endpoint chưa kiểm tra quyền, chỉ ẩn nút ở giao diện.',
-        '3. Thiếu test cho trường hợp danh sách rỗng (AC-02).',
-        '',
-        'Cần sửa:',
-        '- Gom truy vấn thành một lần đọc theo danh sách id.',
-        '- Kiểm tra quyền trong service, trả 403 khi không đủ quyền.',
-        '- Thêm test danh sách rỗng, chạy lại toàn bộ test.',
-      ].join('\n')
-    return [
-      'Approve',
-      '',
-      'Tóm tắt: code đúng hướng đã duyệt ở H4, test pass, sẵn sàng cho Review Agent.',
-      '',
-      `Đã đọc diff trên MR #${i.prNumber}:`,
-      '- Logic chính nằm ở service, endpoint chỉ gọi service.',
-      '- Validate đầu vào bằng schema, số âm trả 422.',
-      '- Không đụng file ngoài hướng đã duyệt ở H4.',
-      '',
-      `Test: ${impl?.testCommand ?? ''} → ${impl?.testPassed ? 'pass' : 'fail'}`,
-      ...(impl?.acEvidence ?? []).map((a) => `- ${a.ac}: ${a.evidence}`),
-      '',
-      'Lưu ý (không chặn):',
-      '- Tên hàm còn dài, có thể rút gọn ở lần sau.',
-    ].join('\n')
+      'Agent sẽ viết test trước rồi mới code. Code xong và tự check đạt thì MR sẽ được mở, em để ý giúp mình.',
+    ])
   }
 
   if (nodeId === 'g3_peer_review') {
+    const impl = rv?.implementation
+    const mr = `MR #${i.prNumber}`
+    if (prior === 0 && i.number % 2 === 0)
+      return out('Change request', at(i.assignee), [
+        `Mình đã review ${mr} cho ${task}. Code chạy được nhưng còn mấy điểm cần sửa trước khi merge:`,
+        '',
+        '1. Service đang gọi DB trong vòng lặp, mỗi dòng một query (N+1). Em gom lại thành một lần đọc theo danh sách id giúp mình.',
+        '2. Endpoint chưa check quyền, hiện chỉ ẩn nút trên UI. Cần check trong service và trả 403 khi không đủ quyền.',
+        '3. Thiếu test cho trường hợp danh sách rỗng (AC-02).',
+        '',
+        'Em bấm Run để agent sửa theo các điểm trên, push lên cùng MR là được. Xong mình review lại.',
+      ])
+    if (prior === 0 && i.number % 4 === 1)
+      return out('Change request', at(i.assignee), [
+        `Mình đã review ${mr} cho ${task}. Logic đúng rồi, còn 2 điểm nhỏ nhưng cần sửa trước khi merge:`,
+        '',
+        '1. Thông báo lỗi đang trả tiếng Anh, em đổi sang tiếng Việt theo file messages của dự án.',
+        '2. Giới hạn đang hard-code trong code, em đưa vào config và thêm test cho giá trị config.',
+        '',
+        'Em bấm Run để agent sửa nhé, xong mình check lại.',
+      ])
     const ai = rv?.aiReview
-    if (prior === 0 && i.number % 4 === 0)
-      return [
-        'Change request',
-        '',
-        'Tóm tắt: Review Agent đạt nhưng đọc lại nghiệp vụ thấy một lỗi chặn merge.',
-        '',
-        'Lỗi chặn:',
-        `1. ${i.title.replace(/^Bug:\s*/, '')}: thông báo lỗi trả về tiếng Anh, khác chuẩn tiếng Việt của dự án.`,
-        '2. Hằng số giới hạn đang viết cứng trong code, cần đưa vào cấu hình.',
-        '',
-        'Cần sửa trước khi merge:',
-        '- Đổi thông báo lỗi sang tiếng Việt theo file messages.',
-        '- Đọc giới hạn từ cấu hình, thêm test cho giá trị cấu hình.',
-      ].join('\n')
-    return [
-      'Approve',
+    return out('Approve', at(i.assignee), [
+      `Mình đã review ${mr} cho ${task}. Code đúng hướng đã chốt, test pass (${impl?.testCommand ?? 'test'}), mình approve và merge vào ${p.defaultBranch}.`,
       '',
-      `Tóm tắt: Review Agent ${ai?.status === 'PASSED' ? 'đạt' : 'chưa đạt'} ${ai?.checklist.filter((c) => c.pass).length ?? 0}/${ai?.checklist.length ?? 0} mục, ${ai?.blockers.length ?? 0} lỗi chặn. Đọc lại diff không thấy vấn đề.`,
-      '',
-      'Gợi ý chưa sửa (không chặn merge):',
-      ...(ai?.suggestions ?? []).map((f) => `- ${f.file}${f.line ? `:${f.line}` : ''}: ${f.problem} → ${f.fix}`),
-    ].join('\n')
+      `${at(i.tester)} vào test giúp mình nhé, test case đã có sẵn trên task.`,
+      ...(ai?.suggestions.length
+        ? ['', 'Còn vài góp ý nhỏ, không chặn merge, em xử lý ở lần sau nếu tiện:', ...ai.suggestions.map((f) => `- ${f.file}${f.line ? `:${f.line}` : ''}: ${f.problem.charAt(0).toLowerCase() + f.problem.slice(1)}, ${f.fix.charAt(0).toLowerCase() + f.fix.slice(1)}.`)]
+        : []),
+    ], at(i.tester))
   }
 
   if (nodeId === 'g4_test_signoff') {
     const ex = rv?.testRun?.executions ?? []
     const failed = ex.filter((e) => e.result !== 'pass')
     if (failed.length)
-      return [
-        'Change request',
+      return out('Change request', at(i.assignee), [
+        `Mình đã test ${task} trên ${p.defaultBranch}, ${ex.length - failed.length}/${ex.length} case pass, còn ${failed.length} case chưa đạt:`,
         '',
-        `Tóm tắt: ${failed.length}/${ex.length} case fail, bằng chứng rõ, cần log bug.`,
+        ...failed.flatMap((e) => [`- Bug: ${e.title}`, `  Mong đợi: ${e.expected}. Thực tế: ${e.actual}.`]),
         '',
-        ...failed.flatMap((e) => [`Bug: ${e.title}`, `- Mong đợi: ${e.expected}`, `- Thực tế: ${e.actual}`, `- Bằng chứng: ${e.evidence}`]),
-        '',
-        'Case pass:',
-        ...ex.filter((e) => e.result === 'pass').map((e) => `- ${e.caseId} ${e.title}`),
-      ].join('\n')
-    return ['Approve', '', `Tóm tắt: ${ex.length}/${ex.length} case pass, mỗi case có bằng chứng.`, '', ...ex.map((e) => `- ${e.caseId} ${e.title}: ${e.evidence}`)].join('\n')
+        'Ảnh chụp mình đã khoanh chỗ lỗi ở cột Evidence. Agent sẽ log bug, em fix giúp mình rồi mình test lại.',
+      ])
+    return out('Approve', at(i.assignee), [
+      `Mình đã test xong ${task} trên ${p.defaultBranch}, ${ex.length}/${ex.length} case đều pass.`,
+      '',
+      'Ảnh chụp từng case nằm trong file xlsx test case, agent sẽ xuất và đính kèm vào task. Mình đóng task nhé.',
+    ])
   }
 
   if (nodeId === 'escalate')
-    return [
-      'Approve',
+    return out('Approve', at(i.assignee), [
+      `${task} đã sửa ${i.reviewRound} vòng review và ${i.bugRound} vòng bug. Mình xem thì các vòng đều xoay quanh cùng một lỗi nhỏ, hướng xử lý vẫn đúng.`,
       '',
-      'Tóm tắt: các vòng sửa xoay quanh cùng một lỗi nhỏ, hướng xử lý vẫn đúng. Cho agent sửa tiếp một vòng.',
-      '',
-      ...(rv?.loops ?? []).map((l) => `- ${l}`),
-      '',
-      'Nếu vòng tới vẫn lỗi thì nên Reject và tách task.',
-    ].join('\n')
-  return 'Approve'
+      'Cho agent sửa thêm một vòng. Nếu vẫn chưa được thì mình sẽ tách task nhỏ hơn.',
+    ])
+  return out('Approve', at(i.assignee), ['Mình đã xem, ok.'])
 }

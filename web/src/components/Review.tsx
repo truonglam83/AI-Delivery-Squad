@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ChangedFile, Issue, ReviewFindingView, ReviewPacket, RunState } from '../api'
 import { ActionButtons, nodeLabel, Person } from './common'
 import { CHECK_GATES } from '../api/decision'
+import { TASK_WORKFLOW } from '../api/workflow'
 
 const CHANGE: Record<ChangedFile['change'], [string, string]> = {
   add: ['Thêm', 'ch-add'],
@@ -72,12 +73,13 @@ export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issu
   const { solution, files, implementation, aiReview, testRun, testSpec, pullRequest, loops } = review
   const [zoom, setZoom] = useState<string>()
   const withDiff = !!files?.some((f) => f.diff)
+  const isTrigger = TASK_WORKFLOW.nodes.find((x) => x.id === review.gate)?.gateMode === 'trigger'
   return (
     <section className="card review">
       <div className="card-head">
-        <h2>Cần duyệt · {nodeLabel(review.gate)}</h2>
+        <h2>{isTrigger ? 'Cần bạn làm' : 'Cần duyệt'} · {nodeLabel(review.gate)}</h2>
         <span className="small">
-          người duyệt: <Person login={run.waitingFor} />
+          {isTrigger ? 'người cần làm' : 'người duyệt'}: <Person login={run.waitingFor} />
           {pullRequest && (
             <>
               {' · '}
@@ -88,12 +90,19 @@ export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issu
       </div>
       <p className="ask">{review.ask}</p>
 
-      {pullRequest && (review.gate === 'g2_dev_accept' || review.gate === 'g3_peer_review') && (
+      {pullRequest && (review.gate === 'dev_fix' || review.gate === 'g3_peer_review') && (
         <div className="rv-block mr-link">
           <a className="btn" href={pullRequest.url ? `${pullRequest.url}/files` : undefined} target="_blank" rel="noreferrer">
             Xem file đã đổi trên MR #{pullRequest.number} ↗
           </a>
           <span className="muted small">Diff, comment từng dòng xem trực tiếp trên GitHub/GitLab.</span>
+        </div>
+      )}
+
+      {review.feedback && (
+        <div className="rv-block">
+          <h3>Nhận xét của reviewer</h3>
+          <pre className="feedback">{review.feedback}</pre>
         </div>
       )}
 
