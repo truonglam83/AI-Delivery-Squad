@@ -1,29 +1,35 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import type { Member, ProjectConfig, Role } from '../api'
+import type { Member, Role } from '../api'
+import { store } from './store'
+import { WsCtx } from './workspace'
 
 /**
- * Người dùng hiện tại. Khi có OAuth GitHub (Phase 4), lấy từ /api/me.
- * Hiện tại chọn người bằng ô "Đăng nhập với vai" trên thanh trên để thử từng role.
+ * Người dùng hiện tại (chưa có đăng nhập thật: chọn người ở thanh trên để thử từng role).
+ * Role lấy theo thành viên của workspace đang mở, nên cùng một người có thể là dev ở workspace này, lead ở workspace khác.
  */
 interface Session {
-  me?: Member
+  login: string
+  people: Member[]
   setLogin: (login: string) => void
-  has: (...roles: Role[]) => boolean
 }
 
-const Ctx = createContext<Session>({ setLogin: () => {}, has: () => false })
+const Ctx = createContext<Session>({ login: '', people: [], setLogin: () => {} })
 
-export function SessionProvider({ project, children }: { project?: ProjectConfig; children: ReactNode }) {
-  const [login, setLoginState] = useState(() => localStorage.getItem('ads-login') ?? 'an')
-  const me = project?.members.find((m) => m.login === login) ?? project?.members[0]
+export function SessionProvider({ people, children }: { people: Member[]; children: ReactNode }) {
+  const [login, setLoginState] = useState(() => store.get('ads-login') ?? 'an')
   const setLogin = (l: string) => {
-    localStorage.setItem('ads-login', l)
+    store.set('ads-login', l)
     setLoginState(l)
   }
-  const has = (...roles: Role[]) => !!me && me.roles.some((r) => roles.includes(r))
-  return <Ctx.Provider value={{ me, setLogin, has }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ login, people, setLogin }}>{children}</Ctx.Provider>
 }
 
-export const useSession = () => useContext(Ctx)
+export function useSession() {
+  const s = useContext(Ctx)
+  const ws = useContext(WsCtx)
+  const me = ws ? ws.project.members.find((m) => m.login === s.login) : s.people.find((m) => m.login === s.login)
+  const has = (...roles: Role[]) => !!me && me.roles.some((r) => roles.includes(r))
+  return { ...s, me, has, inWorkspace: !!ws }
+}
 
 export const ROLE_LABEL: Record<Role, string> = { pm: 'PM', ba: 'BA', lead: 'Lead', dev: 'Dev', tester: 'Tester' }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type Issue, type RunState, type Status } from '../api'
+import type { Issue, RunState, Status } from '../api'
+import { useWs } from '../state/workspace'
 import { TASK_WORKFLOW } from '../api/workflow'
 import { useSession } from '../state/session'
 
@@ -60,6 +61,7 @@ export function StepCell({ run }: { run?: RunState }) {
  */
 export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: RunState; compact?: boolean }) {
   const { me } = useSession()
+  const { api, ws } = useWs()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string>()
   const [rejecting, setRejecting] = useState(false)
@@ -85,10 +87,10 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
   const gate = TASK_WORKFLOW.nodes.find((n) => n.id === node && n.kind === 'gate')
 
   if (run.status === 'running') return compact ? null : <span className="muted small">Agent đang chạy…</span>
-  if (!isMine || run.status !== 'waiting') return null
+  if (!isMine || run.status !== 'waiting' || !gate) return null
 
-  if (!gate) {
-    const label = node === 'qa_run' ? '▶ Run QA Runner' : '▶ Run Dev Agent'
+  if (gate.gateMode === 'trigger') {
+    const label = gate.gateRole === 'tester' ? '▶ Run QA Runner' : '▶ Run Dev Agent'
     const blocked = run.waitingNote?.startsWith('Chờ bug')
     if (blocked) return compact ? null : <span className="muted small">{run.waitingNote}</span>
     return (
@@ -105,12 +107,14 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
     g2_dev_accept: ['✓ Accept code, mở PR', '✎ Yêu cầu Dev Agent sửa', 'Dev Agent cần sửa gì?'],
     g3_peer_review: ['✓ Approve PR', '↩ Request changes', 'Cần sửa gì?'],
     g4_test_signoff: ['✓ Pass hết', '🐞 Xác nhận bug', 'Mô tả bug (sẽ tạo Bug issue)'],
+    escalate: ['▶ Cho chạy tiếp', '■ Dừng issue', 'Lý do dừng'],
+    plan_checkpoint: ['✓ Duyệt kế hoạch', '✎ Sửa kế hoạch', 'Cần sửa gì?'],
   }
   const [ok, no, ph] = texts[gate.id] ?? ['Duyệt', 'Từ chối', 'Lý do']
 
   if (compact)
     return (
-      <Link className="btn primary" to={`/tasks/${issue.number}`}>
+      <Link className="btn primary" to={`/w/${ws.id}/tasks/${issue.number}`}>
         Duyệt →
       </Link>
     )

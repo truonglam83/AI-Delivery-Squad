@@ -4,11 +4,12 @@ import type { RunState, WorkflowDef, WorkflowNode } from '../api'
  * Vẽ sơ đồ workflow từ định nghĩa (workflows/task.yaml) và tô màu theo RunState.
  *  xanh lá = xong, xanh dương nhấp nháy = agent đang chạy, vàng = đang chờ người, xám = chưa tới.
  */
-const COL_W = 178
-const ROW_H = 100
+const COL_W = 172
+const ROW_H = 96
 const BOX_W = 132
 const BOX_H = 50
-const PAD = 16
+const PAD_X = 44
+const PAD_Y = 44
 
 type Box = { x: number; y: number; cx: number; cy: number; n: WorkflowNode }
 
@@ -16,12 +17,12 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
   const boxes: Record<string, Box> = {}
   def.nodes.forEach((n, k) => {
     const [c, r] = n.pos ?? [k, 1]
-    const x = PAD + c * COL_W
-    const y = PAD + r * ROW_H
+    const x = PAD_X + c * COL_W
+    const y = PAD_Y + r * ROW_H
     boxes[n.id] = { x, y, cx: x + BOX_W / 2, cy: y + BOX_H / 2, n }
   })
-  const cols = Math.max(...Object.values(boxes).map((b) => b.x)) + BOX_W + PAD
-  const rows = Math.max(...Object.values(boxes).map((b) => b.y)) + BOX_H + PAD + 14
+  const cols = Math.max(...Object.values(boxes).map((b) => b.x)) + BOX_W + 16
+  const rows = Math.max(...Object.values(boxes).map((b) => b.y)) + BOX_H + 30
 
   const stateOf = (id: string) => {
     const s = run?.nodeStates[id] ?? 'pending'
@@ -29,7 +30,10 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
     return s
   }
 
+  const subCount = (id: string) => [...(run?.steps ?? [])].reverse().find((s) => s.nodeId === id && s.status === 'running')?.subagents?.length ?? 0
+
   let backLane = 0
+  let gutter = 0
   const edges = def.edges.map((e, k) => {
     const a = boxes[e.from]
     const b = boxes[e.to]
@@ -37,28 +41,42 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
     let d: string
     let lx: number
     let ly: number
+    const gap = ROW_H - BOX_H
     if (a.y === b.y && b.x > a.x) {
       d = `M${a.x + BOX_W},${a.cy} L${b.x - 4},${b.cy}`
       lx = (a.x + BOX_W + b.x) / 2
       ly = a.cy - 6
     } else if (a.y === b.y) {
-      // cạnh quay lại: vòng phía trên
-      const lane = a.y - 14 - backLane++ * 14
-      d = `M${a.cx},${a.y} L${a.cx},${lane} L${b.cx + 10},${lane} L${b.cx + 10},${b.y - 4}`
-      lx = (a.cx + b.cx) / 2 + 30
+      // quay lại cùng hàng: vòng phía trên
+      const lane = a.y - 12 - (backLane++ % 2) * 14
+      d = `M${a.cx - 14},${a.y} L${a.cx - 14},${lane} L${b.cx + 14},${lane} L${b.cx + 14},${b.y - 4}`
+      lx = (a.cx + b.cx) / 2
       ly = lane - 3
     } else if (a.x === b.x) {
       d = a.y < b.y ? `M${a.cx},${a.y + BOX_H} L${b.cx},${b.y - 4}` : `M${a.cx},${a.y} L${b.cx},${b.y + BOX_H + 4}`
-      lx = a.cx + 18
-      ly = (a.y + BOX_H + b.y) / 2 + 4
+      lx = a.cx + 22
+      ly = (Math.min(a.y, b.y) + BOX_H + Math.max(a.y, b.y)) / 2 + 4
     } else if (a.y < b.y) {
-      d = `M${a.x + BOX_W},${a.cy} L${b.cx},${a.cy} L${b.cx},${b.y - 4}`
-      lx = (a.x + BOX_W + b.cx) / 2
-      ly = a.cy - 6
+      // đi xuống: dọc tới khe ngay trên hàng đích, ngang, rồi xuống
+      const mid = b.y - gap / 2
+      d = `M${a.cx},${a.y + BOX_H} L${a.cx},${mid} L${b.cx},${mid} L${b.cx},${b.y - 4}`
+      lx = (a.cx + b.cx) / 2
+      ly = mid - 4
+    } else if (a.y - b.y === ROW_H) {
+      // lên một hàng: qua khe giữa hai hàng
+      const mid = a.y - gap / 2
+      d = `M${a.cx},${a.y} L${a.cx},${mid} L${b.cx + 10},${mid} L${b.cx + 10},${b.y + BOX_H + 4}`
+      lx = (a.cx + b.cx) / 2
+      ly = mid - 4
     } else {
-      d = `M${a.x},${a.cy} L${b.cx - 10},${a.cy} L${b.cx - 10},${b.y + BOX_H + 4}`
-      lx = (a.x + b.cx) / 2
-      ly = a.cy - 6
+      // lên nhiều hàng: xuống khe dưới node, sang lề trái, lên, vào cạnh trái node đích
+      const lane = gutter++ % 3
+      const g = 26 - lane * 9
+      const below = a.y + BOX_H + 10 + lane * 6
+      const ey = b.cy + 6 + lane * 6
+      d = `M${a.cx - 20},${a.y + BOX_H} L${a.cx - 20},${below} L${g},${below} L${g},${ey} L${b.x - 4},${ey}`
+      lx = a.cx - 50
+      ly = below + 12
     }
     const forward = b.x > a.x || (b.x === a.x && b.y > a.y)
     const active = forward && stateOf(e.from) === 'done' && ['done', 'running', 'waiting'].includes(stateOf(e.to))
@@ -98,7 +116,13 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
               </text>
               {(n.kind === 'agent' || n.kind === 'gate') && (
                 <text x={BOX_W / 2} y={38} textAnchor="middle" className="wf-sub">
-                  {n.kind === 'agent' ? (st === 'running' ? '● đang chạy' : 'AI agent') : st === 'waiting' ? 'đang chờ duyệt' : 'cổng người'}
+                  {n.kind === 'agent'
+                    ? st === 'running'
+                      ? `● đang chạy${subCount(n.id) ? ` · ${subCount(n.id)} sub-agent` : ''}`
+                      : 'AI agent'
+                    : st === 'waiting'
+                      ? n.gateMode === 'trigger' ? 'chờ bấm Run' : 'chờ người duyệt'
+                      : n.gateMode === 'trigger' ? 'người bấm Run' : n.gateMode === 'checkpoint' ? 'checkpoint' : 'người duyệt'}
                 </text>
               )}
               {who && (

@@ -1,27 +1,44 @@
-import { NavLink, Outlet } from 'react-router-dom'
-import { api, API_MODE, type ProjectConfig } from '../api'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom'
+import { API_MODE, registry, type Workspace } from '../api'
 import { ROLE_LABEL, useSession } from '../state/session'
+import { WorkspaceProvider } from '../state/workspace'
+import { useTheme } from '../state/theme'
 
-export function Layout({ project }: { project: ProjectConfig }) {
-  const { me, setLogin, has } = useSession()
+/** Khung chung: logo, chọn workspace, chọn người. */
+export function Shell() {
+  const { login, people, setLogin } = useSession()
+  const { theme, toggle } = useTheme()
+  const [list, setList] = useState<Workspace[]>([])
+  const { wsId } = useParams()
+  const nav = useNavigate()
+  useEffect(() => {
+    registry.listWorkspaces().then(setList)
+  }, [wsId])
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
+        <Link to="/" className="brand">
           <span className="logo">◆</span> AI Delivery Squad
-          <span className="muted small repo">{project.repo}</span>
-        </div>
-        <nav>
-          <NavLink to="/" end>My Tasks</NavLink>
-          <NavLink to="/issues">Task &amp; Bug</NavLink>
-          {has('pm', 'lead', 'ba') && <NavLink to="/overview">PM Overview</NavLink>}
-        </nav>
+        </Link>
+        <select className="ws-switch" value={wsId ?? ''} onChange={(e) => nav(e.target.value ? `/w/${e.target.value}` : '/')} aria-label="Chọn workspace">
+          <option value="">Tất cả workspace</option>
+          {list.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name} · {w.repo}
+            </option>
+          ))}
+        </select>
+        <div className="spacer" />
+        <button className="btn theme-btn" onClick={toggle} aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'} title={theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'}>
+          {theme === 'dark' ? '☀︎ Sáng' : '☾ Tối'}
+        </button>
         <div className="me">
           <label className="small muted" htmlFor="login">Đăng nhập với</label>
-          <select id="login" value={me?.login} onChange={(e) => setLogin(e.target.value)}>
-            {project.members.map((m) => (
+          <select id="login" value={login} onChange={(e) => setLogin(e.target.value)}>
+            {people.map((m) => (
               <option key={m.login} value={m.login}>
-                {m.name} · {m.roles.map((r) => ROLE_LABEL[r]).join(', ')}
+                {m.name}
               </option>
             ))}
           </select>
@@ -29,13 +46,72 @@ export function Layout({ project }: { project: ProjectConfig }) {
       </header>
       {API_MODE === 'mock' && (
         <div className="mockbar small">
-          Đang dùng <strong>dữ liệu mẫu</strong> (mock API, chưa nối backend). Agent được mô phỏng.
-          <button className="btn ghost small" onClick={() => api.reset?.()}>Reset dữ liệu mẫu</button>
+          Đang dùng <strong>dữ liệu mẫu</strong> (mock API, chưa nối backend). Agent và kết nối repo được mô phỏng.
+          <button
+            className="btn ghost small"
+            onClick={() => {
+              registry.reset?.()
+              nav('/')
+              location.reload()
+            }}
+          >
+            Reset dữ liệu mẫu
+          </button>
         </div>
       )}
       <main>
         <Outlet />
       </main>
+    </div>
+  )
+}
+
+/** Mở một workspace: nạp workspace + api của nó, thanh điều hướng riêng. */
+export function WorkspaceShell() {
+  const { wsId = '' } = useParams()
+  const [ws, setWs] = useState<Workspace | null>()
+  useEffect(() => {
+    setWs(undefined)
+    registry.getWorkspace(wsId).then((w) => setWs(w ?? null))
+  }, [wsId])
+  if (ws === undefined) return <p className="muted">Đang mở workspace…</p>
+  if (ws === null)
+    return (
+      <p>
+        Không có workspace "{wsId}". <Link to="/">Về danh sách workspace</Link>
+      </p>
+    )
+  return <WorkspaceView key={ws.id} ws={ws} />
+}
+
+function WorkspaceView({ ws }: { ws: Workspace }) {
+  const api = registry.open(ws.id)
+  const [project, setProject] = useState<Awaited<ReturnType<typeof api.getProject>>>()
+  useEffect(() => {
+    api.getProject().then(setProject)
+  }, [api])
+  if (!project) return <p className="muted">Đang tải…</p>
+  return (
+    <WorkspaceProvider value={{ ws, project, api }}>
+      <WsNav />
+      <Outlet />
+    </WorkspaceProvider>
+  )
+}
+
+function WsNav() {
+  const { me, has } = useSession()
+  const { wsId } = useParams()
+  const b = `/w/${wsId}`
+  return (
+    <div className="wsnav">
+      <nav>
+        <NavLink to={b} end>My Tasks</NavLink>
+        <NavLink to={`${b}/issues`}>Task &amp; Bug</NavLink>
+        {has('pm', 'lead', 'ba') && <NavLink to={`${b}/overview`}>PM Overview</NavLink>}
+        <NavLink to={`${b}/settings`}>Repo &amp; thành viên</NavLink>
+      </nav>
+      <span className="muted small">{me ? `Vai trò ở đây: ${me.roles.map((r) => ROLE_LABEL[r]).join(', ')}` : 'Không phải thành viên'}</span>
     </div>
   )
 }

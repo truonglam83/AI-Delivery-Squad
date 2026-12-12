@@ -3,6 +3,7 @@ import type { Issue, ProjectRun, RunState } from '../api'
 import { TaskTable } from '../components/TaskTable'
 import { ago, useIssues, useTick } from '../state/hooks'
 import { ROLE_LABEL, useSession } from '../state/session'
+import { useBase, useWs } from '../state/workspace'
 
 const STAGE_LABEL: Record<ProjectRun['stage'], string> = {
   ingest: 'Đang đọc tài liệu',
@@ -29,24 +30,28 @@ function Section({ title, hint, issues, runs, empty }: { title: string; hint?: s
 
 export function MyTasks() {
   useTick()
-  const { me, has } = useSession()
+  const { me, has, login } = useSession()
+  const { ws } = useWs()
+  const base = useBase()
   const { issues, runs, projectRuns } = useIssues()
-  if (!me) return null
+  if (!me) return <p className="muted">Bạn ({login}) không phải thành viên workspace {ws.name}. Đổi người ở thanh trên hoặc thêm thành viên trong cài đặt workspace.</p>
   const open = issues.filter((i) => i.status !== 'Done')
   const waitingMe = open.filter((i) => runs[i.number]?.status === 'waiting' && runs[i.number]?.waitingFor === me.login)
-  const byPriority = (a: Issue, b: Issue) => Number(waitingMe.includes(b)) - Number(waitingMe.includes(a)) || a.number - b.number
+  const mineAny = (i: Issue) => [i.assignee, i.reviewer, i.tester].includes(me.login)
 
   return (
     <div className="stack">
       <div className="hello">
         <h1>Xin chào {me.name}</h1>
+        <p className="muted small">Workspace {ws.name} · repo {ws.repo}</p>
         <p className="muted">
           Vai trò: {me.roles.map((r) => ROLE_LABEL[r]).join(', ')} ·{' '}
-          {waitingMe.length ? <strong className="accent">{waitingMe.length} việc đang chờ bạn</strong> : 'Không có việc nào đang chờ bạn'}
+          {waitingMe.length ? <strong className="accent">{waitingMe.length} việc đang chờ bạn duyệt</strong> : 'Không có việc nào đang chờ bạn'}
         </p>
+        <p className="principle small">Agent và sub-agent làm việc chính (phân tích, viết code, review, test). Người chỉ bấm Run, duyệt ở các cổng và bắt lỗi cơ bản mà người kiểm tra được.</p>
       </div>
 
-      {has('pm', 'ba', 'lead') && (
+      {has('pm', 'ba', 'lead') && projectRuns.length > 0 && (
         <section className="card">
           <div className="card-head">
             <h2>Tài liệu và yêu cầu</h2>
@@ -73,56 +78,42 @@ export function MyTasks() {
         </section>
       )}
 
-      {has('dev') && (
-        <>
-          <Section
-            title="Task và bug được giao cho tôi"
-            hint="Bấm Run để Dev Agent sinh code, sau đó bạn duyệt (G2)"
-            issues={open.filter((i) => i.assignee === me.login && ['Todo', 'In progress', 'In review'].includes(i.status)).sort(byPriority)}
-            runs={runs}
-            empty="Chưa có task nào được giao."
-          />
-          <Section
-            title="PR chờ tôi review"
-            hint="Cổng G3, sau khi Review Agent chấm điểm"
-            issues={open.filter((i) => i.reviewer === me.login && i.status === 'In review')}
-            runs={runs}
-            empty="Không có PR nào chờ bạn review."
-          />
-        </>
-      )}
-
-      {has('tester') && (
+      <Section
+        title="Cần bạn duyệt"
+        hint="Agent làm phần chính. Bạn chỉ bấm Run, duyệt kết quả và bắt lỗi cơ bản"
+        issues={waitingMe.sort((a, b) => a.number - b.number)}
+        runs={runs}
+        empty="Không có gì cần bạn duyệt lúc này."
+      />
+      <Section
+        title="Agent đang làm"
+        hint="Agent và sub-agent đang chạy trên việc của bạn, bấm vào để xem tới bước nào"
+        issues={open.filter((i) => runs[i.number]?.status === 'running' && mineAny(i))}
+        runs={runs}
+        empty="Không có agent nào đang chạy trên việc của bạn."
+      />
+      {has('dev', 'tester') && (
         <Section
-          title="Chờ test và đang test"
-          hint="Bấm Run QA Runner, xem kết quả rồi xác nhận Pass hoặc log bug (G4)"
-          issues={open.filter((i) => i.tester === me.login && ['Ready for test', 'Testing'].includes(i.status)).sort(byPriority)}
+          title="Việc khác của tôi"
+          hint="Đang ở bước của người khác hoặc chờ tới lượt"
+          issues={open.filter((i) => mineAny(i) && !waitingMe.includes(i) && runs[i.number]?.status !== 'running')}
           runs={runs}
-          empty="Không có issue nào chờ bạn test."
+          empty="Không còn việc nào khác."
         />
       )}
-
       {has('lead') && (
-        <>
-          <Section
-            title="Cần Lead xử lý"
-            hint="Gắn needs: lead khi review hoặc bug lặp quá 3 lần"
-            issues={open.filter((i) => i.needsLead)}
-            runs={runs}
-            empty="Không có issue nào cần Lead."
-          />
-          <Section
-            title="Đang chờ người (toàn dự án)"
-            issues={open.filter((i) => runs[i.number]?.status === 'waiting' && runs[i.number]?.waitingFor && ['g2_dev_accept', 'g3_peer_review', 'g4_test_signoff'].includes(runs[i.number]?.currentNode ?? ''))}
-            runs={runs}
-            empty="Không có cổng nào đang chờ."
-          />
-        </>
+        <Section
+          title="Đang chờ người khác duyệt (toàn workspace)"
+          hint="Theo dõi để nhắc người duyệt, gắn needs: lead khi lặp quá 3 lần"
+          issues={open.filter((i) => runs[i.number]?.status === 'waiting' && runs[i.number]?.waitingFor !== me.login && !!runs[i.number]?.waitingFor)}
+          runs={runs}
+          empty="Không có cổng nào đang chờ."
+        />
       )}
 
       {has('pm', 'ba') && !has('dev', 'tester') && (
         <p className="muted">
-          Xem toàn cảnh tiến độ ở <Link to="/overview">PM Overview</Link>.
+          Xem toàn cảnh tiến độ ở <Link to={`${base}/overview`}>PM Overview</Link>.
         </p>
       )}
     </div>

@@ -2,10 +2,12 @@ import { Link } from 'react-router-dom'
 import type { Issue, RunState } from '../api'
 import { ago } from '../state/hooks'
 import { useSession } from '../state/session'
+import { useBase } from '../state/workspace'
 import { ActionButtons, Person, StatusBadge, StepCell, TypeBadge } from './common'
 
 export function TaskTable({ issues, runs, empty, showPeople = true }: { issues: Issue[]; runs: Record<number, RunState>; empty?: string; showPeople?: boolean }) {
   const { me } = useSession()
+  const base = useBase()
   if (!issues.length) return <p className="muted empty">{empty ?? 'Không có gì ở đây.'}</p>
   return (
     <table className="tasks">
@@ -30,7 +32,7 @@ export function TaskTable({ issues, runs, empty, showPeople = true }: { issues: 
             <tr key={i.number} className={mine ? 'need-me' : ''}>
               <td className="num">#{i.number}</td>
               <td>
-                <Link to={`/tasks/${i.number}`} className="title">{i.title}</Link>
+                <Link to={`${base}/tasks/${i.number}`} className="title">{i.title}</Link>
                 <div className="row gap small">
                   <TypeBadge t={i.type} />
                   {i.parent && <span className="muted">của #{i.parent}</span>}

@@ -1,19 +1,26 @@
-import type { ProjectConfig, ProjectRun, Status, IssueType } from '../types'
+import type { Member, ProjectConfig, ProjectRun, Status, IssueType } from '../types'
+
+export const TEAM: Member[] = [
+  { login: 'tom', name: 'Tom', roles: ['pm', 'lead'] },
+  { login: 'giang', name: 'Giang (BA)', roles: ['ba'] },
+  { login: 'an', name: 'An', roles: ['dev'] },
+  { login: 'binh', name: 'Bình', roles: ['dev'] },
+  { login: 'chi', name: 'Chi', roles: ['dev'] },
+  { login: 'dung', name: 'Dũng', roles: ['tester'] },
+  { login: 'em', name: 'Em', roles: ['tester'] },
+]
 
 /** Dữ liệu mẫu: dự án "Tính thuế TNCN" (từ samples/yeu_cau_tinh_thue.docx). Tên thành viên là giả. */
 export const PROJECT: ProjectConfig = {
+  id: 'tax-calculator',
+  name: 'Tính thuế TNCN',
   repo: 'demo-org/tax-calculator',
+  repoUrl: 'git@github.com:demo-org/tax-calculator.git',
+  webBase: 'https://github.com/demo-org/tax-calculator',
+  defaultBranch: 'main',
   loopLimit: 3,
   preview: { install: 'pip install -r requirements.txt', command: 'uvicorn app.main:app --reload --port 8000', port: 8000 },
-  members: [
-    { login: 'tom', name: 'Tom', roles: ['pm', 'lead'] },
-    { login: 'giang', name: 'Giang (BA)', roles: ['ba'] },
-    { login: 'an', name: 'An', roles: ['dev'] },
-    { login: 'binh', name: 'Bình', roles: ['dev'] },
-    { login: 'chi', name: 'Chi', roles: ['dev'] },
-    { login: 'dung', name: 'Dũng', roles: ['tester'] },
-    { login: 'em', name: 'Em', roles: ['tester'] },
-  ],
+  members: TEAM,
 }
 
 /**
@@ -87,4 +94,26 @@ export const SEED_ISSUES: SeedIssue[] = [
 export const SEED_PROJECT_RUNS: ProjectRun[] = [
   { id: 'pr-1', document: 'yeu_cau_tinh_thue.docx', stage: 'issues_created', debateRound: 2, updatedAt: '' },
   { id: 'pr-2', document: 'user_stories.xlsx (Sprint 3)', stage: 'g1', debateRound: 3, waitingFor: 'tom', updatedAt: '' },
+]
+
+/* ---------- Workspace mẫu thứ hai, để thấy mỗi workspace chỉ có task của repo mình ---------- */
+
+const H1 = 'Sprint 1 · Nghỉ phép'
+export const PROJECT_HR: ProjectConfig = {
+  id: 'hr-portal',
+  name: 'Cổng nhân sự',
+  repo: 'demo-org/hr-portal',
+  repoUrl: 'git@github.com:demo-org/hr-portal.git',
+  webBase: 'https://github.com/demo-org/hr-portal',
+  defaultBranch: 'develop',
+  loopLimit: 3,
+  preview: { install: 'npm ci', command: 'npm run dev -- --port 3000', port: 3000 },
+  members: TEAM.filter((m) => ['tom', 'an', 'chi', 'em'].includes(m.login)),
+}
+
+export const SEED_ISSUES_HR: SeedIssue[] = [
+  { number: 11, title: 'Form đăng ký nghỉ phép', type: 'task', phase: 'done', assignee: 'an', reviewer: 'chi', tester: 'em', points: 3, milestone: H1, createdDaysAgo: 6, statusHoursAgo: 60, description: 'Chọn loại phép, ngày bắt đầu, kết thúc, lý do.' },
+  { number: 12, title: 'Duyệt đơn nghỉ phép cho quản lý', type: 'task', phase: 'g3', assignee: 'chi', reviewer: 'an', tester: 'em', points: 3, milestone: H1, createdDaysAgo: 5, statusHoursAgo: 8, description: 'Danh sách đơn chờ duyệt, duyệt hoặc từ chối kèm lý do.' },
+  { number: 13, title: 'Tính số ngày phép còn lại', type: 'task', phase: 'dev_running', assignee: 'an', reviewer: 'chi', tester: 'em', points: 2, milestone: H1, createdDaysAgo: 3, statusHoursAgo: 0.1, description: '12 ngày/năm, cộng thâm niên mỗi 5 năm thêm 1 ngày.' },
+  { number: 14, title: 'Lịch nghỉ của cả phòng', type: 'task', phase: 'todo', assignee: 'chi', reviewer: 'an', tester: 'em', points: 3, milestone: H1, createdDaysAgo: 1, statusHoursAgo: 20, description: 'Xem theo tuần, theo tháng.' },
 ]
