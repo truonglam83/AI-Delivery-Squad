@@ -134,3 +134,14 @@ def test_llm_check_requires_evidence(sandbox):
 def test_unknown_contract(sandbox):
     edit(sandbox / "skills/propose-solution/skill.yaml", lambda s: s["output"].update(contract="Plan"))
     assert "REF-CONTRACT" in codes(sandbox)
+
+
+def test_approval_gate_needs_assist(sandbox):
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "g2_dev_accept").pop("assist"))
+    assert "PARSE" in codes(sandbox)
+
+
+def test_gate_assist_must_be_read_only_drafter(sandbox):
+    edit(sandbox / "workflows/task.yaml",
+         lambda w: node(w, "g2_dev_accept")["assist"].update(agent="dev", skill="implement-task"))
+    assert "WF-ASSIST" in codes(sandbox)

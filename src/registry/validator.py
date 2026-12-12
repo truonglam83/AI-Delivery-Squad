@@ -200,6 +200,7 @@ class Validator:
                         vals = route_values(wf.state[a.state], a.field)
                         if vals is None or not set(a.values) <= vals:
                             self.err("WF-AUTO", nw, f"auto_when: {wf.state[a.state]}.{a.field} không có giá trị {a.values}")
+                self._check_assist(n, nw)
                 if n.writes in wf.state and wf.state[n.writes] != "GateDecision":
                     self.err("WF-TYPE", nw, "cổng duyệt phải ghi vào state kiểu GateDecision")
                 if n.route.field != "decision":
@@ -220,6 +221,19 @@ class Validator:
         self._check_graph(wf, w)
         self._check_dataflow(wf, w)
         self._check_status_flow(wf, w)
+
+    def _check_assist(self, n, nw: str) -> None:
+        a = n.assist
+        ag, sk = self.reg.agents.get(a.agent), self.reg.skills.get(a.skill)
+        if ag is None or sk is None:
+            self.err("WF-ASSIST", nw, f"assist: agent '{a.agent}' hoặc skill '{a.skill}' không tồn tại")
+            return
+        if a.skill not in ag.skills:
+            self.err("WF-ASSIST", nw, f"assist: agent '{a.agent}' không có skill '{a.skill}'")
+        if ag.access != "read":
+            self.err("WF-ASSIST", nw, "assist: agent soạn review phải access=read")
+        if sk.output.contract != "GateReviewDraft":
+            self.err("WF-ASSIST", nw, "assist: skill phải trả GateReviewDraft")
 
     def _check_skill_node(self, wf: WorkflowSpec, n, nw: str) -> None:
         ag = self.reg.agents.get(n.agent)

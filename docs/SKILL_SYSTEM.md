@@ -48,6 +48,7 @@ python -m src.registry prompt dev implement-task   # xem prompt thật agent nh�
 | WF-STATUS | Mọi chuyển trạng thái nằm trong `statuses.yaml` |
 | WF-INDEP | Node kiểm tra độc lập dùng agent chỉ đọc, khác agent và khác model với node bị kiểm |
 | WF-AUTO | Checkpoint tự duyệt dựa trên field có thật của state |
+| WF-ASSIST | Cổng duyệt có agent chỉ đọc soạn sẵn review (skill trả GateReviewDraft) khi người bấm Check |
 | AGENT-ACCESS | Agent `access: read` không được cấp tool ghi |
 | AGENT-KIND / AGENT-TOOL | Agent AI chỉ dùng skill llm, worker chỉ dùng skill deterministic; agent có đủ tool skill cần |
 | SKILL-DOC, CHECK-SCRIPT, CHECK-DUP, IMPL, REF-* | Tài liệu skill, hàm check, hàm worker, rules, knowledge, tool, contract đều tồn tại |

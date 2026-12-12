@@ -13,4 +13,4 @@
 ```
 
 ## Không được làm
-- Không merge khi G3 chưa approved.
+- Không merge khi G3 chưa Approve.

@@ -12,7 +12,7 @@ REQ-001 (yêu cầu) → US-001 (user story) → AC-001 (acceptance criterion)
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -73,12 +73,67 @@ class ProjectConfig(Contract):
         return [m.login for m in self.members if m.role == role]
 
 
+Decision = Literal["approve", "change_request", "reject"]
+
+# Từ khoá ở dòng đầu nội dung người submit quyết định hướng đi của flow
+_DECISION_KEYWORDS: list[tuple[str, str]] = [
+    ("change request", "change_request"), ("change_request", "change_request"), ("yêu cầu sửa", "change_request"),
+    ("approve", "approve"), ("duyệt", "approve"),
+    ("reject", "reject"), ("dừng", "reject"),
+]
+
+
+def parse_decision(text: str) -> str:
+    """Đọc quyết định từ dòng đầu tiên không rỗng: 'Approve' hoặc 'Change request' (H9 có thêm 'Reject')."""
+    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    head = first.lower().lstrip("#*-> ").rstrip(":.! ")
+    for kw, decision in _DECISION_KEYWORDS:
+        if head.startswith(kw):
+            return decision
+    raise ValueError("Dòng đầu phải bắt đầu bằng 'Approve' hoặc 'Change request'")
+
+
 class GateDecision(Contract):
     gate_id: str
-    decision: Literal["approved", "changes_requested", "rejected"]
+    decision: Decision
     actor: str = Field(min_length=1)
-    comment: str = ""
+    comment: str = Field(default="", description="Toàn bộ nội dung review người đã submit (agent soạn, người sửa)")
     decided_at: datetime
+
+    @classmethod
+    def from_submission(cls, gate_id: str, actor: str, text: str, decided_at: datetime) -> "GateDecision":
+        return cls(gate_id=gate_id, decision=parse_decision(text), actor=actor, comment=text, decided_at=decided_at)
+
+
+class GateContext(Contract):
+    """Engine dựng khi người bấm Check ở một cổng: các artifact cổng đó hiển thị."""
+
+    gate_id: str
+    question: str = Field(description="Cổng này duyệt điều gì")
+    options: list[Decision] = Field(min_length=2)
+    artifacts: dict[str, Any] = Field(description="Tên state → nội dung, theo shows của cổng")
+
+
+class GateFinding(Contract):
+    target: str = Field(description="ID hoặc file:dòng bị góp ý")
+    issue: str
+    suggestion: str
+    blocking: bool
+
+
+class GateReviewDraft(Contract):
+    gate_id: str
+    recommendation: Decision
+    findings: list[GateFinding] = []
+    text: str = Field(min_length=20, description="Nội dung điền sẵn vào ô review; dòng đầu là Approve hoặc Change request")
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "GateReviewDraft":
+        if parse_decision(self.text) != self.recommendation:
+            raise ValueError("Dòng đầu của text phải khớp recommendation")
+        if self.recommendation == "approve" and any(f.blocking for f in self.findings):
+            raise ValueError("Có góp ý chặn thì không được đề xuất Approve")
+        return self
 
 
 # ---------------------------------------------------------------- ingest
@@ -523,7 +578,7 @@ class CloseResult(Contract):
 CONTRACTS: dict[str, type[Contract]] = {
     cls.__name__: cls
     for cls in [
-        ProjectConfig, GateDecision, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
+        ProjectConfig, GateDecision, GateContext, GateReviewDraft, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
         RequirementsPackage, TechSpec, Task, TaskPlan, PublishedIssue, IssueSet, Assignment,
         AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, BugIssueSet, ImplementationResult,
         PullRequestRef, ReviewResult, MergeResult, CloseResult, SolutionProposal, TestCodeResult,

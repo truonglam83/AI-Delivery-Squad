@@ -78,11 +78,12 @@ nodes:
     role: pm
     actor: any
     shows: [requirements]
-    options: [approved, changes_requested]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Bộ yêu cầu đã đủ, đúng phạm vi, AC kiểm chứng được để chuyển sang thiết kế chưa?"}
+    options: [approve, change_request]
     writes: g1_decision
     route:
       field: decision
-      cases: {approved: design, changes_requested: ba_revise}
+      cases: {approve: design, change_request: ba_revise}
 
   - id: design
     type: skill
@@ -107,11 +108,12 @@ nodes:
     actor: any
     optional_flag: plan_review_gate
     shows: [spec, tasks]
-    options: [approved, changes_requested]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Danh sách task đã phủ mọi AC, chia đủ nhỏ, phụ thuộc hợp lý để tạo issue chưa?"}
+    options: [approve, change_request]
     writes: g1b_decision
     route:
       field: decision
-      cases: {approved: publish, changes_requested: breakdown}
+      cases: {approve: publish, change_request: breakdown}
     max_visits: 3
     on_max_visits: blocked
 

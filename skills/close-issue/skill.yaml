@@ -10,7 +10,7 @@ inputs:
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug đã log trong vòng trước"}
 output: {contract: CloseResult, description: "Issue và bug đã đóng"}
 preconditions:
-  - Cổng G4 approved
+  - Cổng G4 Approve
 steps:
   - {id: 1, action: "Tool kiểm lại lần test gần nhất pass hết, chưa pass thì từ chối"}
   - {id: 2, action: "Đóng từng bug với comment link issue gốc"}

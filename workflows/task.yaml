@@ -60,11 +60,12 @@ nodes:
     role: lead
     actor: any
     shows: [solution]
-    options: [approved, changes_requested]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hướng xử lý có đúng task, đơn giản nhất, nêu đủ file đụng tới và rủi ro chưa?"}
+    options: [approve, change_request]
     writes: solution_decision
     route:
       field: decision
-      cases: {approved: write_tests, changes_requested: propose_solution}
+      cases: {approve: write_tests, change_request: propose_solution}
     max_visits: 3
     on_max_visits: escalate
 
@@ -114,11 +115,12 @@ nodes:
     role: dev
     actor: assignee
     shows: [implementation, pull_request]
-    options: [approved, changes_requested]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Code trên MR có làm đúng task theo hướng đã duyệt, test pass, đủ sạch để AI review chưa?"}
+    options: [approve, change_request]
     writes: g2_decision
     route:
       field: decision
-      cases: {approved: review_ai, changes_requested: implement}
+      cases: {approve: review_ai, change_request: implement}
 
   - id: review_ai
     type: skill
@@ -147,11 +149,12 @@ nodes:
     role: dev
     actor: reviewer
     shows: [review, pull_request]
-    options: [approved, changes_requested]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "MR có đúng nghiệp vụ, an toàn, dễ bảo trì để merge vào develop chưa?"}
+    options: [approve, change_request]
     writes: g3_decision
     route:
       field: decision
-      cases: {approved: merge, changes_requested: implement}
+      cases: {approve: merge, change_request: implement}
 
   - id: merge
     type: skill
@@ -186,11 +189,12 @@ nodes:
     role: tester
     actor: tester
     shows: [test_run]
-    options: [approved, changes_requested]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Kết quả chạy test case có đủ bằng chứng; có case nào fail cần log bug không?"}
+    options: [approve, change_request]
     writes: g4_decision
     route:
       field: decision
-      cases: {approved: close, changes_requested: log_bugs}
+      cases: {approve: close, change_request: log_bugs}
     max_visits: 4
     on_max_visits: escalate
 
@@ -218,11 +222,12 @@ nodes:
     role: lead
     actor: any
     shows: [task]
-    options: [approved, rejected]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Task đã vượt giới hạn vòng sửa: nên tiếp tục (Approve) hay dừng (Reject)?"}
+    options: [approve, reject]
     writes: escalation
     route:
       field: decision
-      cases: {approved: propose_solution, rejected: blocked}
+      cases: {approve: propose_solution, reject: blocked}
 
   - id: done
     type: end

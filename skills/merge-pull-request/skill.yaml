@@ -10,7 +10,7 @@ inputs:
   - {name: assignment, contract: Assignment, description: "Tester đã chia sẵn"}
 output: {contract: MergeResult, description: "SHA merge và tester được assign"}
 preconditions:
-  - Cổng G3 approved
+  - Cổng G3 Approve
 steps:
   - {id: 1, action: "Merge PR bằng squash"}
   - {id: 2, action: "Assign tester đã chia sẵn vào issue gốc"}

@@ -50,6 +50,8 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 | 14 | **H8 · Cổng G4: tester xác nhận** | Tester được assign | |
 | 15 | Chốt Done: tool kiểm test pass hết, đóng bug và issue gốc ● kiểm version | W2 GitHub Sync | Done |
 
+**Cách duyệt ở mỗi cổng (H1, H2, H4, H5, H6, H8, H9):** người duyệt bấm **Check**, A8 soạn sẵn nội dung review vào ô lớn trên Workspace. Người đọc, sửa nếu cần rồi bấm **Submit**. Dòng đầu nội dung là **Approve** (đi tiếp) hoặc **Change request** (quay lại); H9 có thêm **Reject** (dừng task). Toàn bộ nội dung được lưu vào quyết định của cổng để agent ở bước sau làm theo.
+
 **Vòng sửa:**
 - Dev góp ý ở H5, AI review thấy lỗi chặn, hoặc reviewer request changes ở H6: quay về A7 code lại.
 - Lead góp ý ở H4: quay về A5 đề xuất lại.
@@ -93,7 +95,7 @@ Task có cờ xử lý theo trạng thái, task khác chạy tiếp:
 | A5 | Solution Agent | `agents/solution.yaml` | Đề xuất hướng xử lý task cho Lead duyệt | Đọc | Suy luận |
 | A6 | Test Writer | `agents/test_writer.yaml` | Test tự động trước khi code, test tái hiện bug | Ghi | Thực thi |
 | A7 | Dev Agent | `agents/dev.yaml` | Code cho mọi test pass, sửa bug theo root cause | Ghi | Thực thi |
-| A8 | Review Agent | `agents/reviewer.yaml` | AI review MR độc lập | Đọc | Verifier |
+| A8 | Review Agent | `agents/reviewer.yaml` | AI review MR độc lập; soạn sẵn review ở mọi cổng người duyệt | Đọc | Verifier |
 | A9 | QA Runner | `agents/qa_runner.yaml` | Chạy test case, ghi bằng chứng, bug nháp | Đọc | Verifier |
 | W1 | Ingestor | `agents/ingestor.yaml` | Đọc tài liệu thành Markdown | | Không dùng LLM |
 | W2 | GitHub Sync | `agents/github_sync.yaml` | Issue, MR, merge, label trạng thái, bug, đóng issue | Ghi | Không dùng LLM |

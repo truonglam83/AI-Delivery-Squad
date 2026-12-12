@@ -216,3 +216,21 @@ def test_issues_and_bugs_carry_type_label():
     github_ops.publish_bugs({"test_run": run}, ctx)
     assert "type: task" in created[0] and "type: bug" not in created[0]
     assert "type: bug" in created[1] and "severity: major" in created[1]
+
+
+def test_gate_decision_read_from_first_line_keyword():
+    from datetime import datetime, timezone
+    from src.contracts.artifacts import GateDecision, GateReviewDraft, parse_decision
+
+    assert parse_decision("Approve\n\nỔn") == "approve"
+    assert parse_decision("  \n**Change request**: sửa AC-004") == "change_request"
+    assert parse_decision("Yêu cầu sửa\n- thiếu case") == "change_request"
+    with pytest.raises(ValueError):
+        parse_decision("Mình thấy ổn")
+    d = GateDecision.from_submission("g2_dev_accept", "chi", "Change request\n- thiếu test biên", datetime.now(timezone.utc))
+    assert d.decision == "change_request" and "thiếu test biên" in d.comment
+    with pytest.raises(ValueError, match="khớp"):
+        GateReviewDraft(gate_id="g1", recommendation="approve", text="Change request\nthiếu AC cho case 0 đồng")
+    with pytest.raises(ValueError, match="chặn"):
+        GateReviewDraft(gate_id="g1", recommendation="approve", text="Approve\ntổng thể ổn, một chỗ nhỏ",
+                        findings=[{"target": "AC-004", "issue": "sai", "suggestion": "sửa", "blocking": True}])
