@@ -1,7 +1,7 @@
 id: draft-gate-review
 version: 1.0.0
 name: Soạn nội dung review cho cổng duyệt
-description: "Khi người bấm Check ở một cổng (H1, H2, H4, H5, H6, H8, H9), agent đọc kết quả cần duyệt và soạn sẵn nội dung review. Người đọc, sửa nếu cần rồi bấm Submit. Nội dung theo format chung 'Kết quả: Approve | Change request | Reject' rồi 'Nội dung: ...'; flow đọc dòng Kết quả để biết đi tiếp hay quay lại."
+description: "Khi người bấm Check ở một cổng (H1, H2, H4, H6, H8, H9), agent đọc kết quả cần duyệt và soạn sẵn nội dung review. Người đọc, sửa nếu cần rồi bấm Submit. Nội dung theo format chung 'Kết quả: Approve | Change request | Reject' rồi 'Nội dung: ...'; flow đọc dòng Kết quả để biết đi tiếp hay quay lại."
 kind: llm
 inputs:
   - {name: context, contract: GateContext, description: "Cổng nào, duyệt điều gì, các kết quả cần duyệt"}

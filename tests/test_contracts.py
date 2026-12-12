@@ -173,7 +173,7 @@ class RecordingGitHub:
         return "9f8e7d6c"
 
 
-def test_mr_flow_assigns_dev_then_reviewer_then_tester():
+def test_mr_opens_with_author_and_reviewer_then_tester():
     from src.contracts.artifacts import Assignment, ImplementationResult, PullRequestRef
 
     gh = RecordingGitHub()
@@ -184,13 +184,11 @@ def test_mr_flow_assigns_dev_then_reviewer_then_tester():
                                                 test_command="pytest")
 
     pr = github_ops.open_pull_request({"implementation": impl, "issue": issue, "assignment": assignment}, ctx)
-    assert ("assign", 31, ["an"]) in gh.calls
-    assert not any(c[0] == "request_review" for c in gh.calls), "chưa được add reviewer trước AI review"
+    assert ("assign", 31, ["an"]) in gh.calls and ("request_review", 31, ["chi"]) in gh.calls, "MR mới có dev đã code và reviewer"
     assert "Closes" not in gh.calls[0][1] and "Refs #12" in gh.calls[0][1]
     assert gh.calls[0][2] == "develop", "MR phải vào develop"
 
-    req = github_ops.request_review({"pull_request": pr, "assignment": assignment}, ctx)
-    assert req.reviewer == "chi" and ("request_review", 31, ["chi"]) in gh.calls
+    assert pr.created
 
     merged = github_ops.merge_pull_request({"pull_request": PullRequestRef(number=31, url="u", head_branch="b", created=True),
                                             "issue": issue, "assignment": assignment}, ctx)
@@ -231,7 +229,7 @@ def test_gate_review_common_format():
         parse_decision("Mình thấy ổn")
     with pytest.raises(ValueError, match="phải là"):
         parse_decision("Kết quả: ổn\nNội dung: x")
-    d = GateDecision.from_submission("g2_dev_accept", "chi", "Kết quả: Change request\nNội dung:\n- thiếu test biên",
+    d = GateDecision.from_submission("g3_peer_review", "chi", "Kết quả: Change request\nNội dung:\n- thiếu test biên",
                                      datetime.now(timezone.utc))
     assert d.decision == "change_request" and d.comment == "- thiếu test biên"
     with pytest.raises(ValueError, match="khớp"):

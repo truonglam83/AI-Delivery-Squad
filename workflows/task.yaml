@@ -1,6 +1,6 @@
 id: task
 version: 1.0.0
-description: Vòng đời một issue - test case, dev nhận việc, đề xuất hướng xử lý (chỉ đọc), Lead duyệt, viết test trước, code, mở MR cho dev duyệt, AI review độc lập, add reviewer, review người và merge, Need test, test, sửa bug theo nguyên nhân gốc, đóng issue bằng tool.
+description: Vòng đời một issue - test case, dev nhận việc, đề xuất hướng xử lý (chỉ đọc), Lead duyệt, viết test trước, code, sub-agent review trước khi mở MR, mở MR kèm reviewer khác người code, reviewer Check và Approve/Change request, dev sửa, merge, Need test, test, sửa bug theo nguyên nhân gốc, đóng issue bằng tool.
 scope: issue
 state:
   project: ProjectConfig
@@ -13,10 +13,8 @@ state:
   solution_decision: GateDecision
   test_code: TestCodeResult
   implementation: ImplementationResult
-  g2_decision: GateDecision
-  pull_request: PullRequestRef
   review: ReviewResult
-  review_request: ReviewRequest
+  pull_request: PullRequestRef
   g3_decision: GateDecision
   merge: MergeResult
   test_run: TestRunResult
@@ -91,15 +89,27 @@ nodes:
       test_code: test_code
       review: review
       peer_review: g3_decision
-      dev_feedback: g2_decision
       bugs: bugs
     writes: implementation
     sets_status: in_progress
-    next: open_pr
+    next: review_ai
     max_visits: 4
     on_max_visits: escalate
 
-  # Mở MR (Refs issue, không Closes) và assign dev của task vào MR
+  # Sub-agent A8 tự check trước khi tạo MR (độc lập với Dev Agent); chưa đạt thì Dev Agent sửa tiếp
+  - id: review_ai
+    type: skill
+    agent: reviewer
+    skill: review-pull-request
+    bind: {task: task, spec: spec, test_suite: test_suite, implementation: implementation}
+    writes: review
+    independent_of: [implement, write_tests]
+    route:
+      field: status
+      cases: {PASSED: open_pr, FAILED: implement}
+
+  # Mở MR (Refs issue, không Closes), assign dev của task và add luôn reviewer là dev khác người code.
+  # Lần sửa sau push lên cùng MR, giữ reviewer cũ.
   - id: open_pr
     type: skill
     agent: github_sync
@@ -107,40 +117,6 @@ nodes:
     bind: {implementation: implementation, issue: issue, assignment: assignment}
     writes: pull_request
     sets_status: in_review
-    next: g2_dev_accept
-
-  # H5: dev được assign trên MR duyệt code
-  - id: g2_dev_accept
-    type: gate
-    mode: approval
-    role: dev
-    actor: assignee
-    shows: [implementation, pull_request]
-    assist: {agent: reviewer, skill: draft-gate-review, question: "Code trên MR có làm đúng task theo hướng đã duyệt, test pass, đủ sạch để AI review chưa?"}
-    options: [approve, change_request]
-    writes: g2_decision
-    route:
-      field: decision
-      cases: {approve: review_ai, change_request: implement}
-
-  - id: review_ai
-    type: skill
-    agent: reviewer
-    skill: review-pull-request
-    bind: {task: task, spec: spec, test_suite: test_suite, implementation: implementation, pull_request: pull_request}
-    writes: review
-    independent_of: [implement, write_tests]
-    route:
-      field: status
-      cases: {PASSED: request_review, FAILED: implement}
-
-  # Chỉ sau khi AI review đạt mới add reviewer người vào MR
-  - id: request_review
-    type: skill
-    agent: assigner
-    skill: request-review
-    bind: {pull_request: pull_request, assignment: assignment}
-    writes: review_request
     next: g3_peer_review
 
   # H6: reviewer được add vào MR review, approve và merge
@@ -149,13 +125,23 @@ nodes:
     mode: approval
     role: dev
     actor: reviewer
-    shows: [review, pull_request]
-    assist: {agent: reviewer, skill: draft-gate-review, question: "MR có đúng nghiệp vụ, an toàn, dễ bảo trì để merge vào develop chưa?"}
+    shows: [pull_request, review, implementation, solution, test_code]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "MR có làm đúng task theo hướng đã duyệt, test pass, đúng nghiệp vụ, an toàn, dễ bảo trì để merge vào develop chưa? Review theo checklist review."}
     options: [approve, change_request]
     writes: g3_decision
     route:
       field: decision
-      cases: {approve: merge, change_request: implement}
+      cases: {approve: merge, change_request: dev_fix}
+    max_visits: 5
+    on_max_visits: escalate
+
+  # Reviewer chọn Change request: ping dev đã code; dev bấm Run thì Dev Agent sửa theo Nội dung review, push lên MR
+  - id: dev_fix
+    type: gate
+    mode: trigger
+    role: dev
+    actor: assignee
+    next: implement
 
   - id: merge
     type: skill

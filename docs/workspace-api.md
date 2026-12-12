@@ -57,7 +57,7 @@ Mọi path dưới đây có tiền tố `/api/workspaces/:id`.
 
 ## Khớp với engine (thread agent/skill)
 
-- Node id theo `workflows/task.yaml`: `design_tests`, `dev_run`, `propose_solution`, `g_solution_review`, `write_tests`, `implement`, `open_pr`, `g2_dev_accept`, `review_ai`, `request_review`, `g3_peer_review`, `merge`, `tester_run`, `run_tests`, `g4_test_signoff`, `log_bugs`, `close`, `escalate`, `done`, `blocked`.
+- Node id theo `workflows/task.yaml`: `design_tests`, `dev_run`, `propose_solution`, `g_solution_review`, `write_tests`, `implement`, `review_ai`, `open_pr`, `g3_peer_review`, `dev_fix`, `merge`, `tester_run`, `run_tests`, `g4_test_signoff`, `export_report`, `log_bugs`, `close`, `escalate`, `done`, `blocked`.
 - Luồng: Solution Agent đề xuất hướng xử lý, Lead duyệt ở H4 (mọi task); mở MR thì assign dev, dev duyệt ở H5; AI review xong mới add reviewer, reviewer duyệt và merge ở H6; merge xong status `Need test` và assign tester.
 - Gate có 3 mode: `trigger` (người bấm Run), `approval` (người duyệt), `checkpoint` (tự qua theo `auto_when`, không thì chờ người). UI chọn nút theo mode.
 - `sets_status` (`todo`, `in_progress`, ...) được đổi sang nhãn hiển thị (`Todo`, `In progress`, ...).

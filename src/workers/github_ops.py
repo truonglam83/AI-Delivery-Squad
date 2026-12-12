@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.contracts.artifacts import (
-    BugIssueSet, CloseResult, IssueSet, MergeResult, PublishedBug, PublishedIssue, ReviewRequest,
+    BugIssueSet, CloseResult, IssueSet, MergeResult, PublishedBug, PublishedIssue,
     PullRequestRef, TaskPlan,
 )
 from src.workers.context import WorkerContext
@@ -45,15 +45,10 @@ def open_pull_request(inputs: dict, ctx: WorkerContext) -> PullRequestRef:
         body = f"Refs #{issue.number}\n\n{impl.summary}\n\nTest: `{impl.test_command}`"
         number, url = gh.open_pr(impl.branch, f"[{impl.task_id}] {impl.summary[:80]}", body, ctx.base_branch)
         created = True
-    gh.assign(number, [assignment.developer])  # dev của task duyệt code ngay trên MR (H5)
+    if created:
+        gh.assign(number, [assignment.developer])  # dev đã code, được ping khi reviewer Change request
+        gh.request_review(number, [assignment.reviewer])  # dev khác người code review ở H6
     return PullRequestRef(number=number, url=url, head_branch=impl.branch, created=created)
-
-
-def request_review(inputs: dict, ctx: WorkerContext) -> ReviewRequest:
-    """Chỉ chạy sau khi AI review đạt: add reviewer (đã chia sẵn, khác người code) vào MR."""
-    pr, assignment = inputs["pull_request"], inputs["assignment"]
-    _gh(ctx).request_review(pr.number, [assignment.reviewer])
-    return ReviewRequest(pr_number=pr.number, reviewer=assignment.reviewer, author=assignment.developer)
 
 
 def merge_pull_request(inputs: dict, ctx: WorkerContext) -> MergeResult:

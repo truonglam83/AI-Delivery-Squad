@@ -5,5 +5,5 @@ persona: Worker chia việc theo tải và add reviewer vào MR sau khi AI revie
 model: none
 access: write
 triggered_by: system
-skills: [assign-work, request-review]
+skills: [assign-work]
 tools_allowed: [github.assign, github.read_pr]
