@@ -1,4 +1,5 @@
 import type { ChangedFile, Issue, ProjectConfig, ReviewPacket, RunState } from '../types'
+import { runCases, testSpec } from './testing'
 
 /** Sinh nội dung duyệt mẫu cho từng cổng, cùng hình dạng với contract của engine. */
 
@@ -74,6 +75,7 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
           openQuestions: i.type === 'bug' ? [] : ['Có cần phân quyền riêng cho endpoint này không?'],
         },
         files: planned,
+        testSpec: testSpec(i),
         checklist: ['Hướng xử lý có đúng yêu cầu của issue không', 'Có file nào không nên đụng tới không', 'Trả lời câu hỏi mở (nếu có) trong ô góp ý'],
       }
     }
@@ -116,16 +118,17 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
         checklist: ['Đọc diff, nhất là phần logic chính', 'Góp ý nhỏ có cần sửa trước khi merge không', 'Duyệt là merge vào ' + p.defaultBranch],
       }
     }
+    case 'tester_run':
+      return {
+        gate: nodeId,
+        ask: 'QA Designer đã viết test case dạng spec. Xem trước các case, đủ rồi thì bấm Run QA Runner để chạy và chụp màn hình.',
+        testSpec: testSpec(i),
+        pullRequest: pr,
+        checklist: [],
+      }
     case 'g4_test_signoff': {
       const fail = i.bugRound === 0 && i.number % 3 === 0
-      const executions = [
-        { caseId: 'TC-01', title: 'Happy path với dữ liệu hợp lệ', result: 'pass' as const, expected: 'Trả kết quả đúng', actual: 'Đúng', evidence: 'HTTP 200, kết quả khớp bảng tính mẫu' },
-        { caseId: 'TC-02', title: 'Biên: giá trị 0', result: 'pass' as const, expected: 'Kết quả 0, không lỗi', actual: 'Đúng', evidence: 'HTTP 200, result=0' },
-        { caseId: 'TC-03', title: 'Biên: giá trị tối đa', result: 'pass' as const, expected: 'Không tràn số', actual: 'Đúng', evidence: 'HTTP 200' },
-        fail
-          ? { caseId: 'TC-04', title: 'Nhập có dấu chấm phân cách nghìn', result: 'fail' as const, expected: 'Chấp nhận 15.000.000', actual: 'Báo không hợp lệ', evidence: 'Ảnh chụp form, log 422' }
-          : { caseId: 'TC-04', title: 'Đầu vào âm trả lỗi rõ ràng', result: 'pass' as const, expected: 'HTTP 422 kèm thông báo', actual: 'Đúng', evidence: 'HTTP 422 "value phải >= 0"' },
-      ]
+      const executions = runCases(i, p, fail ? 'TC-05' : undefined)
       return {
         gate: nodeId,
         ask: fail ? 'QA Runner thấy 1 case fail. Bấm Check để agent đối chiếu bằng chứng; Change request thì agent tự log bug.' : 'QA Runner chạy hết case, đều pass. Bấm Check để agent đối chiếu bằng chứng rồi Submit.',
@@ -148,6 +151,15 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
 
 /** Nhận xét Review Assistant viết khi người duyệt bấm Check. Dòng đầu là quyết định đề xuất. */
 export function draftCheck(nodeId: string, i: Issue, run: RunState): string {
+  // Format chung: "Kết quả: <Approve|Change request|Reject>" rồi "Nội dung:"
+  const [result, ...rest] = rawDraft(nodeId, i, run).split('\n')
+  while (rest.length && !rest[0].trim()) rest.shift()
+  if (rest[0]) rest[0] = rest[0].replace(/^Tóm tắt:\s*/, '')
+  return [`Kết quả: ${result}`, '', 'Nội dung:', ...rest].join('\n')
+}
+
+function rawDraft(nodeId: string, i: Issue, run: RunState): string {
+  const prior = run.steps.filter((x) => x.nodeId === nodeId).length
   const rv = run.review
   const files = rv?.files?.length ? rv.files : []
   const fileLines = files.map((f) => `- ${f.path} (${f.change === 'add' ? 'thêm' : f.change === 'modify' ? 'sửa' : 'xoá'}): ${f.reason ?? 'ok'}`)
@@ -192,6 +204,22 @@ export function draftCheck(nodeId: string, i: Issue, run: RunState): string {
 
   if (nodeId === 'g2_dev_accept') {
     const impl = rv?.implementation
+    if (prior === 0 && i.number % 2 === 0)
+      return [
+        'Change request',
+        '',
+        `Tóm tắt: code chạy được nhưng chưa khớp hướng đã duyệt ở H4, cần Dev Agent sửa trước khi AI review.`,
+        '',
+        `Vấn đề trên MR #${i.prNumber}:`,
+        '1. Service gọi thẳng DB trong vòng lặp, mỗi dòng một truy vấn (N+1). Hướng H4 là đọc một lần.',
+        '2. Endpoint chưa kiểm tra quyền, chỉ ẩn nút ở giao diện.',
+        '3. Thiếu test cho trường hợp danh sách rỗng (AC-02).',
+        '',
+        'Cần sửa:',
+        '- Gom truy vấn thành một lần đọc theo danh sách id.',
+        '- Kiểm tra quyền trong service, trả 403 khi không đủ quyền.',
+        '- Thêm test danh sách rỗng, chạy lại toàn bộ test.',
+      ].join('\n')
     return [
       'Approve',
       '',
@@ -212,6 +240,20 @@ export function draftCheck(nodeId: string, i: Issue, run: RunState): string {
 
   if (nodeId === 'g3_peer_review') {
     const ai = rv?.aiReview
+    if (prior === 0 && i.number % 4 === 0)
+      return [
+        'Change request',
+        '',
+        'Tóm tắt: Review Agent đạt nhưng đọc lại nghiệp vụ thấy một lỗi chặn merge.',
+        '',
+        'Lỗi chặn:',
+        `1. ${i.title.replace(/^Bug:\s*/, '')}: thông báo lỗi trả về tiếng Anh, khác chuẩn tiếng Việt của dự án.`,
+        '2. Hằng số giới hạn đang viết cứng trong code, cần đưa vào cấu hình.',
+        '',
+        'Cần sửa trước khi merge:',
+        '- Đổi thông báo lỗi sang tiếng Việt theo file messages.',
+        '- Đọc giới hạn từ cấu hình, thêm test cho giá trị cấu hình.',
+      ].join('\n')
     return [
       'Approve',
       '',

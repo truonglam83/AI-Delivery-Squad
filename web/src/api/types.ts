@@ -130,7 +130,7 @@ export interface RunStep {
   status: 'running' | 'done' | 'failed'
 }
 
-export type ArtifactKind = 'spec' | 'test_cases' | 'code' | 'pr' | 'review' | 'test_result' | 'bug'
+export type ArtifactKind = 'spec' | 'test_cases' | 'code' | 'pr' | 'review' | 'test_result' | 'test_report' | 'bug'
 
 export interface Artifact {
   kind: ArtifactKind
@@ -185,6 +185,17 @@ export interface ReviewFindingView {
   fix: string
 }
 
+/** Test case dạng spec (TestCase của engine), tester xem trước khi Run */
+export interface TestCaseView {
+  caseId: string
+  acIds: string[]
+  title: string
+  technique: 'happy' | 'boundary' | 'negative' | 'edge' | 'regression'
+  steps: string[]
+  expected: string
+  priority: 'p0' | 'p1' | 'p2'
+}
+
 export interface TestExecutionView {
   caseId: string
   title: string
@@ -192,6 +203,9 @@ export interface TestExecutionView {
   expected: string
   actual: string
   evidence: string
+  /** Ảnh chụp màn hình đã khoanh chỗ được test (cột Evidence) */
+  screenshots?: string[]
+  steps?: string[]
 }
 
 export interface ReviewPacket {
@@ -215,6 +229,8 @@ export interface ReviewPacket {
     suggestions: ReviewFindingView[]
     summary: string
   }
+  /** H7: test case dạng spec để tester xem trước khi Run */
+  testSpec?: TestCaseView[]
   /** H8: TestRunResult */
   testRun?: { verdict: 'pass' | 'fail'; executions: TestExecutionView[] }
   /** H9: lịch sử vòng lặp */

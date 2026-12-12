@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ChangedFile, Issue, ReviewFindingView, ReviewPacket, RunState } from '../api'
 import { ActionButtons, nodeLabel, Person } from './common'
 import { CHECK_GATES } from '../api/decision'
@@ -68,7 +69,8 @@ function Findings({ title, items }: { title: string; items: ReviewFindingView[] 
 }
 
 export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issue: Issue; run: RunState }) {
-  const { solution, files, implementation, aiReview, testRun, pullRequest, loops } = review
+  const { solution, files, implementation, aiReview, testRun, testSpec, pullRequest, loops } = review
+  const [zoom, setZoom] = useState<string>()
   const withDiff = !!files?.some((f) => f.diff)
   return (
     <section className="card review">
@@ -148,13 +150,35 @@ export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issu
         </div>
       )}
 
+      {testSpec && (
+        <div className="rv-block">
+          <h3>Test case dạng spec ({testSpec.length})</h3>
+          <table className="tasks small">
+            <thead><tr><th>Case</th><th>AC</th><th>Kỹ thuật</th><th>Các bước</th><th>Mong đợi</th><th>Ưu tiên</th></tr></thead>
+            <tbody>
+              {testSpec.map((c) => (
+                <tr key={c.caseId}>
+                  <td><code>{c.caseId}</code> {c.title}</td>
+                  <td><code>{c.acIds.join(', ')}</code></td>
+                  <td>{c.technique}</td>
+                  <td><ol className="steps">{c.steps.map((x) => <li key={x}>{x}</li>)}</ol></td>
+                  <td>{c.expected}</td>
+                  <td>{c.priority}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted small">Sau khi H8 Approve, agent W4 xuất file xlsx test case, ảnh chụp đã khoanh nằm ở cột Evidence.</p>
+        </div>
+      )}
+
       {testRun && (
         <div className="rv-block">
           <h3>
             Kết quả test: <span className={testRun.verdict === 'pass' ? 'ok' : 'danger'}>{testRun.verdict === 'pass' ? 'tất cả pass' : `${testRun.executions.filter((e) => e.result !== 'pass').length} case fail`}</span>
           </h3>
           <table className="tasks small">
-            <thead><tr><th>Case</th><th>Kết quả</th><th>Mong đợi</th><th>Thực tế</th><th>Bằng chứng</th></tr></thead>
+            <thead><tr><th>Case</th><th>Kết quả</th><th>Mong đợi</th><th>Thực tế</th><th>Evidence</th></tr></thead>
             <tbody>
               {testRun.executions.map((e) => (
                 <tr key={e.caseId} className={e.result !== 'pass' ? 'need-me' : ''}>
@@ -162,11 +186,28 @@ export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issu
                   <td className={e.result === 'pass' ? 'ok' : 'danger'}>{e.result}</td>
                   <td>{e.expected}</td>
                   <td>{e.actual}</td>
-                  <td className="muted">{e.evidence}</td>
+                  <td>
+                    {e.screenshots?.length ? (
+                      e.screenshots.map((src, k) => (
+                        <button key={k} className="shot" onClick={() => setZoom(src)} title="Bấm để phóng to">
+                          <img src={src} alt={`Ảnh chụp ${e.caseId}`} />
+                        </button>
+                      ))
+                    ) : (
+                      <span className="muted">{e.evidence}</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          <p className="muted small">Ảnh do QA Runner chụp, khung đỏ là chỗ được test. Approve thì agent W4 xuất file xlsx test case, nằm ở "Kết quả agent".</p>
+        </div>
+      )}
+
+      {zoom && (
+        <div className="lightbox" onClick={() => setZoom(undefined)}>
+          <img src={zoom} alt="Ảnh chụp" />
         </div>
       )}
 

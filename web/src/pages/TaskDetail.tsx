@@ -7,6 +7,9 @@ import { ActionButtons, Person, StatusBadge, StepCell, TypeBadge } from '../comp
 import { Artifacts, LogPanel, PreviewPanel, Timeline } from '../components/Panels'
 import { WorkflowDiagram } from '../components/WorkflowDiagram'
 import { ReviewPanel } from '../components/Review'
+import { downloadTestXlsx } from '../components/xlsx'
+import { runCases, testSpec } from '../api/mock/testing'
+import type { Artifact } from '../api'
 import { ago, useIssues, useRun, useTick, useWorkflow } from '../state/hooks'
 
 function ReviewerField({ issue, reviewDone }: { issue: Issue; reviewDone: boolean }) {
@@ -52,6 +55,16 @@ export function TaskDetail() {
   const names = Object.fromEntries(project.members.map((m) => [m.login, m.name]))
   const children = issues.filter((b) => b.parent === n)
   const totalTokens = run.steps.reduce((s, x) => s + (x.tokens ?? 0), 0)
+  // Bản mock dựng lại file xlsx từ spec; backend thật trả URL file trong artifact
+  const exportXlsx = (a: Artifact) => {
+    const { failCase } = JSON.parse(a.body ?? '{}') as { failCase?: string }
+    const spec = testSpec(issue)
+    downloadTestXlsx(issue, project, runCases(issue, project, failCase), {
+      acIds: Object.fromEntries(spec.map((c) => [c.caseId, c.acIds])),
+      technique: Object.fromEntries(spec.map((c) => [c.caseId, c.technique])),
+      priority: Object.fromEntries(spec.map((c) => [c.caseId, c.priority])),
+    })
+  }
 
   return (
     <div className="stack">
@@ -98,7 +111,7 @@ export function TaskDetail() {
       <div className="grid2">
         <section className="card">
           <div className="card-head"><h2>Kết quả agent</h2></div>
-          <Artifacts items={run.artifacts} />
+          <Artifacts items={run.artifacts} onExport={API_MODE === 'mock' ? exportXlsx : undefined} />
           {children.length > 0 && (
             <>
               <h3>Bug con</h3>

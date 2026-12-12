@@ -155,7 +155,7 @@ const NEXT: Record<string, [string, string]> = {
   g_solution_review: ['Test Writer viết test, rồi Dev Agent code', 'Solution Agent đề xuất lại hướng xử lý'],
   g2_dev_accept: ['Review Agent review MR', 'Dev Agent sửa code'],
   g3_peer_review: ['Merge MR, chuyển Need test và assign tester', 'Dev Agent sửa code theo nhận xét'],
-  g4_test_signoff: ['Đóng issue', 'Log bug, Dev Agent sửa'],
+  g4_test_signoff: ['Xuất xlsx test case, đóng issue', 'Log bug, Dev Agent sửa'],
   escalate: ['Cho agent sửa tiếp', 'Dừng task'],
 }
 
@@ -215,7 +215,7 @@ function GateCheck({ issue, gateId, me }: { issue: Issue; gateId: string; me: st
           ) : decision ? (
             <span className="badge dec-back">{decision === 'reject' ? 'Reject' : 'Change request'} → {backNext}</span>
           ) : (
-            <span className="badge warn">Dòng đầu cần là {allowedAt(gateId).map((d) => (d === 'approve' ? 'Approve' : d === 'reject' ? 'Reject' : 'Change request')).join(' hoặc ')}</span>
+            <span className="badge warn">Dòng đầu cần là "Kết quả: {allowedAt(gateId).map((d) => (d === 'approve' ? 'Approve' : d === 'reject' ? 'Reject' : 'Change request')).join(' / ')}"</span>
           )}
         </span>
       </div>

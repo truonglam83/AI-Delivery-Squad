@@ -15,14 +15,18 @@ const KEYWORDS: [GateDecision, RegExp][] = [
   ['reject', /^(reject(ed)?|dừng)\b/i],
 ]
 
-/** Giống parse_decision của engine: đọc dòng đầu, bỏ ** # ở đầu, không phân biệt hoa thường. */
+/** Giống parse_decision của engine: đọc dòng đầu "Kết quả: ..." (chấp nhận cả dòng chỉ có từ khoá), bỏ ** # ở đầu, không phân biệt hoa thường. */
 export function parseDecision(text: string): GateDecision | undefined {
-  const first = (text.split('\n').find((l) => l.trim()) ?? '').trim().replace(/^[*#>\s_-]+/, '').replace(/\*+/g, '')
+  const first = (text.split('\n').find((l) => l.trim()) ?? '')
+    .trim()
+    .replace(/^[*#>\s_-]+/, '')
+    .replace(/\*+/g, '')
+    .replace(/^(kết quả|ket qua|result|quyết định|decision)\s*:\s*/i, '')
   return KEYWORDS.find(([, re]) => re.test(first))?.[0]
 }
 
 /** Dòng tóm tắt ngắn để ghi vào timeline. */
 export function decisionSummary(text: string) {
-  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean).slice(1)
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean).slice(1).filter((l) => !/^(nội dung|content)\s*:?$/i.test(l))
   return (lines[0] ?? '').replace(/^(tóm tắt|summary)\s*:\s*/i, '').slice(0, 140)
 }
