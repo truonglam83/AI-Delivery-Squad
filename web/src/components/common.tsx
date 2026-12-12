@@ -91,7 +91,7 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
   if (!isMine || run.status !== 'waiting' || !gate) return null
 
   if (gate.gateMode === 'trigger') {
-    const label = gate.gateRole === 'tester' ? '▶ Run QA Runner' : '▶ Run Dev Agent'
+    const label = gate.gateRole === 'tester' ? '▶ Run QA Runner' : gate.id === 'dev_fix' ? '▶ Run Dev Agent sửa theo review' : '▶ Run Dev Agent'
     const blocked = run.waitingNote?.startsWith('Chờ bug')
     if (blocked) return compact ? null : <span className="muted small">{run.waitingNote}</span>
     return (
@@ -107,7 +107,6 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
   if (CHECK_GATES.includes(gate.id) && !compact) return <GateCheck issue={issue} gateId={gate.id} me={me.login} />
 
   const texts: Record<string, [string, string, string]> = {
-    g2_dev_accept: ['✓ Duyệt code trên MR', '✎ Yêu cầu Dev Agent sửa', 'Dev Agent cần sửa gì?'],
     g3_peer_review: ['✓ Approve và merge', '↩ Request changes', 'Cần sửa gì?'],
     g4_test_signoff: ['✓ Pass hết', '🐞 Xác nhận bug', 'Mô tả bug (sẽ tạo Bug issue)'],
     escalate: ['▶ Cho chạy tiếp', '■ Dừng issue', 'Lý do dừng'],
@@ -153,8 +152,7 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
 
 const NEXT: Record<string, [string, string]> = {
   g_solution_review: ['Test Writer viết test, rồi Dev Agent code', 'Solution Agent đề xuất lại hướng xử lý'],
-  g2_dev_accept: ['Review Agent review MR', 'Dev Agent sửa code'],
-  g3_peer_review: ['Merge MR, chuyển Need test và assign tester', 'Dev Agent sửa code theo nhận xét'],
+  g3_peer_review: ['Merge MR, chuyển Need test và assign tester', 'Ping dev đã code bấm Run để Dev Agent sửa'],
   g4_test_signoff: ['Xuất xlsx test case, đóng issue', 'Log bug, Dev Agent sửa'],
   escalate: ['Cho agent sửa tiếp', 'Dừng task'],
 }

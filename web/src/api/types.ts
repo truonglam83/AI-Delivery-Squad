@@ -50,6 +50,8 @@ export interface Issue {
   assignee?: string
   /** Reviewer người (G3), luôn khác assignee. */
   reviewer?: string
+  /** Lead phụ trách task (Assigner chia đều theo point khi team có nhiều Lead): duyệt H4, xử lý H9 */
+  lead?: string
   /** Tester được Assigner chia sẵn; chỉ được assign trên GitHub khi merge xong (Need test). */
   tester?: string
   testerAssigned?: boolean
@@ -159,6 +161,8 @@ export interface RunState {
   steps: RunStep[]
   artifacts: Artifact[]
   logs: LogLine[]
+  /** Toàn bộ nhận xét của lần Submit gần nhất (GateDecision.comment) */
+  lastComment?: { gate: string; actor: string; text: string; /** comment agent đã post lên git khi Submit */ commentUrl?: string }
   /** Nội dung người cần duyệt ở cổng đang chờ (theo `shows:` của node trong workflows/task.yaml). */
   review?: ReviewPacket
 }
@@ -212,6 +216,10 @@ export interface ReviewPacket {
   gate: string
   /** Một câu: bạn cần kiểm tra gì ở cổng này */
   ask: string
+  /** Tóm tắt 2-3 dòng hiện trong workspace; nội dung đầy đủ agent đã post lên git */
+  summary?: string[]
+  /** Link tới comment / MR trên git nơi có nội dung đầy đủ */
+  links?: { label: string; url?: string }[]
   /** H4: SolutionProposal */
   solution?: { approach: string; impact: 'low' | 'high'; impactReasons: string[]; openQuestions: string[] }
   /** H4: file sẽ đổi; H5/H6: file đã đổi kèm diff */
@@ -233,6 +241,10 @@ export interface ReviewPacket {
   testSpec?: TestCaseView[]
   /** H8: TestRunResult */
   testRun?: { verdict: 'pass' | 'fail'; executions: TestExecutionView[] }
+  /** Lời nhắn của người gửi yêu cầu duyệt (agent viết thay dev): "Dear @người duyệt, ..." */
+  request?: { from: string; text: string }
+  /** H5: nhận xét Change request của reviewer, Dev Agent sẽ sửa theo */
+  feedback?: string
   /** H9: lịch sử vòng lặp */
   loops?: string[]
   /** Những điều người nên tự kiểm tra (agent không chắc) */

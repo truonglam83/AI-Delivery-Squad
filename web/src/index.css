@@ -339,7 +339,7 @@ pre.diff .d-hunk { color: var(--text-2); }
 .rv-actions > * { flex: 1; }
 .gate-check { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .gate-check.open { flex-direction: column; align-items: stretch; gap: 8px; }
-textarea.check-text { width: 100%; min-height: 260px; font: 14px/1.6 inherit; font-family: inherit; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); resize: vertical; box-sizing: border-box; }
+textarea.check-text { width: 100%; min-height: 260px; font-family: inherit; font-size: 14px; line-height: 1.6; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; box-sizing: border-box; }
 .badge.dec-ok { background: var(--ok-soft); color: var(--ok); }
 .badge.dec-back { background: rgba(207,34,46,.12); color: var(--danger); }
 .row.end { justify-content: flex-end; }
@@ -351,3 +351,6 @@ button.shot img { width: 200px; display: block; border-radius: 6px; }
 .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; z-index: 50; cursor: zoom-out; }
 .lightbox img { max-width: 90vw; max-height: 85vh; background: #fff; border-radius: 8px; }
 ol.steps { margin: 0; padding-left: 16px; }
+pre.feedback { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 13px; padding: 10px 12px; border-radius: 6px; background: var(--wait-soft); color: var(--text); }
+pre.feedback.request { background: var(--accent-soft, rgba(37,99,235,.08)); }
+.rv-summary { margin: 8px 0 12px; padding-left: 20px; line-height: 1.6; }
