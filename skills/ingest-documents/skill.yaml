@@ -1,0 +1,21 @@
+id: ingest-documents
+version: 1.0.0
+name: Gộp tài liệu đầu vào
+description: Đọc bộ tài liệu người dùng upload và gộp thành một bản Markdown có đánh dấu nguồn từng đoạn.
+kind: deterministic
+implementation: src.workers.ingest:run
+inputs:
+  - {name: source, contract: DocumentSource, description: "Danh sách đường dẫn file đã upload"}
+output: {contract: DocumentBundle, description: "Markdown gộp kèm metadata và cảnh báo"}
+steps:
+  - {id: 1, action: "Lọc file theo định dạng hỗ trợ, ghi cảnh báo cho file bị bỏ qua"}
+  - {id: 2, action: "Đọc từng file bằng InputIngestor, giữ heading và bảng"}
+  - {id: 3, action: "Ghép thành một Markdown, mỗi file mở đầu bằng comment source"}
+tools: [docs.read]
+checks:
+  - {id: SK-ING-01, method: schema, severity: blocker, description: "Output parse được thành DocumentBundle, có ít nhất một tài liệu"}
+  - {id: SK-ING-02, method: llm, severity: minor, evidence_required: true, description: "Người duyệt G1 xem warnings để biết file nào bị bỏ qua"}
+definition_of_done:
+  - Mọi file hỗ trợ đều có mặt trong documents kèm sha256
+  - File bị bỏ qua có trong warnings
+failure: {max_attempts: 1, on_exhausted: escalate, escalate_to: pm}

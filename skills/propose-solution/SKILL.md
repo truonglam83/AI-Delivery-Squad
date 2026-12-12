@@ -1,0 +1,21 @@
+# Đề xuất hướng xử lý task (chỉ đọc)
+
+## Mục tiêu
+Đưa ra ý tưởng xử lý task để Lead duyệt (H4) trước khi có dòng code nào. Agent này chỉ có quyền đọc. Lead đọc để bắt sớm hướng làm sai, thay vì phát hiện ở bước review MR.
+
+## Cách làm
+- **Bước 1.** Đọc `task`, `spec`, `test_suite`, và `bugs` nếu có. Dùng `repo.read` tìm file, hàm, bảng liên quan. Có `lead_feedback` thì mọi ý trong đó là bắt buộc.
+- **Bước 2.** Mỗi file một `FileChange` với `change` và `reason` một câu. Không liệt kê file test, việc đó của agent viết test.
+- **Bước 3.** `impact = high` khi có một trong các điều: đổi schema hoặc migration DB, đổi API công khai, đổi module mà task khác cũng dùng, hơn 10 file. Còn lại là `low`. Ghi rõ lý do vào `impact_reasons` để Lead biết chỗ cần đọc kỹ. Điều chưa rõ ghi vào `open_questions` để Lead trả lời.
+
+## Đầu ra mẫu
+```json
+{"task_id": "TASK-002", "approach": "Thêm TaskCalculator đọc tax_brackets, controller gọi calculator, trả 400 khi input âm.",
+ "files": [{"path": "src/tax/calculator.py", "change": "add", "reason": "Logic tính thuế lũy tiến"},
+           {"path": "src/api/tax.py", "change": "modify", "reason": "Thêm endpoint POST /api/tax/calculate"}],
+ "impact": "high", "impact_reasons": ["Thêm API công khai mới"], "open_questions": []}
+```
+
+## Không được làm
+- Không sửa file nào.
+- Không hạ impact cho đề xuất trông nhẹ hơn thực tế.

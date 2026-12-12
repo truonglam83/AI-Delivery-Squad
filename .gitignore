@@ -17,3 +17,7 @@ output/
 .DS_Store
 .vscode/
 .idea/
+
+# Web (Workspace)
+node_modules/
+web/dist/

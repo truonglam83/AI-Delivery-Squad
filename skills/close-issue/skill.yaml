@@ -1,0 +1,24 @@
+id: close-issue
+version: 1.0.0
+name: Đóng issue
+description: Đóng các bug đã sửa và issue gốc sau khi tester xác nhận pass ở cổng G4.
+kind: deterministic
+implementation: src.workers.github_ops:close_issue
+inputs:
+  - {name: issue, contract: PublishedIssue, description: "Issue gốc"}
+  - {name: test_run, contract: TestRunResult, description: "Lần chạy test gần nhất, phải pass hết"}
+  - {name: bugs, contract: BugIssueSet, required: false, description: "Bug đã log trong vòng trước"}
+output: {contract: CloseResult, description: "Issue và bug đã đóng"}
+preconditions:
+  - Cổng G4 approved
+steps:
+  - {id: 1, action: "Tool kiểm lại lần test gần nhất pass hết, chưa pass thì từ chối"}
+  - {id: 2, action: "Đóng từng bug với comment link issue gốc"}
+  - {id: 3, action: "Đóng issue gốc"}
+tools: [github.close_issue]
+checks:
+  - {id: SK-CLS-02, method: script, script: "src.checks.testing:done_verified", severity: blocker, description: "Chỉ DONE khi test gần nhất pass hết, do tool kiểm"}
+  - {id: SK-CLS-01, method: schema, severity: blocker, description: "Output parse được thành CloseResult"}
+definition_of_done:
+  - Issue gốc và mọi bug con đều closed
+failure: {max_attempts: 3, on_exhausted: escalate, escalate_to: lead}

@@ -1,0 +1,30 @@
+# Code task
+
+## Mục tiêu
+Sinh code cho đúng một task để dev người chỉ cần đọc và duyệt ở cổng G2. Code nằm trong git worktree riêng của task, branch `task/<TASK-ID>-<slug>`.
+
+## Cách làm
+- **Bước 1.** Xác định chế độ theo input có mặt:
+  - Không có input tuỳ chọn: lần đầu, làm mọi AC trong `task.ac_ids`.
+  - Có `review` FAILED: mỗi finding `blocker` là một việc bắt buộc, `nit` nên làm.
+  - Có `peer_review` hoặc `dev_feedback`: mỗi ý trong `comment` là việc bắt buộc.
+  - Có `bugs`: mỗi bug là việc bắt buộc, đọc issue bug bằng bước tái hiện.
+- **Bước 2.** Đọc `solution` và code quanh các file trong đó bằng `repo.read`. Chỉ đổi file có trong `solution.files`. Cần đổi thêm file thì nêu lý do trong `summary`.
+- **Bước 3.** Test đã có sẵn trong `test_code` (agent viết test làm, đang đỏ). Code cho các test đó xanh. Thấy test sai thì dừng, ghi vào `summary`, không tự sửa test. Với bug: tìm nguyên nhân gốc rồi mới sửa, không vá triệu chứng.
+- **Bước 4.** Chạy `repo.run_tests` với lệnh test của project. Đỏ thì sửa, tối đa 3 lần trong một lượt; vẫn đỏ thì trả `test_passed: false` để engine báo người.
+- **Bước 5.** Commit `feat(TASK-002): …` hoặc `fix(BUG-001): …`, push. `ac_evidence` ghi `AC-002: tests/test_tax.py::test_bracket_1_boundary`. `fixed_bugs` ghi số issue bug đã sửa, `root_causes` ghi nguyên nhân gốc cho từng bug.
+
+## Đầu ra mẫu
+```json
+{"task_id": "TASK-002", "branch": "task/TASK-002-tax-api", "commits": ["a1b2c3d feat(TASK-002): tính thuế lũy tiến"],
+ "files_changed": ["src/tax/calculator.py", "tests/test_tax.py"], "tests_added": ["tests/test_tax.py::test_bracket_1_boundary"],
+ "test_command": "pytest -q", "test_passed": true,
+ "ac_evidence": {"AC-002": "tests/test_tax.py::test_bracket_1_boundary", "AC-003": "tests/test_tax.py::test_negative_income"},
+ "fixed_bugs": [], "root_causes": {}, "summary": "Thêm TaxCalculator dùng tax_brackets, trả 400 khi thu nhập âm."}
+```
+
+## Không được làm
+- Không sửa hay skip test trong `test_code.test_files` (check SK-IMPL-06 chặn).
+- Không đụng file ngoài phạm vi task trừ khi bắt buộc và phải nêu trong summary.
+- Không push lên main, không tự merge.
+- Không trả `test_passed: true` khi chưa thật sự chạy test.

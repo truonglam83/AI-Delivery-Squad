@@ -1,0 +1,196 @@
+"""Contract tự chặn output sai luật, check script bắt lỗi chéo với input."""
+
+from datetime import datetime
+
+import pytest
+from pydantic import ValidationError
+
+from src.checks import code, testing
+from src.contracts.artifacts import (
+    REVIEW_CRITERIA_MAX, Assignment, BugIssueSet, DebateRound, ImplementationResult, IssueSet,
+    Member, Objection, ProjectConfig, PublishedBug, PublishedIssue, ReviewResult, Task, TaskPlan,
+    TestCodeResult, TestRunResult, TestSuite,
+)
+from src.workers import assign, github_ops
+from src.workers.context import WorkerContext
+
+
+def task(tid="TASK-001", points=3, deps=(), acs=("AC-001", "AC-002")):
+    return Task(id=tid, title=f"Làm {tid}", description="Mô tả đủ dài", layer="be", story_ids=["US-001"],
+                ac_ids=list(acs), estimate_points=points, depends_on=list(deps), definition_of_done=["Có test"])
+
+
+def full_scores(**over):
+    s = dict(REVIEW_CRITERIA_MAX)
+    s.update(over)
+    return s
+
+
+def test_review_status_must_follow_rule():
+    ReviewResult(status="PASSED", scores=full_scores(), score=100, summary="Đạt toàn bộ tiêu chí")
+    with pytest.raises(ValidationError, match="status sai"):
+        ReviewResult(status="PASSED", scores=full_scores(**{"REV-FNC-03": 0}), score=80, summary="Thiếu nghiệp vụ")
+    with pytest.raises(ValidationError, match="tổng"):
+        ReviewResult(status="PASSED", scores=full_scores(), score=95, summary="Cộng sai điểm")
+
+
+def test_review_blocker_forces_failed():
+    finding = {"criterion_id": "REV-BVA-04", "severity": "blocker", "file": "a.py", "problem": "Không chặn âm",
+               "evidence": "pass", "fix": "Ném ValueError"}
+    with pytest.raises(ValidationError):
+        ReviewResult(status="PASSED", scores=full_scores(), score=100, findings=[finding], summary="Có blocker")
+
+
+def test_task_plan_rejects_cycles():
+    with pytest.raises(ValidationError, match="Vòng phụ thuộc"):
+        TaskPlan(tasks=[task("TASK-001", deps=["TASK-002"]), task("TASK-002", deps=["TASK-001"])])
+
+
+def test_four_eyes_rule():
+    with pytest.raises(ValidationError, match="reviewer"):
+        Assignment(task_id="TASK-001", issue_number=1, developer="an", tester="binh", reviewer="an")
+
+
+def test_debate_cannot_agree_with_open_blocker():
+    o = Objection(target_id="US-001", issue="Vượt phạm vi", proposal="Bỏ story", severity="blocker")
+    with pytest.raises(ValidationError):
+        DebateRound(round=1, objections=[o], consensus=True)
+
+
+def test_bug_fix_needs_root_cause():
+    base = dict(task_id="TASK-001", branch="task/TASK-001-x", commits=["abc1234 fix"], files_changed=["a.py"],
+                tests_added=["t::x"], test_command="pytest", test_passed=True, ac_evidence={}, summary="Sửa bug âm")
+    with pytest.raises(ValidationError, match="nguyên nhân gốc"):
+        ImplementationResult(**base, fixed_bugs=[40])
+    ImplementationResult(**base, fixed_bugs=[40], root_causes={40: "Thiếu validate đầu vào"})
+
+
+def test_failed_run_needs_bug_draft():
+    ex = [{"case_id": "TC-001", "result": "fail", "actual": "500", "evidence": "HTTP 500"}]
+    with pytest.raises(ValidationError, match="bug draft"):
+        TestRunResult(task_id="TASK-001", executions=ex, verdict="fail")
+    with pytest.raises(ValidationError, match="verdict"):
+        TestRunResult(task_id="TASK-001", executions=ex, verdict="pass")
+
+
+def test_suite_must_cover_task_ac():
+    suite = TestSuite(task_id="TASK-001", cases=[{"id": "TC-001", "ac_ids": ["AC-001"], "title": "Biên dưới",
+                      "technique": "boundary", "steps": ["gọi API"], "expected": "200", "priority": "p0"}])
+    assert testing.suite_covers_task_ac(suite, {"task": task()}) == ["AC-002 chưa có test case"]
+
+
+def test_dev_agent_cannot_touch_tests():
+    tc = TestCodeResult(task_id="TASK-001", branch="task/x", test_files=["tests/test_a.py"],
+                        case_map={"TC-001": "tests/test_a.py::t"}, red_before_code=True, commit="abc1234")
+    impl = ImplementationResult(task_id="TASK-001", branch="task/x", commits=["abc1234 x"],
+                                files_changed=["src/a.py", "tests/test_a.py"], tests_added=["x"], test_command="pytest",
+                                test_passed=True, ac_evidence={"AC-001": "t", "AC-002": "t"}, summary="Code xong task")
+    assert code.implementation_keeps_tests(impl, {"test_code": tc})
+
+
+def project(devs=("an", "chi"), lead=("lan",)):
+    members = [Member(login=d, role="dev") for d in devs] + [Member(login=l, role="lead") for l in lead]
+    members.append(Member(login="binh", role="tester"))
+    return ProjectConfig(name="Demo", repo="org/repo", members=members)
+
+
+def test_assigner_balances_and_keeps_four_eyes():
+    plan = TaskPlan(tasks=[task("TASK-001", 8), task("TASK-002", 5), task("TASK-003", 3), task("TASK-004", 2)])
+    issues = IssueSet(issues=[PublishedIssue(task_id=t.id, number=i + 1, url="u") for i, t in enumerate(plan.tasks)])
+    result = assign.plan(project(), plan, issues)
+    assert all(a.reviewer != a.developer for a in result.assignments)
+    loads = result.load_points
+    assert max(loads.values()) - min(loads.values()) <= 8
+    assert sum(loads.values()) == 18
+
+
+def test_assigner_needs_second_reviewer():
+    plan = TaskPlan(tasks=[task()])
+    issues = IssueSet(issues=[PublishedIssue(task_id="TASK-001", number=1, url="u")])
+    with pytest.raises(ValueError, match="ít nhất 2"):
+        assign.plan(project(devs=("an",), lead=()), plan, issues)
+
+
+class FakeGitHub:
+    def __init__(self):
+        self.closed = []
+
+    def close_issue(self, number, comment):
+        self.closed.append(number)
+
+
+def test_done_only_when_last_run_passes():
+    gh = FakeGitHub()
+    ctx = WorkerContext(github=gh)
+    issue = PublishedIssue(task_id="TASK-001", number=12, url="u")
+    failing = TestRunResult(task_id="TASK-001", verdict="fail",
+                            executions=[{"case_id": "TC-001", "result": "fail", "actual": "500", "evidence": "HTTP 500"}],
+                            bug_drafts=[{"id": "BUG-001", "parent_issue": 12, "case_id": "TC-001", "title": "Lỗi 500",
+                                         "severity": "major", "steps_to_reproduce": ["gọi"], "expected": "400",
+                                         "actual": "500", "evidence": "HTTP 500"}])
+    with pytest.raises(RuntimeError, match="Không đóng issue"):
+        github_ops.close_issue({"issue": issue, "test_run": failing}, ctx)
+    passing = TestRunResult(task_id="TASK-001", verdict="pass",
+                            executions=[{"case_id": "TC-001", "result": "pass", "actual": "400", "evidence": "HTTP 400"}])
+    bugs = BugIssueSet(bugs=[PublishedBug(bug_id="BUG-001", number=40, url="u", parent_issue=12)])
+    result = github_ops.close_issue({"issue": issue, "test_run": passing, "bugs": bugs}, ctx)
+    assert result.closed_bugs == [40] and gh.closed == [40, 12]
+
+
+def test_ingest_worker_reads_samples_and_warns():
+    from pathlib import Path
+
+    from src.contracts.artifacts import DocumentSource
+    from src.workers import ingest
+
+    root = Path(__file__).resolve().parent.parent / "samples"
+    bundle = ingest.run({"source": DocumentSource(paths=[str(root / "yeu_cau_tinh_thue.docx"),
+                                                         str(root / "user_stories.xlsx"), "logo.png"])})
+    assert len(bundle.documents) == 2
+    assert "<!-- source: yeu_cau_tinh_thue.docx -->" in bundle.markdown
+    assert bundle.warnings == ["Bỏ qua logo.png: định dạng .png chưa hỗ trợ"]
+
+
+class RecordingGitHub:
+    def __init__(self):
+        self.calls = []
+
+    def find_open_pr(self, head_branch):
+        return None
+
+    def open_pr(self, head_branch, title, body):
+        self.calls.append(("open_pr", body))
+        return 31, "https://example/pull/31"
+
+    def assign(self, number, logins):
+        self.calls.append(("assign", number, logins))
+
+    def request_review(self, pr_number, logins):
+        self.calls.append(("request_review", pr_number, logins))
+
+    def merge_pr(self, pr_number):
+        self.calls.append(("merge", pr_number))
+        return "9f8e7d6c"
+
+
+def test_mr_flow_assigns_dev_then_reviewer_then_tester():
+    from src.contracts.artifacts import Assignment, ImplementationResult, PullRequestRef
+
+    gh = RecordingGitHub()
+    ctx = WorkerContext(github=gh)
+    issue = PublishedIssue(task_id="TASK-001", number=12, url="u")
+    assignment = Assignment(task_id="TASK-001", issue_number=12, developer="an", tester="binh", reviewer="chi")
+    impl = ImplementationResult.model_construct(task_id="TASK-001", branch="task/TASK-001", summary="Thêm API",
+                                                test_command="pytest")
+
+    pr = github_ops.open_pull_request({"implementation": impl, "issue": issue, "assignment": assignment}, ctx)
+    assert ("assign", 31, ["an"]) in gh.calls
+    assert not any(c[0] == "request_review" for c in gh.calls), "chưa được add reviewer trước AI review"
+    assert "Closes" not in gh.calls[0][1] and "Refs #12" in gh.calls[0][1]
+
+    req = github_ops.request_review({"pull_request": pr, "assignment": assignment}, ctx)
+    assert req.reviewer == "chi" and ("request_review", 31, ["chi"]) in gh.calls
+
+    merged = github_ops.merge_pull_request({"pull_request": PullRequestRef(number=31, url="u", head_branch="b", created=True),
+                                            "issue": issue, "assignment": assignment}, ctx)
+    assert merged.tester == "binh" and gh.calls[-1] == ("assign", 12, ["binh"])
