@@ -36,6 +36,8 @@ function workspaceApi(id: string): WorkspaceApi {
     startRun: (n, actor) => req(`${w}/issues/${n}/run`, { method: 'POST', body: JSON.stringify({ actor }) }),
     decideGate: (n, nodeId, decision: GateDecision, actor, comment) =>
       req(`${w}/issues/${n}/gates/${nodeId}`, { method: 'POST', body: JSON.stringify({ decision, actor, comment }) }),
+    checkGate: async (n, nodeId, actor) =>
+      (await req<{ draft: string }>(`${w}/issues/${n}/gates/${nodeId}/check`, { method: 'POST', body: JSON.stringify({ actor }) })).draft,
     subscribeRun: (n, cb) => sse<RunEvent>(`${w}/issues/${n}/run/events`, cb),
     subscribeIssues: (cb) => sse<unknown>(`${w}/issues/events`, () => cb()),
     setReviewer: (n, reviewer, actor) => req(`${w}/issues/${n}/reviewer`, { method: 'PUT', body: JSON.stringify({ reviewer, actor }) }),

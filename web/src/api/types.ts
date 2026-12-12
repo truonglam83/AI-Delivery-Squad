@@ -205,8 +205,16 @@ export interface ReviewPacket {
   /** H5: ImplementationResult */
   implementation?: { summary: string; testCommand: string; testPassed: boolean; testsAdded: string[]; acEvidence: { ac: string; evidence: string }[]; commits: string[] }
   pullRequest?: { number: number; url?: string; branch: string }
-  /** H6: ReviewResult của Review Agent */
-  aiReview?: { status: 'PASSED' | 'FAILED'; score: number; scores: Record<string, number>; findings: ReviewFindingView[]; summary: string }
+  /** H6: kết quả Review Agent: đạt/không đạt từng mục checklist + danh sách lỗi chặn (không chấm điểm) */
+  aiReview?: {
+    status: 'PASSED' | 'FAILED'
+    checklist: { id: string; label: string; pass: boolean; note?: string }[]
+    /** Lỗi chặn merge. PASSED khi và chỉ khi mọi mục đạt và không có lỗi chặn */
+    blockers: ReviewFindingView[]
+    /** Gợi ý không chặn */
+    suggestions: ReviewFindingView[]
+    summary: string
+  }
   /** H8: TestRunResult */
   testRun?: { verdict: 'pass' | 'fail'; executions: TestExecutionView[] }
   /** H9: lịch sử vòng lặp */
@@ -404,6 +412,8 @@ export interface WorkspaceApi {
   /** Bấm Run: dev chạy Dev Agent (Todo/In progress), tester chạy QA Runner (Need test). */
   startRun(n: number, actor: string): Promise<void>
   decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string): Promise<void>
+  /** Bấm Check ở cổng duyệt: Review Assistant đọc nội dung cổng và viết nhận xét. Dòng đầu là "Approve" hoặc "Change request". */
+  checkGate(n: number, nodeId: string, actor: string): Promise<string>
   /** Dev được giao đổi reviewer (Assigner gợi ý trước, luôn khác người code). */
   setReviewer(n: number, reviewer: string, actor: string): Promise<void>
   /** Trả về hàm huỷ đăng ký. */

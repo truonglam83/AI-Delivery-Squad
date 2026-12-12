@@ -51,6 +51,7 @@ Mọi path dưới đây có tiền tố `/api/workspaces/:id`.
 | POST | `/issues/:n/run` | `{actor}` | Cổng trigger `dev_run` / `tester_run` |
 | POST | `/issues/:n/gates/:nodeId` | `{decision: approve\|reject, actor, comment?}` | Cổng approval/checkpoint: `g2_dev_accept`, `g3_peer_review`, `g4_test_signoff`, `escalate`, `g_solution_review` |
 | PUT | `/issues/:n/reviewer` | `{reviewer, actor}` | Dev được assign đổi reviewer trước H6 |
+| POST | `/issues/:n/gates/:nodeId/check` | `{actor}` → `{draft}` | Cổng H4, H5, H6: Review Assistant đọc nội dung cổng và viết nhận xét. Dòng đầu là `Approve` hoặc `Change request`. UI hiện nhận xét trong ô lớn, người đọc rồi bấm Submit: UI đọc từ khoá dòng đầu và gọi `/gates/:nodeId` với `approve` (đi tiếp) hoặc `reject` (quay lại), phần còn lại làm `comment` |
 | GET | `/issues/:n/run/events` | SSE `RunEvent`: `snapshot` hoặc `log` | Sơ đồ sống, log |
 | POST / DELETE / GET | `/issues/:n/preview` | `PreviewSession` | Chạy thử project từ branch PR, hoặc nhánh mặc định sau merge |
 | GET | `/issues/:n/preview/events` | SSE `PreviewSession` | |
@@ -62,6 +63,6 @@ Mọi path dưới đây có tiền tố `/api/workspaces/:id`.
 - Gate có 3 mode: `trigger` (người bấm Run), `approval` (người duyệt), `checkpoint` (tự qua theo `auto_when`, không thì chờ người). UI chọn nút theo mode.
 - `sets_status` (`todo`, `in_progress`, ...) được đổi sang nhãn hiển thị (`Todo`, `In progress`, ...).
 - `RunState.nodeStates[id]`: `pending | running | waiting | done | failed`. Node chờ người có `status: waiting`, `currentNode`, `waitingFor` (GitHub login), `waitingNote`.
-- `RunState.review` (`ReviewPacket`): có khi run đang chờ ở cổng approval. Server dựng từ `shows:` của node: H4 `solution` (SolutionProposal: hướng xử lý, file sẽ đổi kèm lý do, impact, câu hỏi mở), H5 `implementation` + `pull_request` (file đã đổi kèm diff rút gọn, lệnh test, AC → bằng chứng), H6 `review` (ReviewResult: điểm từng tiêu chí, finding), H8 `test_run` (TestExecution từng case), H9 lịch sử vòng lặp. UI đặt khối này lên đầu trang task, log xuống cuối.
+- `RunState.review` (`ReviewPacket`): có khi run đang chờ ở cổng approval. Server dựng từ `shows:` của node: H4 `solution` (SolutionProposal: hướng xử lý, file sẽ đổi kèm lý do, impact, câu hỏi mở), H5 `implementation` + `pull_request` (file đã đổi kèm diff rút gọn, lệnh test, AC → bằng chứng), H6 `review` (đạt/không đạt từng mục checklist, danh sách lỗi chặn, gợi ý không chặn; không chấm điểm), H8 `test_run` (TestExecution từng case), H9 lịch sử vòng lặp. UI đặt khối này lên đầu trang task, log xuống cuối.
 - `RunStep.subagents[]`: các sub-agent một agent sinh ra (tên, trạng thái, tóm tắt). Server đẩy `snapshot` mỗi khi sub-agent đổi trạng thái.
 - Quyền: server kiểm tra `actor` đúng người được chờ (`waitingFor`).

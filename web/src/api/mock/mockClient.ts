@@ -21,7 +21,7 @@ import type {
   WorkspaceApi,
   WorkspaceRegistry,
 } from '../types'
-import { buildReview } from './review'
+import { buildReview, draftCheck } from './review'
 import { looksLikePrivateKey, parseRepoUrl } from '../repoUrl'
 import { AGENT_MODELS, TASK_WORKFLOW } from '../workflow'
 import { store } from '../../state/store'
@@ -166,13 +166,13 @@ const SCRIPTS: Record<string, NodeScript> = {
       'Kiểm tra bảo mật, độ chính xác số',
       `Comment lên PR #${i.prNumber}`,
     ],
-    summary: () => '92/100 · 0 BLOCKER · 2 NIT',
+    summary: () => 'Đạt · 7/7 mục checklist · 0 lỗi chặn',
     artifacts: (i, _r, p) => [
       {
         kind: 'review',
-        title: 'Bản chấm Review Agent: 92/100',
+        title: 'Kết quả Review Agent: Đạt (7/7 mục)',
         url: web(p, `pull/${i.prNumber}`),
-        body: '[NIT] Đặt tên hằng số viết hoa\n[NIT] Thêm docstring cho hàm tính',
+        body: '✓ 7/7 mục checklist đạt\nKhông có lỗi chặn\nGợi ý (không chặn): đặt tên hằng số viết hoa; thêm docstring cho hàm tính',
       },
     ],
   },
@@ -749,6 +749,18 @@ class MockEngine implements WorkspaceApi {
     const run = this.db.runs[n]
     if (run.waitingFor && run.waitingFor !== actor) throw new Error(`Chỉ ${run.waitingFor} được duyệt cổng này`)
     this.gate(n, nodeId, decision, actor, comment)
+  }
+  async checkGate(n: number, nodeId: string, actor: string) {
+    const run = this.db.runs[n]
+    if (run.currentNode !== nodeId || run.status !== 'waiting') throw new Error('Cổng này không còn chờ duyệt')
+    if (run.waitingFor && run.waitingFor !== actor) throw new Error(`Chỉ ${run.waitingFor} được check cổng này`)
+    this.log(n, nodeId, `▶ Review Assistant: ${actor} bấm Check, đọc nội dung cổng`)
+    this.emit(n)
+    await new Promise((r) => setTimeout(r, 2200))
+    const text = draftCheck(nodeId, this.issue(n), run)
+    this.log(n, nodeId, `✔ Review Assistant: đề xuất ${text.split('\n')[0]}`)
+    this.emit(n)
+    return text
   }
   subscribeRun(n: number, cb: (e: RunEvent) => void) {
     if (!this.runListeners.has(n)) this.runListeners.set(n, new Set())

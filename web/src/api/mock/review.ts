@@ -140,8 +140,14 @@ function diffFor(f: ChangedFile, i: Issue, p: ProjectConfig): ChangedFile {
   return { ...f, diff, additions, deletions }
 }
 
-const CRITERIA: [string, number][] = [
-  ['REV-DSG-01', 15], ['REV-TYP-02', 10], ['REV-FNC-03', 20], ['REV-BVA-04', 15], ['REV-DB-05', 15], ['REV-TST-06', 20], ['REV-DOC-07', 5],
+const CHECKLIST: [string, string][] = [
+  ['REV-DSG-01', 'Thiết kế đúng hướng đã duyệt ở H4'],
+  ['REV-TYP-02', 'Kiểu dữ liệu, validate đầu vào'],
+  ['REV-FNC-03', 'Đúng chức năng theo từng AC'],
+  ['REV-BVA-04', 'Xử lý giá trị biên'],
+  ['REV-DB-05', 'Truy vấn, migration an toàn'],
+  ['REV-TST-06', 'Có test cho mọi AC, test pass'],
+  ['REV-DOC-07', 'Comment, docstring đủ hiểu'],
 ]
 
 export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: RunState): ReviewPacket | undefined {
@@ -155,7 +161,7 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
       const fb = run.logs.filter((l) => l.nodeId === '_feedback').slice(-1)[0]
       return {
         gate: nodeId,
-        ask: 'Xem hướng xử lý và danh sách file sẽ đổi. Duyệt thì agent mới viết test và code.',
+        ask: 'Solution Agent đề xuất hướng xử lý và các file sẽ đổi. Bấm Check để agent kiểm tra và viết nhận xét, đọc xong thì Submit.',
         solution: {
           approach:
             i.type === 'bug'
@@ -173,7 +179,7 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
       const files = planned.map((f) => diffFor(f, i, p))
       return {
         gate: nodeId,
-        ask: 'Agent đã code xong và mở MR. Xem các file đã đổi, test đã pass, rồi duyệt để chuyển sang AI review.',
+        ask: 'Dev Agent đã code xong và mở MR. Bấm Check để agent kiểm tra các file đã đổi và test, đọc nhận xét rồi Submit.',
         files,
         implementation: {
           summary: `Đã làm "${i.title}" theo hướng đã duyệt ở H4.`,
@@ -193,21 +199,19 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
     }
     case 'g3_peer_review': {
       const files = planned.map((f) => diffFor(f, i, p))
-      const scores = Object.fromEntries(CRITERIA.map(([k, max]) => [k, k === 'REV-DOC-07' ? max - 2 : k === 'REV-BVA-04' ? max - 3 : k === 'REV-TST-06' ? max - 3 : max]))
-      const score = Object.values(scores).reduce((a, b) => a + b, 0)
       return {
         gate: nodeId,
-        ask: 'Review Agent đã chấm đạt. Bạn xem diff và các góp ý nhỏ còn lại, duyệt thì MR được merge.',
+        ask: 'Review Agent đã đạt hết checklist, không có lỗi chặn. Bấm Check để agent tổng hợp nhận xét, Submit Approve thì MR được merge.',
         files,
         aiReview: {
           status: 'PASSED',
-          score,
-          scores,
-          summary: 'Đạt: logic đúng AC, test phủ happy, biên và lỗi. Còn 2 góp ý nhỏ không chặn merge.',
-          findings: [
+          checklist: CHECKLIST.map(([id, label]) => ({ id, label, pass: true })),
+          blockers: [],
+          suggestions: [
             { criterionId: 'REV-BVA-04', severity: 'nit', file: files[0].path, line: 6, problem: 'Chưa test giá trị ngay trên ngưỡng tối đa', fix: 'Thêm case MAX_VALUE + 1' },
             { criterionId: 'REV-DOC-07', severity: 'nit', file: files[0].path, line: 1, problem: 'Docstring chưa nêu đơn vị tiền', fix: 'Ghi rõ đơn vị VND' },
           ],
+          summary: 'Đạt: logic đúng AC, test phủ happy, biên và lỗi. Còn 2 gợi ý nhỏ không chặn merge.',
         },
         pullRequest: pr,
         checklist: ['Đọc diff, nhất là phần logic chính', 'Góp ý nhỏ có cần sửa trước khi merge không', 'Duyệt là merge vào ' + p.defaultBranch],
@@ -241,4 +245,83 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
       }
   }
   return undefined
+}
+
+/** Nhận xét Review Assistant viết khi người duyệt bấm Check. Dòng đầu là quyết định đề xuất. */
+export function draftCheck(nodeId: string, i: Issue, run: RunState): string {
+  const rv = run.review
+  const files = rv?.files ?? []
+  const fileLines = files.map((f) => `- ${f.path} (${f.change === 'add' ? 'thêm' : f.change === 'modify' ? 'sửa' : 'xoá'}): ${f.reason ?? 'ok'}`)
+  const hadFeedback = run.logs.some((l) => l.nodeId === '_feedback')
+
+  if (nodeId === 'g_solution_review') {
+    const change = i.number % 5 === 3 && !hadFeedback
+    if (change)
+      return [
+        'Change request',
+        '',
+        'Tóm tắt: hướng xử lý chưa đủ để code. Cần làm rõ trước khi viết test.',
+        '',
+        'Vấn đề:',
+        `1. Chưa nói dữ liệu lấy từ đâu cho "${i.title}": tính lại mỗi lần hay đọc từ bảng tổng hợp.`,
+        '2. Chưa có phân quyền: nhân viên thường không được xem số liệu của phòng khác.',
+        '3. Thiếu test biên cho tháng không có dữ liệu.',
+        '',
+        'Yêu cầu đổi hướng:',
+        '- Đọc từ bảng tổng hợp theo tháng, không tính lại khi mở trang.',
+        '- Thêm kiểm tra quyền ở service, không chỉ ở giao diện.',
+        '- Bổ sung AC cho tháng rỗng.',
+        '',
+        'File đề xuất:',
+        ...fileLines,
+      ].join('\n')
+    return [
+      'Approve',
+      '',
+      `Tóm tắt: hướng xử lý "${rv?.solution?.approach ?? ''}" khớp yêu cầu của issue #${i.number}.`,
+      '',
+      'Đã kiểm tra:',
+      `- Phạm vi: ${files.length} file, không đổi schema DB, không đụng code dùng chung.`,
+      '- Mỗi AC có test tương ứng sẽ được viết trước.',
+      '- Rủi ro thấp, không ảnh hưởng tính năng khác.',
+      ...(rv?.solution?.openQuestions.length ? ['', 'Trả lời câu hỏi mở:', ...rv.solution.openQuestions.map((q) => `- ${q} → Có, dùng quyền hiện có của module.`)] : []),
+      '',
+      'File sẽ đổi:',
+      ...fileLines,
+    ].join('\n')
+  }
+
+  if (nodeId === 'g2_dev_accept') {
+    const impl = rv?.implementation
+    return [
+      'Approve',
+      '',
+      'Tóm tắt: code đúng hướng đã duyệt ở H4, test pass, sẵn sàng cho Review Agent.',
+      '',
+      'Đã kiểm tra từng file:',
+      ...files.map((f) => `- ${f.path}: +${f.additions ?? 0}/−${f.deletions ?? 0}, ${f.reason ?? ''}`),
+      '',
+      `Test: ${impl?.testCommand ?? ''} → ${impl?.testPassed ? 'pass' : 'fail'}`,
+      ...(impl?.acEvidence ?? []).map((a) => `- ${a.ac}: ${a.evidence}`),
+      '',
+      'Lưu ý (không chặn):',
+      '- Tên hàm còn dài, có thể rút gọn ở lần sau.',
+    ].join('\n')
+  }
+
+  if (nodeId === 'g3_peer_review') {
+    const ai = rv?.aiReview
+    return [
+      'Approve',
+      '',
+      `Tóm tắt: Review Agent ${ai?.status === 'PASSED' ? 'đạt' : 'chưa đạt'} ${ai?.checklist.filter((c) => c.pass).length ?? 0}/${ai?.checklist.length ?? 0} mục, ${ai?.blockers.length ?? 0} lỗi chặn. Đọc lại diff không thấy vấn đề.`,
+      '',
+      'Gợi ý chưa sửa (không chặn merge):',
+      ...(ai?.suggestions ?? []).map((f) => `- ${f.file}${f.line ? `:${f.line}` : ''}: ${f.problem} → ${f.fix}`),
+      '',
+      'File đã xem:',
+      ...files.map((f) => `- ${f.path}`),
+    ].join('\n')
+  }
+  return 'Approve'
 }

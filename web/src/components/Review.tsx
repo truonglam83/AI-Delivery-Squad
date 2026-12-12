@@ -1,5 +1,6 @@
-import type { ChangedFile, Issue, ReviewPacket, RunState } from '../api'
+import type { ChangedFile, Issue, ReviewFindingView, ReviewPacket, RunState } from '../api'
 import { ActionButtons, nodeLabel, Person } from './common'
+import { CHECK_GATES } from '../api/decision'
 
 const CHANGE: Record<ChangedFile['change'], [string, string]> = {
   add: ['Thêm', 'ch-add'],
@@ -46,6 +47,26 @@ function Files({ files, withDiff }: { files: ChangedFile[]; withDiff: boolean })
   )
 }
 
+function Findings({ title, items }: { title: string; items: ReviewFindingView[] }) {
+  return (
+    <>
+      <h4 className="small">{title}</h4>
+      <table className="tasks small">
+        <thead><tr><th>File</th><th>Vấn đề</th><th>Cách sửa</th></tr></thead>
+        <tbody>
+          {items.map((f, k) => (
+            <tr key={k} className={f.severity === 'blocker' ? 'need-me' : ''}>
+              <td><code>{f.file}{f.line ? `:${f.line}` : ''}</code></td>
+              <td>{f.problem}</td>
+              <td className="muted">{f.fix}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  )
+}
+
 export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issue: Issue; run: RunState }) {
   const { solution, files, implementation, aiReview, testRun, pullRequest, loops } = review
   const withDiff = !!files?.some((f) => f.diff)
@@ -75,7 +96,7 @@ export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issu
           </p>
           {solution.openQuestions.length > 0 && (
             <div className="small">
-              <strong>Câu hỏi agent cần bạn trả lời:</strong>
+              <strong>Câu hỏi mở:</strong>
               <ul>{solution.openQuestions.map((q) => <li key={q}>{q}</li>)}</ul>
             </div>
           )}
@@ -85,27 +106,20 @@ export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issu
       {aiReview && (
         <div className="rv-block">
           <h3>
-            Review Agent: <span className={aiReview.status === 'PASSED' ? 'ok' : 'danger'}>{aiReview.status === 'PASSED' ? 'Đạt' : 'Chưa đạt'}</span> · {aiReview.score}/100
+            Review Agent: <span className={aiReview.status === 'PASSED' ? 'ok' : 'danger'}>{aiReview.status === 'PASSED' ? '✓ Đạt' : '✗ Không đạt'}</span>
+            <span className="muted small"> · {aiReview.checklist.filter((c) => c.pass).length}/{aiReview.checklist.length} mục đạt · {aiReview.blockers.length} lỗi chặn</span>
           </h3>
           <p className="small">{aiReview.summary}</p>
-          <div className="scores small">
-            {Object.entries(aiReview.scores).map(([k, v]) => <span key={k} className="score"><code>{k}</code> {v}</span>)}
-          </div>
-          {aiReview.findings.length > 0 && (
-            <table className="tasks small">
-              <thead><tr><th>Mức</th><th>File</th><th>Vấn đề</th><th>Cách sửa</th></tr></thead>
-              <tbody>
-                {aiReview.findings.map((f, k) => (
-                  <tr key={k}>
-                    <td><span className={`badge ${f.severity === 'blocker' ? 'warn' : ''}`}>{f.severity === 'blocker' ? 'chặn' : 'nhỏ'}</span></td>
-                    <td><code>{f.file}{f.line ? `:${f.line}` : ''}</code></td>
-                    <td>{f.problem}</td>
-                    <td className="muted">{f.fix}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <ul className="small check">
+            {aiReview.checklist.map((c) => (
+              <li key={c.id}>
+                <span className={c.pass ? 'ok' : 'danger'}>{c.pass ? '✓' : '✗'}</span> {c.label} <code className="muted">{c.id}</code>
+                {c.note && <span className="muted"> · {c.note}</span>}
+              </li>
+            ))}
+          </ul>
+          {aiReview.blockers.length > 0 && <Findings title="Lỗi chặn merge" items={aiReview.blockers} />}
+          {aiReview.suggestions.length > 0 && <Findings title="Gợi ý (không chặn)" items={aiReview.suggestions} />}
         </div>
       )}
 
@@ -161,7 +175,7 @@ export function ReviewPanel({ review, issue, run }: { review: ReviewPacket; issu
         </div>
       )}
 
-      {review.checklist.length > 0 && (
+      {review.checklist.length > 0 && !CHECK_GATES.includes(review.gate) && (
         <div className="rv-block">
           <h3>Bạn nên tự kiểm tra</h3>
           <ul className="small check">{review.checklist.map((c) => <li key={c}>☐ {c}</li>)}</ul>
