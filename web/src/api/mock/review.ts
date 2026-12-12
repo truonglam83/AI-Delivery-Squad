@@ -154,7 +154,10 @@ export function draftCheck(nodeId: string, i: Issue, run: RunState): string {
   // Format chung: "Kết quả: <Approve|Change request|Reject>" rồi "Nội dung:"
   const [result, ...rest] = rawDraft(nodeId, i, run).split('\n')
   while (rest.length && !rest[0].trim()) rest.shift()
-  if (rest[0]) rest[0] = rest[0].replace(/^Tóm tắt:\s*/, '')
+  if (rest[0]) {
+    rest[0] = rest[0].replace(/^Tóm tắt:\s*/, '')
+    rest[0] = rest[0].charAt(0).toUpperCase() + rest[0].slice(1)
+  }
   return [`Kết quả: ${result}`, '', 'Nội dung:', ...rest].join('\n')
 }
 
