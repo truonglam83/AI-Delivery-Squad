@@ -262,3 +262,9 @@ ENABLE_FALLBACK=true
 - [ ] **Phase 7 (FastAPI & ReactJS Web UI):** Xây dựng Dashboard hiển thị Agent phát sáng theo thời gian thực (SSE), kéo thả upload tài liệu, và xem logs/artifacts.
 - [ ] **Phase 8 (Code Sandbox & Execution):** Tự động chạy Unit Test thực tế qua sandbox subprocess trước khi bàn giao.
 
+
+---
+
+## Workspace (UI theo role)
+
+Thư mục [`web/`](web/README.md) chứa Workspace: My Tasks theo role, danh sách Task & Bug, Task Detail với sơ đồ workflow đang chạy tới agent nào, PM Overview và nút chạy thử project. Chạy `cd web && npm install && npm run dev`. Hiện dùng mock API; hợp đồng với backend ở [`docs/workspace-api.md`](docs/workspace-api.md).
