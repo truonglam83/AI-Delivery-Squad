@@ -9,6 +9,12 @@ python -m src.registry mermaid task      # sơ đồ Mermaid
 python -m src.registry prompt dev implement-task   # xem prompt thật agent nhận
 ```
 
+## Nguyên tắc nền
+
+- **Agent làm việc chính.** Phân tích, viết yêu cầu, thiết kế, chia task, viết test, code, review, chạy test, log bug đều do agent tự làm.
+- **Con người chỉ duyệt và bắt lỗi cơ bản.** Người xem kết quả agent đưa ra, bấm Duyệt hoặc ghi góp ý ngắn. Người không tự viết tài liệu, code hay test.
+- **Mỗi agent có thể chia việc cho nhiều sub-agent.** Sub-agent kế thừa quyền và checklist của agent cha, không được rộng hơn.
+
 ## Bốn lớp
 
 | Lớp | Ở đâu | Là gì |
