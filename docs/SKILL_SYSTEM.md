@@ -19,7 +19,7 @@ python -m src.registry prompt dev implement-task   # xem prompt thật agent nh�
 
 | Lớp | Ở đâu | Là gì |
 | --- | --- | --- |
-| Contract | `src/contracts/artifacts.py` | Pydantic model cho mọi thứ trao tay giữa các bước. Cấm field lạ, tự kiểm luật nội bộ (ví dụ review PASSED khi và chỉ khi ≥ 85 điểm và không có blocker). |
+| Contract | `src/contracts/artifacts.py` | Pydantic model cho mọi thứ trao tay giữa các bước. Cấm field lạ, tự kiểm luật nội bộ (ví dụ review PASSED thì không được có lỗi chặn; tiêu chí cụ thể nằm ở rule). |
 | Skill | `skills/<id>/skill.yaml` + `SKILL.md` | Một năng lực có hợp đồng: input, output, các bước, rules, tool, checklist, điều kiện xong, xử lý khi thất bại. |
 | Agent | `agents/<id>.yaml` | Persona + model + quyền (read/write) + danh sách skill + tool được cấp. |
 | Workflow | `workflows/*.yaml` | Đồ thị node (skill, cổng người, end), binding state, route, trạng thái issue, chốt chặn vòng lặp. |

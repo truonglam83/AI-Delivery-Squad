@@ -501,9 +501,16 @@ class ReviewResult(Contract):
         return self
 
 
+class ReviewRequest(Contract):
+    pr_number: int = Field(ge=1)
+    reviewer: str = Field(description="Người được add vào MR, luôn khác người code")
+    author: str
+
+
 class MergeResult(Contract):
     pr_number: int = Field(ge=1)
     merge_sha: str = Field(min_length=7)
+    tester: str = Field(description="Tester được assign vào issue khi chuyển sang Need test")
 
 
 class CloseResult(Contract):
@@ -518,7 +525,7 @@ CONTRACTS: dict[str, type[Contract]] = {
     for cls in [
         ProjectConfig, GateDecision, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
         RequirementsPackage, TechSpec, Task, TaskPlan, PublishedIssue, IssueSet, Assignment,
-        AssignmentPlan, TestSuite, TestRunResult, BugIssueSet, ImplementationResult,
+        AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, BugIssueSet, ImplementationResult,
         PullRequestRef, ReviewResult, MergeResult, CloseResult, ChangePlan, TestCodeResult,
     ]
 }

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.contracts.artifacts import (
-    BugIssueSet, CloseResult, IssueSet, MergeResult, PublishedBug, PublishedIssue,
+    BugIssueSet, CloseResult, IssueSet, MergeResult, PublishedBug, PublishedIssue, ReviewRequest,
     PullRequestRef, TaskPlan,
 )
 from src.workers.context import WorkerContext
@@ -42,16 +42,26 @@ def open_pull_request(inputs: dict, ctx: WorkerContext) -> PullRequestRef:
         number, url = existing
         created = False
     else:
-        body = f"Closes #{issue.number}\n\n{impl.summary}\n\nTest: `{impl.test_command}`"
+        body = f"Refs #{issue.number}\n\n{impl.summary}\n\nTest: `{impl.test_command}`"
         number, url = gh.open_pr(impl.branch, f"[{impl.task_id}] {impl.summary[:80]}", body)
         created = True
-    gh.request_review(number, [assignment.reviewer])
+    gh.assign(number, [assignment.developer])  # dev của task duyệt code ngay trên MR (H5)
     return PullRequestRef(number=number, url=url, head_branch=impl.branch, created=created)
 
 
+def request_review(inputs: dict, ctx: WorkerContext) -> ReviewRequest:
+    """Chỉ chạy sau khi AI review đạt: add reviewer (đã chia sẵn, khác người code) vào MR."""
+    pr, assignment = inputs["pull_request"], inputs["assignment"]
+    _gh(ctx).request_review(pr.number, [assignment.reviewer])
+    return ReviewRequest(pr_number=pr.number, reviewer=assignment.reviewer, author=assignment.developer)
+
+
 def merge_pull_request(inputs: dict, ctx: WorkerContext) -> MergeResult:
-    pr = inputs["pull_request"]
-    return MergeResult(pr_number=pr.number, merge_sha=_gh(ctx).merge_pr(pr.number))
+    """Merge MR sau H6, rồi assign tester vào issue (engine đổi label sang Need test)."""
+    gh, pr, issue, assignment = _gh(ctx), inputs["pull_request"], inputs["issue"], inputs["assignment"]
+    sha = gh.merge_pr(pr.number)
+    gh.assign(issue.number, [assignment.tester])
+    return MergeResult(pr_number=pr.number, merge_sha=sha, tester=assignment.tester)
 
 
 def publish_bugs(inputs: dict, ctx: WorkerContext) -> BugIssueSet:

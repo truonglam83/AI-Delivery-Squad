@@ -1,6 +1,6 @@
 id: task
 version: 1.0.0
-description: Vòng đời một issue - test case, dev nhận việc, kế hoạch chỉ đọc, checkpoint, viết test trước, code, verify độc lập, review người, test, sửa bug theo nguyên nhân gốc, đóng issue bằng tool.
+description: Vòng đời một issue - test case, dev nhận việc, kế hoạch chỉ đọc, checkpoint, viết test trước, code, mở MR cho dev duyệt, AI review độc lập, add reviewer, review người và merge, Need test, test, sửa bug theo nguyên nhân gốc, đóng issue bằng tool.
 scope: issue
 state:
   project: ProjectConfig
@@ -16,6 +16,7 @@ state:
   g2_decision: GateDecision
   pull_request: PullRequestRef
   review: ReviewResult
+  review_request: ReviewRequest
   g3_decision: GateDecision
   merge: MergeResult
   test_run: TestRunResult
@@ -52,12 +53,12 @@ nodes:
     sets_status: in_progress
     next: plan_checkpoint
 
-  # Ảnh hưởng thấp: agent tự đi tiếp. Ảnh hưởng cao: dừng chờ reviewer người
+  # Ảnh hưởng thấp: agent tự đi tiếp. Ảnh hưởng cao: dừng chờ Lead duyệt
   - id: plan_checkpoint
     type: gate
     mode: checkpoint
-    role: dev
-    actor: reviewer
+    role: lead
+    actor: any
     auto_when: {state: plan, field: impact, values: [low]}
     shows: [plan]
     options: [approved, changes_requested]
@@ -93,22 +94,11 @@ nodes:
       bugs: bugs
     writes: implementation
     sets_status: in_progress
-    next: g2_dev_accept
+    next: open_pr
     max_visits: 4
     on_max_visits: escalate
 
-  - id: g2_dev_accept
-    type: gate
-    mode: approval
-    role: dev
-    actor: assignee
-    shows: [implementation]
-    options: [approved, changes_requested]
-    writes: g2_decision
-    route:
-      field: decision
-      cases: {approved: open_pr, changes_requested: implement}
-
+  # Mở MR (Refs issue, không Closes) và assign dev của task vào MR
   - id: open_pr
     type: skill
     agent: github_sync
@@ -116,7 +106,20 @@ nodes:
     bind: {implementation: implementation, issue: issue, assignment: assignment}
     writes: pull_request
     sets_status: in_review
-    next: review_ai
+    next: g2_dev_accept
+
+  # H5: dev được assign trên MR duyệt code
+  - id: g2_dev_accept
+    type: gate
+    mode: approval
+    role: dev
+    actor: assignee
+    shows: [implementation, pull_request]
+    options: [approved, changes_requested]
+    writes: g2_decision
+    route:
+      field: decision
+      cases: {approved: review_ai, changes_requested: implement}
 
   - id: review_ai
     type: skill
@@ -127,8 +130,18 @@ nodes:
     independent_of: [implement, write_tests]
     route:
       field: status
-      cases: {PASSED: g3_peer_review, FAILED: implement}
+      cases: {PASSED: request_review, FAILED: implement}
 
+  # Chỉ sau khi AI review đạt mới add reviewer người vào MR
+  - id: request_review
+    type: skill
+    agent: assigner
+    skill: request-review
+    bind: {pull_request: pull_request, assignment: assignment}
+    writes: review_request
+    next: g3_peer_review
+
+  # H6: reviewer được add vào MR review, approve và merge
   - id: g3_peer_review
     type: gate
     mode: approval
@@ -145,11 +158,12 @@ nodes:
     type: skill
     agent: github_sync
     skill: merge-pull-request
-    bind: {pull_request: pull_request}
+    bind: {pull_request: pull_request, issue: issue, assignment: assignment}
     writes: merge
-    sets_status: ready_for_test
+    sets_status: need_test
     next: tester_run
 
+  # H7: tester được assign khi issue sang Need test, bấm Run
   - id: tester_run
     type: gate
     mode: trigger

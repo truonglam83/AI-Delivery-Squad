@@ -149,3 +149,48 @@ def test_ingest_worker_reads_samples_and_warns():
     assert len(bundle.documents) == 2
     assert "<!-- source: yeu_cau_tinh_thue.docx -->" in bundle.markdown
     assert bundle.warnings == ["Bỏ qua logo.png: định dạng .png chưa hỗ trợ"]
+
+
+class RecordingGitHub:
+    def __init__(self):
+        self.calls = []
+
+    def find_open_pr(self, head_branch):
+        return None
+
+    def open_pr(self, head_branch, title, body):
+        self.calls.append(("open_pr", body))
+        return 31, "https://example/pull/31"
+
+    def assign(self, number, logins):
+        self.calls.append(("assign", number, logins))
+
+    def request_review(self, pr_number, logins):
+        self.calls.append(("request_review", pr_number, logins))
+
+    def merge_pr(self, pr_number):
+        self.calls.append(("merge", pr_number))
+        return "9f8e7d6c"
+
+
+def test_mr_flow_assigns_dev_then_reviewer_then_tester():
+    from src.contracts.artifacts import Assignment, ImplementationResult, PullRequestRef
+
+    gh = RecordingGitHub()
+    ctx = WorkerContext(github=gh)
+    issue = PublishedIssue(task_id="TASK-001", number=12, url="u")
+    assignment = Assignment(task_id="TASK-001", issue_number=12, developer="an", tester="binh", reviewer="chi")
+    impl = ImplementationResult.model_construct(task_id="TASK-001", branch="task/TASK-001", summary="Thêm API",
+                                                test_command="pytest")
+
+    pr = github_ops.open_pull_request({"implementation": impl, "issue": issue, "assignment": assignment}, ctx)
+    assert ("assign", 31, ["an"]) in gh.calls
+    assert not any(c[0] == "request_review" for c in gh.calls), "chưa được add reviewer trước AI review"
+    assert "Closes" not in gh.calls[0][1] and "Refs #12" in gh.calls[0][1]
+
+    req = github_ops.request_review({"pull_request": pr, "assignment": assignment}, ctx)
+    assert req.reviewer == "chi" and ("request_review", 31, ["chi"]) in gh.calls
+
+    merged = github_ops.merge_pull_request({"pull_request": PullRequestRef(number=31, url="u", head_branch="b", created=True),
+                                            "issue": issue, "assignment": assignment}, ctx)
+    assert merged.tester == "binh" and gh.calls[-1] == ("assign", 12, ["binh"])
