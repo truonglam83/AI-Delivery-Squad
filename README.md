@@ -10,7 +10,7 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 
 - **Agent làm việc chính.** Phân tích, viết yêu cầu, thiết kế, chia task, viết test, code, review, chạy test và log bug đều do agent làm.
 - **Con người chỉ duyệt và bắt lỗi cơ bản.** Người xem kết quả agent đưa ra rồi bấm Duyệt hoặc ghi góp ý ngắn. Người không tự viết tài liệu, code hay test. Có 9 điểm người tham gia, mã H1 đến H9.
-- **Agent có thể chia việc cho sub-agent.** Ví dụ Dev Agent tách theo tầng FE, BE, DB; QA Runner chạy song song từng test case. Quyền của sub-agent không được rộng hơn agent cha.
+- **Agent có thể chia việc cho sub-agent.** Ví dụ QA Runner chạy song song từng test case. Quyền của sub-agent không được rộng hơn agent cha.
 - **Kiểm tra độc lập.** Agent kiểm tra (A8 Review, A9 QA Runner) chỉ được đọc và chạy model khác với Dev Agent. Người review luôn khác người code.
 - **Done do tool chốt.** Issue chỉ đóng khi lần chạy test gần nhất pass hết, không dựa vào lời agent.
 
@@ -37,7 +37,7 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 | 1 | Viết test case từ AC | A4 QA Designer | Todo |
 | 2 | **H3 · Nhận task trên Workspace, bấm Run** ● kiểm version | Dev được assign issue | |
 | 3 | Đề xuất hướng xử lý: cách làm, file đụng tới, rủi ro (chỉ đọc code) | A5 Solution Agent | In progress |
-| 4 | **H4 · Lead duyệt hướng xử lý** (mọi task) ● kiểm version | Lead | |
+| 4 | **H4 · Lead duyệt hướng xử lý và test case dạng spec** (mọi task) ● kiểm version | Lead | |
 | 5 | Viết test tự động từ test case. Test phải fail vì chưa có code | A6 Test Writer | |
 | 6 | Code đến khi mọi test tự động pass, không được sửa test | A7 Dev Agent | |
 | 7 | Mở MR (ghi `Refs #issue`, không `Closes`), assign dev của task vào MR | W2 GitHub Sync | In review |
@@ -46,11 +46,12 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 | 10 | Add reviewer vào MR (gợi ý người khác người code, dev xác nhận) | W3 Assigner | |
 | 11 | **H6 · Cổng G3: reviewer review, approve, merge** ● kiểm version | Reviewer được add vào MR | |
 | 12 | Chuyển issue sang Need test, assign tester | W2 GitHub Sync | Need test |
-| 13 | **H7 · Tester bấm Run**, chạy test case trên bản đã merge | Tester, A9 QA Runner | Testing |
+| 13 | **H7 · Tester bấm Run**, chạy test case trên bản đã merge; mỗi case chụp màn hình và khoanh chỗ được test | Tester, A9 QA Runner | Testing |
 | 14 | **H8 · Cổng G4: tester xác nhận** | Tester được assign | |
-| 15 | Chốt Done: tool kiểm test pass hết, đóng bug và issue gốc ● kiểm version | W2 GitHub Sync | Done |
+| 15 | Chốt: xuất file xlsx test case, cột Evidence nhúng ảnh đã khoanh | W4 Test Report | |
+| 16 | Chốt Done: tool kiểm test pass hết, đóng bug và issue gốc ● kiểm version | W2 GitHub Sync | Done |
 
-**Cách duyệt ở mỗi cổng (H1, H2, H4, H5, H6, H8, H9):** người duyệt bấm **Check**, A8 soạn sẵn nội dung review vào ô lớn trên Workspace. Người đọc, sửa nếu cần rồi bấm **Submit**. Dòng đầu nội dung là **Approve** (đi tiếp) hoặc **Change request** (quay lại); H9 có thêm **Reject** (dừng task). Toàn bộ nội dung được lưu vào quyết định của cổng để agent ở bước sau làm theo.
+**Cách duyệt ở mỗi cổng (H1, H2, H4, H5, H6, H8, H9):** người duyệt bấm **Check**, A8 soạn sẵn nội dung review vào ô lớn trên Workspace. Người đọc, sửa nếu cần rồi bấm **Submit**. Mọi cổng dùng chung format: dòng `Kết quả: Approve | Change request | Reject` (Approve đi tiếp, Change request quay lại, Reject chỉ ở H9 để dừng task), sau đó `Nội dung:` ghi góp ý. Phần Nội dung được lưu vào quyết định của cổng để agent ở bước sau làm theo.
 
 **Vòng sửa:**
 - Dev góp ý ở H5, AI review thấy lỗi chặn, hoặc reviewer request changes ở H6: quay về A7 code lại.
@@ -96,10 +97,11 @@ Task có cờ xử lý theo trạng thái, task khác chạy tiếp:
 | A6 | Test Writer | `agents/test_writer.yaml` | Test tự động trước khi code, test tái hiện bug | Ghi | Thực thi |
 | A7 | Dev Agent | `agents/dev.yaml` | Code cho mọi test pass, sửa bug theo root cause | Ghi | Thực thi |
 | A8 | Review Agent | `agents/reviewer.yaml` | AI review MR độc lập; soạn sẵn review ở mọi cổng người duyệt | Đọc | Verifier |
-| A9 | QA Runner | `agents/qa_runner.yaml` | Chạy test case, ghi bằng chứng, bug nháp | Đọc | Verifier |
+| A9 | QA Runner | `agents/qa_runner.yaml` | Chạy test case, chụp màn hình khoanh chỗ được test, bug nháp | Đọc | Verifier |
 | W1 | Ingestor | `agents/ingestor.yaml` | Đọc tài liệu thành Markdown | | Không dùng LLM |
 | W2 | GitHub Sync | `agents/github_sync.yaml` | Issue, MR, merge, label trạng thái, bug, đóng issue | Ghi | Không dùng LLM |
 | W3 | Assigner | `agents/assigner.yaml` | Chia đều task, gợi ý và add reviewer | Ghi | Không dùng LLM |
+| W4 | Test Report | `agents/test_reporter.yaml` | Xuất file xlsx test case kèm ảnh ở bước chốt | Ghi | Không dùng LLM |
 
 Model: Suy luận là Claude Opus; Thực thi là Claude Sonnet hoặc Gemini Flash; Verifier là model khác họ với Thực thi (ví dụ Gemini Pro). Đổi trong YAML của từng agent và `config/llm_router.py`.
 

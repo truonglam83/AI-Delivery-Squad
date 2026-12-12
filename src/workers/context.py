@@ -22,4 +22,5 @@ class WorkerContext:
     github: GitHubClient | None = None
     status_labels: dict[str, str] = field(default_factory=dict)
     base_branch: str = "develop"  # branch task tách từ develop, MR vào develop; develop lên main theo lịch release
+    evidence_dir: str = "artifacts/test-evidence"  # nơi lưu ảnh chụp và file xlsx test case
     type_labels: dict[str, str] = field(default_factory=lambda: {"task": "type: task", "bug": "type: bug"})

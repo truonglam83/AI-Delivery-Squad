@@ -66,7 +66,7 @@ def test_bug_fix_needs_root_cause():
 
 
 def test_failed_run_needs_bug_draft():
-    ex = [{"case_id": "TC-001", "result": "fail", "actual": "500", "evidence": "HTTP 500"}]
+    ex = [{"case_id": "TC-001", "result": "fail", "actual": "500", "evidence": "HTTP 500", "screenshots": ["shots/TC-001.png"]}]
     with pytest.raises(ValidationError, match="bug draft"):
         TestRunResult(task_id="TASK-001", executions=ex, verdict="fail")
     with pytest.raises(ValidationError, match="verdict"):
@@ -124,14 +124,14 @@ def test_done_only_when_last_run_passes():
     ctx = WorkerContext(github=gh)
     issue = PublishedIssue(task_id="TASK-001", number=12, url="u")
     failing = TestRunResult(task_id="TASK-001", verdict="fail",
-                            executions=[{"case_id": "TC-001", "result": "fail", "actual": "500", "evidence": "HTTP 500"}],
+                            executions=[{"case_id": "TC-001", "result": "fail", "actual": "500", "evidence": "HTTP 500", "screenshots": ["shots/TC-001.png"]}],
                             bug_drafts=[{"id": "BUG-001", "parent_issue": 12, "case_id": "TC-001", "title": "Lỗi 500",
                                          "severity": "major", "steps_to_reproduce": ["gọi"], "expected": "400",
                                          "actual": "500", "evidence": "HTTP 500"}])
     with pytest.raises(RuntimeError, match="Không đóng issue"):
         github_ops.close_issue({"issue": issue, "test_run": failing}, ctx)
     passing = TestRunResult(task_id="TASK-001", verdict="pass",
-                            executions=[{"case_id": "TC-001", "result": "pass", "actual": "400", "evidence": "HTTP 400"}])
+                            executions=[{"case_id": "TC-001", "result": "pass", "actual": "400", "evidence": "HTTP 400", "screenshots": ["shots/TC-001.png"]}])
     bugs = BugIssueSet(bugs=[PublishedBug(bug_id="BUG-001", number=40, url="u", parent_issue=12)])
     result = github_ops.close_issue({"issue": issue, "test_run": passing, "bugs": bugs}, ctx)
     assert result.closed_bugs == [40] and gh.closed == [40, 12]
@@ -209,7 +209,7 @@ def test_issues_and_bugs_carry_type_label():
     plan = TaskPlan(tasks=[task()])
     github_ops.publish_issues({"tasks": plan}, ctx)
     run = TestRunResult(task_id="TASK-001", verdict="fail",
-                        executions=[{"case_id": "TC-001", "result": "fail", "actual": "500", "evidence": "HTTP 500"}],
+                        executions=[{"case_id": "TC-001", "result": "fail", "actual": "500", "evidence": "HTTP 500", "screenshots": ["shots/TC-001.png"]}],
                         bug_drafts=[{"id": "BUG-001", "parent_issue": 1, "case_id": "TC-001", "title": "Lỗi 500",
                                      "severity": "major", "steps_to_reproduce": ["gọi"], "expected": "400",
                                      "actual": "500", "evidence": "HTTP 500"}])
@@ -218,19 +218,52 @@ def test_issues_and_bugs_carry_type_label():
     assert "type: bug" in created[1] and "severity: major" in created[1]
 
 
-def test_gate_decision_read_from_first_line_keyword():
+def test_gate_review_common_format():
     from datetime import datetime, timezone
-    from src.contracts.artifacts import GateDecision, GateReviewDraft, parse_decision
+    from src.contracts.artifacts import GateDecision, GateReviewDraft, parse_decision, parse_review
 
-    assert parse_decision("Approve\n\nỔn") == "approve"
-    assert parse_decision("  \n**Change request**: sửa AC-004") == "change_request"
-    assert parse_decision("Yêu cầu sửa\n- thiếu case") == "change_request"
-    with pytest.raises(ValueError):
+    assert parse_review("Kết quả: Approve\nNội dung:\nỔn, đủ AC") == ("approve", "Ổn, đủ AC")
+    assert parse_decision("**Kết quả:** Change request\n**Nội dung:** sửa AC-004") == "change_request"
+    assert parse_decision("Kết quả: Reject\nNội dung:\nkhách huỷ") == "reject"
+    assert parse_decision("Ket qua: yêu cầu sửa\nNoi dung: thiếu case") == "change_request"
+    assert parse_review("Approve\n\nNội dung:\nỔn") == ("approve", "Ổn")
+    with pytest.raises(ValueError, match="Thiếu"):
         parse_decision("Mình thấy ổn")
-    d = GateDecision.from_submission("g2_dev_accept", "chi", "Change request\n- thiếu test biên", datetime.now(timezone.utc))
-    assert d.decision == "change_request" and "thiếu test biên" in d.comment
+    with pytest.raises(ValueError, match="phải là"):
+        parse_decision("Kết quả: ổn\nNội dung: x")
+    d = GateDecision.from_submission("g2_dev_accept", "chi", "Kết quả: Change request\nNội dung:\n- thiếu test biên",
+                                     datetime.now(timezone.utc))
+    assert d.decision == "change_request" and d.comment == "- thiếu test biên"
     with pytest.raises(ValueError, match="khớp"):
-        GateReviewDraft(gate_id="g1", recommendation="approve", text="Change request\nthiếu AC cho case 0 đồng")
+        GateReviewDraft(gate_id="g1", recommendation="approve", text="Kết quả: Change request\nNội dung: thiếu AC cho case 0 đồng")
+    with pytest.raises(ValueError, match="Nội dung"):
+        GateReviewDraft(gate_id="g1", recommendation="approve", text="Kết quả: Approve\ntổng thể ổn, đủ AC")
     with pytest.raises(ValueError, match="chặn"):
-        GateReviewDraft(gate_id="g1", recommendation="approve", text="Approve\ntổng thể ổn, một chỗ nhỏ",
+        GateReviewDraft(gate_id="g1", recommendation="approve", text="Kết quả: Approve\nNội dung: tổng thể ổn, một chỗ nhỏ",
                         findings=[{"target": "AC-004", "issue": "sai", "suggestion": "sửa", "blocking": True}])
+
+
+def test_test_report_xlsx_embeds_boxed_screenshots(tmp_path):
+    from openpyxl import load_workbook
+    from PIL import Image
+    from src.contracts.artifacts import TestExecution, TestRunResult, TestSuite
+    from src.workers.context import WorkerContext
+    from src.workers.test_report import export_test_report
+
+    with pytest.raises(ValidationError, match="ảnh chụp"):
+        TestExecution(case_id="TC-001", result="pass", actual="200", evidence="HTTP 200")
+    shot = tmp_path / "TC-001.png"
+    Image.new("RGB", (800, 400), "white").save(shot)
+    suite = TestSuite(task_id="TASK-001", cases=[
+        {"id": "TC-001", "ac_ids": ["AC-001"], "title": "Biên dưới", "technique": "boundary", "steps": ["nhập 0", "bấm Tính"],
+         "expected": "thuế 0", "priority": "p0"},
+        {"id": "TC-002", "ac_ids": ["AC-002"], "title": "Thu nhập âm", "technique": "negative", "steps": ["nhập -1"],
+         "expected": "báo lỗi", "priority": "p1"}])
+    run = TestRunResult(task_id="TASK-001", verdict="pass", executions=[
+        {"case_id": "TC-001", "result": "pass", "actual": "thuế 0", "evidence": "HTTP 200", "screenshots": [str(shot)]},
+        {"case_id": "TC-002", "result": "pass", "actual": "báo lỗi", "evidence": "HTTP 400", "screenshots": ["https://x/TC-002.png"]}])
+    rep = export_test_report({"test_suite": suite, "test_run": run}, WorkerContext(evidence_dir=str(tmp_path)))
+    assert rep.case_count == 2 and rep.screenshot_count == 1
+    ws = load_workbook(rep.report_xlsx)["Test case"]
+    assert ws["M1"].value == "Evidence" and ws["A2"].value == "TC-001" and ws["J3"].value == "pass"
+    assert len(ws._images) == 1 and ws["M3"].value == "https://x/TC-002.png"

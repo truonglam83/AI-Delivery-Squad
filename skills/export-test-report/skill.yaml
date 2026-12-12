@@ -1,0 +1,22 @@
+id: export-test-report
+version: 1.0.0
+name: Xuất file xlsx test case
+description: "Ở bước chốt (sau H8 Approve), xuất file xlsx test case: mỗi dòng một case với bước, mong đợi, thực tế, kết quả, bug; cột Evidence nhúng ảnh chụp đã khoanh chỗ được test."
+kind: deterministic
+implementation: src.workers.test_report:export_test_report
+inputs:
+  - {name: test_suite, contract: TestSuite, description: "Test case dạng spec đã được check"}
+  - {name: test_run, contract: TestRunResult, description: "Kết quả chạy kèm ảnh chụp từng case"}
+output: {contract: TestReport, description: "Đường dẫn file xlsx và số case, số ảnh"}
+preconditions:
+  - Cổng G4 (H8) Approve
+steps:
+  - {id: 1, action: "Sheet Tổng hợp: task, kết luận, số pass, fail, blocked"}
+  - {id: 2, action: "Sheet Test case: mỗi case một dòng theo thứ tự trong spec"}
+  - {id: 3, action: "Cột Evidence nhúng ảnh đã khoanh đầu tiên, các ảnh còn lại ghi đường dẫn"}
+tools: [report.write_xlsx]
+checks:
+  - {id: SK-TREP-01, method: schema, severity: blocker, description: "TestReport hợp lệ, case_count bằng số case trong spec"}
+definition_of_done:
+  - File xlsx có đủ mọi case, case đã chạy có ảnh trong cột Evidence
+failure: {max_attempts: 2, on_exhausted: escalate, escalate_to: tester}

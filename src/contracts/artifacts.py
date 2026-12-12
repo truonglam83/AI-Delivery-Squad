@@ -75,34 +75,84 @@ class ProjectConfig(Contract):
 
 Decision = Literal["approve", "change_request", "reject"]
 
-# Từ khoá ở dòng đầu nội dung người submit quyết định hướng đi của flow
+# Nội dung review ở mọi cổng theo một format chung:
+#   Kết quả: Approve | Change request | Reject
+#   Nội dung:
+#   ...
+# Flow đọc quyết định từ dòng "Kết quả:".
 _DECISION_KEYWORDS: list[tuple[str, str]] = [
     ("change request", "change_request"), ("change_request", "change_request"), ("yêu cầu sửa", "change_request"),
     ("approve", "approve"), ("duyệt", "approve"),
     ("reject", "reject"), ("dừng", "reject"),
 ]
+_RESULT_LABELS = ("kết quả", "ket qua", "result")
+_CONTENT_LABELS = ("nội dung", "noi dung", "content")
+
+
+def _label_value(line: str, labels: tuple[str, ...]) -> Optional[str]:
+    """Trả phần sau dấu ':' nếu dòng bắt đầu bằng một nhãn, ngược lại None."""
+    head = line.strip().lstrip("#*-> ").replace("**", "")
+    low = head.lower()
+    for lb in labels:
+        if low.startswith(lb):
+            rest = head[len(lb):].lstrip()
+            if rest.startswith(":"):
+                return rest[1:].strip()
+    return None
+
+
+def parse_review(text: str) -> tuple[str, str]:
+    """Tách (quyết định, nội dung) từ text theo format 'Kết quả: ...' / 'Nội dung: ...'."""
+    lines = text.splitlines()
+    for i, ln in enumerate(lines):
+        value = _label_value(ln, _RESULT_LABELS)
+        if value is None:
+            continue
+        v = value.lower().rstrip(".! ")
+        decision = next((d for kw, d in _DECISION_KEYWORDS if v.startswith(kw)), None)
+        if decision is None:
+            raise ValueError("'Kết quả:' phải là Approve, Change request hoặc Reject")
+        content: list[str] = []
+        for j, other in enumerate(lines[i + 1:]):
+            cv = _label_value(other, _CONTENT_LABELS)
+            if cv is not None:
+                content = ([cv] if cv else []) + lines[i + 2 + j:]
+                break
+        else:
+            content = lines[i + 1:]
+        return decision, "\n".join(content).strip()
+    # Dự phòng: dòng đầu chỉ có từ khoá (Approve / Change request / Reject)
+    idx = next((i for i, ln in enumerate(lines) if ln.strip()), None)
+    if idx is not None:
+        head = lines[idx].strip().lower().replace("**", "").lstrip("#*-> ").rstrip(":.! ")
+        decision = next((d for kw, d in _DECISION_KEYWORDS if head == kw), None)
+        if decision:
+            rest = lines[idx + 1:]
+            for j, other in enumerate(rest):
+                cv = _label_value(other, _CONTENT_LABELS)
+                if cv is not None:
+                    rest = ([cv] if cv else []) + rest[j + 1:]
+                    break
+            return decision, "\n".join(rest).strip()
+    raise ValueError("Thiếu dòng 'Kết quả: Approve | Change request | Reject'")
 
 
 def parse_decision(text: str) -> str:
-    """Đọc quyết định từ dòng đầu tiên không rỗng: 'Approve' hoặc 'Change request' (H9 có thêm 'Reject')."""
-    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
-    head = first.lower().lstrip("#*-> ").rstrip(":.! ")
-    for kw, decision in _DECISION_KEYWORDS:
-        if head.startswith(kw):
-            return decision
-    raise ValueError("Dòng đầu phải bắt đầu bằng 'Approve' hoặc 'Change request'")
+    """Đọc quyết định từ dòng 'Kết quả:'."""
+    return parse_review(text)[0]
 
 
 class GateDecision(Contract):
     gate_id: str
     decision: Decision
     actor: str = Field(min_length=1)
-    comment: str = Field(default="", description="Toàn bộ nội dung review người đã submit (agent soạn, người sửa)")
+    comment: str = Field(default="", description="Phần 'Nội dung:' người đã submit (agent soạn, người sửa); agent bước sau làm theo")
     decided_at: datetime
 
     @classmethod
     def from_submission(cls, gate_id: str, actor: str, text: str, decided_at: datetime) -> "GateDecision":
-        return cls(gate_id=gate_id, decision=parse_decision(text), actor=actor, comment=text, decided_at=decided_at)
+        decision, content = parse_review(text)
+        return cls(gate_id=gate_id, decision=decision, actor=actor, comment=content, decided_at=decided_at)
 
 
 class GateContext(Contract):
@@ -125,12 +175,17 @@ class GateReviewDraft(Contract):
     gate_id: str
     recommendation: Decision
     findings: list[GateFinding] = []
-    text: str = Field(min_length=20, description="Nội dung điền sẵn vào ô review; dòng đầu là Approve hoặc Change request")
+    text: str = Field(min_length=20, description="Nội dung điền sẵn vào ô review, theo format 'Kết quả: ...' rồi 'Nội dung: ...'")
 
     @model_validator(mode="after")
     def _consistent(self) -> "GateReviewDraft":
-        if parse_decision(self.text) != self.recommendation:
-            raise ValueError("Dòng đầu của text phải khớp recommendation")
+        decision, content = parse_review(self.text)
+        if decision != self.recommendation:
+            raise ValueError("'Kết quả:' trong text phải khớp recommendation")
+        if not any(_label_value(ln, _CONTENT_LABELS) is not None for ln in self.text.splitlines()):
+            raise ValueError("Text phải có mục 'Nội dung:'")
+        if not content:
+            raise ValueError("Mục 'Nội dung:' không được rỗng")
         if self.recommendation == "approve" and any(f.blocking for f in self.findings):
             raise ValueError("Có góp ý chặn thì không được đề xuất Approve")
         return self
@@ -399,7 +454,14 @@ class TestExecution(Contract):
     case_id: str = Field(pattern=TC_ID)
     result: Literal["pass", "fail", "blocked"]
     actual: str
-    evidence: str = Field(min_length=3, description="Log, output lệnh hoặc ảnh chụp")
+    evidence: str = Field(min_length=3, description="Log hoặc output lệnh")
+    screenshots: list[str] = Field(default=[], description="Ảnh chụp màn hình đã khoanh đúng chỗ được test (đường dẫn hoặc URL), theo thứ tự bước; vào cột Evidence của file xlsx")
+
+    @model_validator(mode="after")
+    def _has_screenshot(self) -> "TestExecution":
+        if self.result in ("pass", "fail") and not self.screenshots:
+            raise ValueError(f"{self.case_id}: case đã chạy (pass/fail) phải có ít nhất một ảnh chụp màn hình")
+        return self
 
 
 class BugReport(Contract):
@@ -412,6 +474,17 @@ class BugReport(Contract):
     expected: str
     actual: str
     evidence: str = Field(min_length=3)
+
+
+class TestReport(Contract):
+    """File xlsx test case xuất ở bước chốt (sau H8 Approve): mỗi dòng một case, cột Evidence nhúng ảnh đã khoanh."""
+
+    __test__ = False
+
+    task_id: str = Field(pattern=TASK_ID)
+    report_xlsx: str = Field(min_length=5, description="Đường dẫn hoặc URL file .xlsx")
+    case_count: int = Field(ge=1)
+    screenshot_count: int = Field(ge=0)
 
 
 class TestRunResult(Contract):
@@ -580,7 +653,7 @@ CONTRACTS: dict[str, type[Contract]] = {
     for cls in [
         ProjectConfig, GateDecision, GateContext, GateReviewDraft, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
         RequirementsPackage, TechSpec, Task, TaskPlan, PublishedIssue, IssueSet, Assignment,
-        AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, BugIssueSet, ImplementationResult,
+        AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, TestReport, BugIssueSet, ImplementationResult,
         PullRequestRef, ReviewResult, MergeResult, CloseResult, SolutionProposal, TestCodeResult,
     ]
 }

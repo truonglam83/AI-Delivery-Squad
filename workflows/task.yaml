@@ -20,6 +20,7 @@ state:
   g3_decision: GateDecision
   merge: MergeResult
   test_run: TestRunResult
+  test_report: TestReport
   g4_decision: GateDecision
   bugs: BugIssueSet
   escalation: GateDecision
@@ -59,8 +60,8 @@ nodes:
     mode: approval
     role: lead
     actor: any
-    shows: [solution]
-    assist: {agent: reviewer, skill: draft-gate-review, question: "Hướng xử lý có đúng task, đơn giản nhất, nêu đủ file đụng tới và rủi ro chưa?"}
+    shows: [solution, test_suite]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hướng xử lý có đúng task, đơn giản nhất, nêu đủ file đụng tới và rủi ro chưa? Test case dạng spec đã phủ đủ AC chưa?"}
     options: [approve, change_request]
     writes: solution_decision
     route:
@@ -194,7 +195,7 @@ nodes:
     writes: g4_decision
     route:
       field: decision
-      cases: {approve: close, change_request: log_bugs}
+      cases: {approve: export_report, change_request: log_bugs}
     max_visits: 4
     on_max_visits: escalate
 
@@ -206,6 +207,15 @@ nodes:
     writes: bugs
     sets_status: in_progress
     next: propose_solution
+
+  # Bước chốt: xuất file xlsx test case kèm ảnh bằng chứng rồi mới đóng issue
+  - id: export_report
+    type: skill
+    agent: test_reporter
+    skill: export-test-report
+    bind: {test_suite: test_suite, test_run: test_run}
+    writes: test_report
+    next: close
 
   - id: close
     type: skill
