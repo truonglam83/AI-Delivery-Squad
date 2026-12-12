@@ -1,0 +1,19 @@
+# Danh sách tool mà skill được phép dùng. Agent chỉ dùng được tool có trong tools_allowed của nó.
+# effect=write: tool làm thay đổi thứ gì đó bên ngoài (repo, GitHub). Engine ghi log mọi lần gọi.
+tools:
+  - {id: docs.read, effect: read, description: "Đọc file tài liệu đầu vào (docx, xlsx, md, txt, pdf)"}
+  - {id: repo.read, effect: read, description: "Đọc file và lịch sử trong git worktree của task"}
+  - {id: repo.write, effect: write, description: "Tạo hoặc sửa file trong git worktree của task"}
+  - {id: repo.run_tests, effect: read, description: "Chạy lệnh test của project trong worktree và trả về output"}
+  - {id: app.run, effect: read, description: "Khởi động app từ branch đã merge để tester kiểm tra"}
+  - {id: git.commit, effect: write, description: "Commit thay đổi trong worktree"}
+  - {id: git.push, effect: write, description: "Push branch của task lên remote"}
+  - {id: github.read_issue, effect: read, description: "Đọc issue, label, comment"}
+  - {id: github.create_issue, effect: write, description: "Tạo issue mới (task hoặc bug)"}
+  - {id: github.update_labels, effect: write, description: "Đổi label trạng thái và loại của issue"}
+  - {id: github.assign, effect: write, description: "Gán assignee và reviewer"}
+  - {id: github.comment, effect: write, description: "Viết comment lên issue hoặc PR"}
+  - {id: github.read_pr, effect: read, description: "Đọc diff, commit, review của PR"}
+  - {id: github.open_pr, effect: write, description: "Mở hoặc cập nhật PR"}
+  - {id: github.merge_pr, effect: write, description: "Merge PR đã được duyệt"}
+  - {id: github.close_issue, effect: write, description: "Đóng issue"}

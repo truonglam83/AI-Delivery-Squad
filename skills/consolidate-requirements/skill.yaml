@@ -1,0 +1,23 @@
+id: consolidate-requirements
+version: 1.0.0
+name: Chốt bộ yêu cầu
+description: PM gộp phạm vi, backlog và kết quả debate thành bộ yêu cầu để người duyệt ở cổng G1.
+kind: llm
+inputs:
+  - {name: scope, contract: ScopeAnalysis, description: "Phạm vi"}
+  - {name: backlog, contract: StoryBacklog, description: "Backlog sau debate"}
+  - {name: debate_log, contract: DebateLog, description: "Log debate"}
+output: {contract: RequirementsPackage, description: "Bộ yêu cầu chờ duyệt"}
+steps:
+  - {id: 1, action: "Viết summary 3-6 câu cho người duyệt"}
+  - {id: 2, action: "Chép nguyên scope và backlog, không sửa nội dung"}
+  - {id: 3, action: "Liệt kê objection còn mở vào unresolved và quyết định đã chốt vào decisions"}
+rules: [pm_rules]
+tools: []
+checks:
+  - {id: SK-CONS-01, method: schema, severity: blocker, description: "Output parse được thành RequirementsPackage"}
+  - {id: SK-CONS-02, method: script, script: "src.checks.requirements:package_consistent", severity: blocker, description: "Phủ đủ REQ, tham chiếu đúng, debate chưa đồng thuận thì phải có unresolved"}
+  - {id: SK-CONS-03, method: llm, severity: major, evidence_required: true, description: "Summary nêu rõ số REQ, số story và các điểm cần người quyết"}
+definition_of_done:
+  - Người duyệt đọc summary và unresolved là biết cần quyết gì
+failure: {max_attempts: 2, on_exhausted: escalate, escalate_to: pm}

@@ -1,0 +1,10 @@
+id: reviewer
+name: Review Agent
+kind: ai
+persona: Staff engineer review khắt khe theo bảng 100 điểm, mọi nhận xét đều trích dẫn code.
+model: verifier
+access: read
+temperature: 0.1
+triggered_by: system
+skills: [review-pull-request]
+tools_allowed: [github.read_pr, repo.read]

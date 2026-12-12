@@ -1,0 +1,18 @@
+id: publish-issues
+version: 1.0.0
+name: Tạo issue trên GitHub
+description: Tạo một GitHub issue cho mỗi task với label trạng thái Todo, loại task và layer.
+kind: deterministic
+implementation: src.workers.github_ops:publish_issues
+inputs:
+  - {name: tasks, contract: TaskPlan, description: "Danh sách task đã duyệt"}
+output: {contract: IssueSet, description: "Issue đã tạo"}
+steps:
+  - {id: 1, action: "Dựng body issue gồm mô tả, story, AC, phụ thuộc, definition of done"}
+  - {id: 2, action: "Tạo issue với label status Todo, type task, layer"}
+tools: [github.create_issue]
+checks:
+  - {id: SK-PUBI-01, method: schema, severity: blocker, description: "Mỗi task có đúng một issue trong IssueSet"}
+definition_of_done:
+  - Số issue bằng số task
+failure: {max_attempts: 3, on_exhausted: escalate, escalate_to: lead}

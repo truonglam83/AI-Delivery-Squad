@@ -1,0 +1,531 @@
+"""Data contracts trao đổi giữa các skill.
+
+Mọi output của skill phải parse được thành một model ở đây. Model chỉ kiểm tra
+cấu trúc và tính nhất quán nội bộ; kiểm tra chéo với input (ví dụ: test case có
+phủ hết AC của task không) nằm trong `src/checks/`.
+
+Quy ước ID để truy vết xuyên suốt:
+REQ-001 (yêu cầu) → US-001 (user story) → AC-001 (acceptance criterion)
+→ TASK-001 → TC-001 (test case) → PR → BUG-001.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+# ---------------------------------------------------------------- helpers
+
+REQ_ID = r"^REQ-\d{3}$"
+US_ID = r"^US-\d{3}$"
+AC_ID = r"^AC-\d{3}$"
+BR_ID = r"^BR-\d{3}$"
+RISK_ID = r"^RISK-\d{2}$"
+TASK_ID = r"^TASK-\d{3}$"
+TC_ID = r"^TC-\d{3}$"
+BUG_ID = r"^BUG-\d{3}$"
+
+Priority = Literal["must", "should", "could", "wont"]
+Severity = Literal["blocker", "major", "minor"]
+
+
+class Contract(BaseModel):
+    """Base cho mọi contract: cấm field lạ để LLM không 'bịa' thêm cấu trúc."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+def _dupes(ids: list[str]) -> list[str]:
+    seen, dup = set(), []
+    for i in ids:
+        if i in seen:
+            dup.append(i)
+        seen.add(i)
+    return dup
+
+
+def _require_unique(ids: list[str], what: str) -> None:
+    dup = _dupes(ids)
+    if dup:
+        raise ValueError(f"{what} bị trùng ID: {sorted(set(dup))}")
+
+
+# ---------------------------------------------------------------- project / gate
+
+
+class Member(Contract):
+    login: str = Field(min_length=1)
+    role: Literal["pm", "ba", "lead", "dev", "tester"]
+
+
+class ProjectConfig(Contract):
+    name: str = Field(min_length=1)
+    repo: str = Field(pattern=r"^[\w.-]+/[\w.-]+$")
+    members: list[Member] = Field(min_length=1)
+    debate_max_rounds: int = Field(default=3, ge=1, le=5)
+    max_review_loops: int = Field(default=3, ge=1, le=10)
+    max_bug_loops: int = Field(default=3, ge=1, le=10)
+    plan_review_gate: bool = Field(default=True, description="Bật cổng G1b (Lead duyệt task)")
+
+    def logins(self, role: str) -> list[str]:
+        return [m.login for m in self.members if m.role == role]
+
+
+class GateDecision(Contract):
+    gate_id: str
+    decision: Literal["approved", "changes_requested", "rejected"]
+    actor: str = Field(min_length=1)
+    comment: str = ""
+    decided_at: datetime
+
+
+# ---------------------------------------------------------------- ingest
+
+
+class DocumentSource(Contract):
+    """Đầu vào thô: danh sách file người dùng upload."""
+
+    paths: list[str] = Field(min_length=1)
+
+
+class SourceDocument(Contract):
+    path: str
+    kind: Literal["docx", "xlsx", "md", "txt", "pdf"]
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    chars: int = Field(ge=0)
+
+
+class DocumentBundle(Contract):
+    documents: list[SourceDocument] = Field(min_length=1)
+    markdown: str = Field(min_length=1)
+    warnings: list[str] = []
+
+
+# ---------------------------------------------------------------- requirements
+
+
+class ScopeItem(Contract):
+    id: str = Field(pattern=REQ_ID)
+    title: str = Field(min_length=3)
+    description: str = Field(min_length=3)
+    priority: Priority
+    source_ref: str = Field(min_length=3, description="Trích dẫn vị trí trong tài liệu gốc")
+
+
+class Risk(Contract):
+    id: str = Field(pattern=RISK_ID)
+    description: str
+    impact: Literal["high", "medium", "low"]
+    mitigation: str
+
+
+class ScopeAnalysis(Contract):
+    goals: list[str] = Field(min_length=1)
+    in_scope: list[ScopeItem] = Field(min_length=1)
+    out_of_scope: list[str] = []
+    assumptions: list[str] = []
+    risks: list[Risk] = []
+    open_questions: list[str] = []
+
+    @model_validator(mode="after")
+    def _unique(self) -> "ScopeAnalysis":
+        _require_unique([i.id for i in self.in_scope], "in_scope")
+        return self
+
+
+class AcceptanceCriterion(Contract):
+    id: str = Field(pattern=AC_ID)
+    given: str = Field(min_length=3)
+    when: str = Field(min_length=3)
+    then: str = Field(min_length=3)
+    kind: Literal["happy", "boundary", "negative", "edge"]
+
+
+class UserStory(Contract):
+    id: str = Field(pattern=US_ID)
+    requirement_ids: list[str] = Field(min_length=1)
+    as_a: str = Field(min_length=2)
+    i_want: str = Field(min_length=3)
+    so_that: str = Field(min_length=3)
+    priority: Priority
+    acceptance_criteria: list[AcceptanceCriterion] = Field(min_length=1)
+
+
+class BusinessRule(Contract):
+    id: str = Field(pattern=BR_ID)
+    statement: str = Field(min_length=5)
+    source_ref: str = Field(min_length=3)
+
+
+class Rebuttal(Contract):
+    objection_ref: str = Field(description="target_id của objection bị bác")
+    reason: str = Field(min_length=5)
+
+
+class StoryBacklog(Contract):
+    stories: list[UserStory] = Field(min_length=1)
+    business_rules: list[BusinessRule] = []
+    rebuttals: list[Rebuttal] = []
+
+    @model_validator(mode="after")
+    def _unique(self) -> "StoryBacklog":
+        _require_unique([s.id for s in self.stories], "stories")
+        _require_unique([a.id for s in self.stories for a in s.acceptance_criteria], "acceptance_criteria")
+        _require_unique([b.id for b in self.business_rules], "business_rules")
+        return self
+
+    def ac_ids(self) -> set[str]:
+        return {a.id for s in self.stories for a in s.acceptance_criteria}
+
+
+class Objection(Contract):
+    target_id: str = Field(description="REQ/US/AC/BR bị phản biện")
+    issue: str = Field(min_length=5)
+    proposal: str = Field(min_length=5)
+    severity: Severity
+
+
+class DebateRound(Contract):
+    round: int = Field(ge=1)
+    objections: list[Objection] = []
+    agreed_ids: list[str] = []
+    consensus: bool
+
+    @model_validator(mode="after")
+    def _consensus(self) -> "DebateRound":
+        if self.consensus and any(o.severity == "blocker" for o in self.objections):
+            raise ValueError("Không thể consensus=true khi còn objection mức blocker")
+        return self
+
+
+class DebateLog(Contract):
+    rounds: list[DebateRound] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "DebateLog":
+        if [r.round for r in self.rounds] != list(range(1, len(self.rounds) + 1)):
+            raise ValueError("rounds phải đánh số liên tục từ 1")
+        return self
+
+    @property
+    def consensus(self) -> bool:
+        return self.rounds[-1].consensus
+
+
+class RequirementsPackage(Contract):
+    version: int = Field(ge=1)
+    summary: str = Field(min_length=10)
+    scope: ScopeAnalysis
+    backlog: StoryBacklog
+    unresolved: list[Objection] = []
+    decisions: list[str] = []
+
+
+# ---------------------------------------------------------------- planning
+
+
+class Component(Contract):
+    name: str
+    responsibility: str
+    layer: Literal["fe", "be", "db", "infra"]
+
+
+class TechSpec(Contract):
+    summary: str = Field(min_length=10)
+    components: list[Component] = Field(min_length=1)
+    data_model: list[str] = []
+    api_endpoints: list[str] = []
+    non_functional: list[str] = []
+    risks: list[Risk] = []
+
+
+class Task(Contract):
+    id: str = Field(pattern=TASK_ID)
+    title: str = Field(min_length=5, max_length=120)
+    description: str = Field(min_length=10)
+    layer: Literal["fe", "be", "db", "infra", "fullstack"]
+    story_ids: list[str] = Field(min_length=1)
+    ac_ids: list[str] = Field(min_length=1)
+    estimate_points: Literal[1, 2, 3, 5, 8]
+    depends_on: list[str] = []
+    definition_of_done: list[str] = Field(min_length=1)
+
+
+class TaskPlan(Contract):
+    tasks: list[Task] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _graph(self) -> "TaskPlan":
+        ids = [t.id for t in self.tasks]
+        _require_unique(ids, "tasks")
+        known = set(ids)
+        for t in self.tasks:
+            missing = set(t.depends_on) - known
+            if missing:
+                raise ValueError(f"{t.id} phụ thuộc task không tồn tại: {sorted(missing)}")
+            if t.id in t.depends_on:
+                raise ValueError(f"{t.id} tự phụ thuộc chính nó")
+        # phát hiện vòng phụ thuộc
+        deps = {t.id: set(t.depends_on) for t in self.tasks}
+        done: set[str] = set()
+        while deps:
+            ready = [k for k, v in deps.items() if v <= done]
+            if not ready:
+                raise ValueError(f"Vòng phụ thuộc giữa các task: {sorted(deps)}")
+            for k in ready:
+                done.add(k)
+                deps.pop(k)
+        return self
+
+
+class PublishedIssue(Contract):
+    task_id: str = Field(pattern=TASK_ID)
+    number: int = Field(ge=1)
+    url: str
+    labels: list[str] = []
+
+
+class IssueSet(Contract):
+    issues: list[PublishedIssue] = Field(min_length=1)
+
+
+class Assignment(Contract):
+    task_id: str = Field(pattern=TASK_ID)
+    issue_number: int = Field(ge=1)
+    developer: str
+    tester: str
+    reviewer: str
+
+    @model_validator(mode="after")
+    def _four_eyes(self) -> "Assignment":
+        if self.reviewer == self.developer:
+            raise ValueError(f"{self.task_id}: reviewer không được trùng người code")
+        return self
+
+
+class AssignmentPlan(Contract):
+    assignments: list[Assignment] = Field(min_length=1)
+    load_points: dict[str, int] = Field(description="Tổng point đang giữ của từng người sau khi chia")
+
+
+# ---------------------------------------------------------------- testing
+
+
+class TestCase(Contract):
+    __test__ = False  # không để pytest nhầm là test class
+
+    id: str = Field(pattern=TC_ID)
+    ac_ids: list[str] = Field(min_length=1)
+    title: str = Field(min_length=5)
+    technique: Literal["happy", "boundary", "negative", "edge", "regression"]
+    preconditions: list[str] = []
+    steps: list[str] = Field(min_length=1)
+    expected: str = Field(min_length=3)
+    priority: Literal["p0", "p1", "p2"]
+
+
+class TestSuite(Contract):
+    __test__ = False  # không để pytest nhầm là test class
+
+    task_id: str = Field(pattern=TASK_ID)
+    cases: list[TestCase] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _unique(self) -> "TestSuite":
+        _require_unique([c.id for c in self.cases], "test cases")
+        return self
+
+
+class TestExecution(Contract):
+    __test__ = False  # không để pytest nhầm là test class
+
+    case_id: str = Field(pattern=TC_ID)
+    result: Literal["pass", "fail", "blocked"]
+    actual: str
+    evidence: str = Field(min_length=3, description="Log, output lệnh hoặc ảnh chụp")
+
+
+class BugReport(Contract):
+    id: str = Field(pattern=BUG_ID)
+    parent_issue: int = Field(ge=1)
+    case_id: str = Field(pattern=TC_ID)
+    title: str = Field(min_length=5)
+    severity: Literal["critical", "major", "minor", "trivial"]
+    steps_to_reproduce: list[str] = Field(min_length=1)
+    expected: str
+    actual: str
+    evidence: str = Field(min_length=3)
+
+
+class TestRunResult(Contract):
+    __test__ = False  # không để pytest nhầm là test class
+
+    task_id: str = Field(pattern=TASK_ID)
+    executions: list[TestExecution] = Field(min_length=1)
+    verdict: Literal["pass", "fail"]
+    bug_drafts: list[BugReport] = []
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "TestRunResult":
+        failed = {e.case_id for e in self.executions if e.result != "pass"}
+        if (self.verdict == "pass") != (not failed):
+            raise ValueError("verdict phải là 'fail' khi và chỉ khi có test case không pass")
+        missing = failed - {b.case_id for b in self.bug_drafts}
+        if missing:
+            raise ValueError(f"Mỗi test case fail/blocked cần một bug draft: thiếu {sorted(missing)}")
+        return self
+
+
+class PublishedBug(Contract):
+    bug_id: str = Field(pattern=BUG_ID)
+    number: int = Field(ge=1)
+    url: str
+    parent_issue: int = Field(ge=1)
+
+
+class BugIssueSet(Contract):
+    bugs: list[PublishedBug] = Field(min_length=1)
+
+
+# ---------------------------------------------------------------- code
+
+
+class FileChange(Contract):
+    path: str
+    change: Literal["add", "modify", "delete"]
+    reason: str = Field(min_length=5)
+
+
+class SolutionProposal(Contract):
+    """Đề xuất hướng xử lý do agent chỉ đọc lập, Lead duyệt ở H4 trước khi viết test và code."""
+
+    task_id: str = Field(pattern=TASK_ID)
+    approach: str = Field(min_length=20)
+    files: list[FileChange] = Field(min_length=1)
+    impact: Literal["low", "high"] = Field(
+        description="high khi đổi schema DB, API công khai, code dùng chung hoặc > 10 file")
+    impact_reasons: list[str] = Field(min_length=1)
+    open_questions: list[str] = []
+
+    @model_validator(mode="after")
+    def _impact(self) -> "SolutionProposal":
+        if len(self.files) > 10 and self.impact == "low":
+            raise ValueError("Đổi hơn 10 file thì impact phải là high")
+        return self
+
+
+class TestCodeResult(Contract):
+    """Test do agent viết test (khác agent code) tạo ra trước khi code."""
+
+    __test__ = False
+    task_id: str = Field(pattern=TASK_ID)
+    branch: str = Field(pattern=r"^[\w./-]+$")
+    test_files: list[str] = Field(min_length=1)
+    case_map: dict[str, str] = Field(description="TC id hoặc BUG id → tên hàm test")
+    red_before_code: bool = Field(description="Test mới phải đỏ trước khi có code (chứng minh test có nghĩa)")
+    commit: str = Field(min_length=7)
+
+
+class ImplementationResult(Contract):
+    task_id: str = Field(pattern=TASK_ID)
+    branch: str = Field(pattern=r"^[\w./-]+$")
+    commits: list[str] = Field(min_length=1)
+    files_changed: list[str] = Field(min_length=1)
+    tests_added: list[str] = Field(min_length=1)
+    test_command: str = Field(min_length=2)
+    test_passed: bool
+    ac_evidence: dict[str, str] = Field(description="AC id → file:dòng hoặc tên test chứng minh")
+    fixed_bugs: list[int] = []
+    root_causes: dict[int, str] = Field(default={}, description="Số issue bug → nguyên nhân gốc")
+    summary: str = Field(min_length=10)
+
+    @model_validator(mode="after")
+    def _root_cause(self) -> "ImplementationResult":
+        missing = set(self.fixed_bugs) - set(self.root_causes)
+        if missing:
+            raise ValueError(f"Bug đã sửa phải ghi nguyên nhân gốc: thiếu {sorted(missing)}")
+        return self
+
+
+class PullRequestRef(Contract):
+    number: int = Field(ge=1)
+    url: str
+    head_branch: str
+    created: bool = Field(description="false nếu PR đã tồn tại và chỉ được cập nhật")
+
+
+class ReviewFinding(Contract):
+    criterion_id: str = Field(pattern=r"^REV-[A-Z]{2,4}-\d{2}$")
+    severity: Literal["blocker", "nit"]
+    file: str
+    line: Optional[int] = None
+    problem: str = Field(min_length=5)
+    evidence: str = Field(min_length=3)
+    fix: str = Field(min_length=5)
+
+
+REVIEW_CRITERIA_MAX = {
+    "REV-DSG-01": 15,
+    "REV-TYP-02": 10,
+    "REV-FNC-03": 20,
+    "REV-BVA-04": 15,
+    "REV-DB-05": 15,
+    "REV-TST-06": 20,
+    "REV-DOC-07": 5,
+}
+REVIEW_PASS_SCORE = 85
+
+
+class ReviewResult(Contract):
+    status: Literal["PASSED", "FAILED"]
+    scores: dict[str, int]
+    score: int = Field(ge=0, le=100)
+    findings: list[ReviewFinding] = []
+    summary: str = Field(min_length=10)
+
+    @model_validator(mode="after")
+    def _gate(self) -> "ReviewResult":
+        if set(self.scores) != set(REVIEW_CRITERIA_MAX):
+            raise ValueError(f"scores phải có đúng các tiêu chí {sorted(REVIEW_CRITERIA_MAX)}")
+        for k, v in self.scores.items():
+            if not 0 <= v <= REVIEW_CRITERIA_MAX[k]:
+                raise ValueError(f"{k} vượt điểm tối đa {REVIEW_CRITERIA_MAX[k]}")
+        if sum(self.scores.values()) != self.score:
+            raise ValueError("score phải bằng tổng scores")
+        blockers = any(f.severity == "blocker" for f in self.findings)
+        should_pass = self.score >= REVIEW_PASS_SCORE and not blockers
+        if (self.status == "PASSED") != should_pass:
+            raise ValueError("status sai: PASSED khi và chỉ khi score >= 85 và không có blocker")
+        return self
+
+
+class ReviewRequest(Contract):
+    pr_number: int = Field(ge=1)
+    reviewer: str = Field(description="Người được add vào MR, luôn khác người code")
+    author: str
+
+
+class MergeResult(Contract):
+    pr_number: int = Field(ge=1)
+    merge_sha: str = Field(min_length=7)
+    tester: str = Field(description="Tester được assign vào issue khi chuyển sang Need test")
+
+
+class CloseResult(Contract):
+    issue_number: int = Field(ge=1)
+    closed_bugs: list[int] = []
+
+
+# ---------------------------------------------------------------- registry
+
+CONTRACTS: dict[str, type[Contract]] = {
+    cls.__name__: cls
+    for cls in [
+        ProjectConfig, GateDecision, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
+        RequirementsPackage, TechSpec, Task, TaskPlan, PublishedIssue, IssueSet, Assignment,
+        AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, BugIssueSet, ImplementationResult,
+        PullRequestRef, ReviewResult, MergeResult, CloseResult, SolutionProposal, TestCodeResult,
+    ]
+}

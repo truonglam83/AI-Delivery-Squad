@@ -1,0 +1,25 @@
+id: design-solution
+version: 1.0.0
+name: Thiết kế giải pháp kỹ thuật
+description: Tech Lead thiết kế kiến trúc, thành phần, mô hình dữ liệu, API và yêu cầu phi chức năng từ bộ yêu cầu đã duyệt.
+kind: llm
+inputs:
+  - {name: requirements, contract: RequirementsPackage, description: "Bộ yêu cầu đã qua G1"}
+  - {name: project, contract: ProjectConfig, description: "Thông tin dự án"}
+output: {contract: TechSpec, description: "Thiết kế kỹ thuật"}
+preconditions:
+  - Cổng G1 đã approved
+steps:
+  - {id: 1, action: "Xác định thành phần theo tầng fe, be, db, infra"}
+  - {id: 2, action: "Thiết kế mô hình dữ liệu và API endpoint đủ cho mọi AC"}
+  - {id: 3, action: "Ghi yêu cầu phi chức năng và rủi ro kỹ thuật"}
+rules: [tech_lead_rules, database_standards]
+knowledge: [architecture, common_errors]
+tools: [repo.read]
+checks:
+  - {id: SK-DSGN-01, method: schema, severity: blocker, description: "Output parse được thành TechSpec"}
+  - {id: SK-DSGN-02, method: llm, severity: blocker, evidence_required: true, description: "Mọi BR có chỗ hiện thực trong components, data_model hoặc api_endpoints"}
+  - {id: SK-DSGN-03, method: llm, severity: major, evidence_required: true, description: "Kiểu tiền tệ và thời gian tuân theo database_standards (DECIMAL, TIMESTAMPTZ)"}
+definition_of_done:
+  - Dev đọc spec biết code ở đâu và dữ liệu lưu thế nào
+failure: {max_attempts: 2, on_exhausted: escalate, escalate_to: lead}

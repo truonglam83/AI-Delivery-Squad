@@ -1,0 +1,19 @@
+id: publish-bugs
+version: 1.0.0
+name: Log bug lên GitHub
+description: Tạo GitHub issue loại bug cho từng bug tester đã xác nhận, link tới issue gốc.
+kind: deterministic
+implementation: src.workers.github_ops:publish_bugs
+inputs:
+  - {name: test_run, contract: TestRunResult, description: "Kết quả test có bug nháp"}
+output: {contract: BugIssueSet, description: "Bug issue đã tạo"}
+preconditions:
+  - Tester chọn có bug ở cổng G4
+steps:
+  - {id: 1, action: "Tạo issue cho từng bug với label type bug, status Todo, body link issue gốc"}
+tools: [github.create_issue]
+checks:
+  - {id: SK-PBUG-01, method: schema, severity: blocker, description: "Mỗi bug nháp có một issue"}
+definition_of_done:
+  - Bug issue nhắc tới issue gốc
+failure: {max_attempts: 3, on_exhausted: escalate, escalate_to: tester}

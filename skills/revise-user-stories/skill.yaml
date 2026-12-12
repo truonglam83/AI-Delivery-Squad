@@ -1,0 +1,27 @@
+id: revise-user-stories
+version: 1.0.0
+name: Sửa backlog theo phản biện
+description: BA sửa backlog theo objection của PM hoặc góp ý của người duyệt G1, bác bỏ có lý do những điểm không đồng ý.
+kind: llm
+inputs:
+  - {name: scope, contract: ScopeAnalysis, description: "Phạm vi"}
+  - {name: backlog, contract: StoryBacklog, description: "Backlog hiện tại"}
+  - {name: debate_log, contract: DebateLog, description: "Log debate, vòng cuối chứa objection cần xử lý"}
+  - {name: human_feedback, contract: GateDecision, required: false, description: "Góp ý của người duyệt G1 nếu quay lại từ cổng"}
+output: {contract: StoryBacklog, description: "Backlog đã sửa, kèm rebuttals"}
+steps:
+  - {id: 1, action: "Liệt kê objection vòng cuối và góp ý của người (nếu có)"}
+  - {id: 2, action: "Sửa story, AC, BR cho từng điểm đồng ý, giữ nguyên ID cũ"}
+  - {id: 3, action: "Ghi rebuttal có lý do cho điểm không đồng ý"}
+  - {id: 4, action: "Tự rà lại toàn bộ checklist của write-user-stories"}
+rules: [pm_rules, debate_rules]
+tools: []
+checks:
+  - {id: SK-REVS-01, method: schema, severity: blocker, description: "Output parse được thành StoryBacklog"}
+  - {id: SK-REVS-02, method: script, script: "src.checks.requirements:stories_cover_scope", severity: blocker, description: "Sau khi sửa vẫn phủ mọi REQ must/should"}
+  - {id: SK-REVS-03, method: llm, severity: blocker, evidence_required: true, description: "Mỗi objection vòng cuối hoặc được sửa hoặc có rebuttal, không bỏ sót"}
+  - {id: SK-REVS-04, method: llm, severity: blocker, evidence_required: true, description: "Góp ý của người duyệt luôn được làm theo, không được rebuttal"}
+definition_of_done:
+  - Không objection nào bị bỏ qua
+  - ID của story và AC cũ giữ nguyên để truy vết
+failure: {max_attempts: 2, on_exhausted: escalate, escalate_to: ba}

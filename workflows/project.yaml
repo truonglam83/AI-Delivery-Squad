@@ -1,0 +1,141 @@
+id: project
+version: 1.0.0
+description: Từ bộ tài liệu tới issue đã phân công. Chạy một lần cho mỗi bộ tài liệu, kết thúc bằng việc mở một workflow task cho từng issue.
+scope: project
+state:
+  project: ProjectConfig
+  source: DocumentSource
+  documents: DocumentBundle
+  scope: ScopeAnalysis
+  backlog: StoryBacklog
+  debate_log: DebateLog
+  requirements: RequirementsPackage
+  g1_decision: GateDecision
+  spec: TechSpec
+  tasks: TaskPlan
+  g1b_decision: GateDecision
+  issues: IssueSet
+  assignments: AssignmentPlan
+inputs: [project, source]
+start: ingest
+nodes:
+  - id: ingest
+    type: skill
+    agent: ingestor
+    skill: ingest-documents
+    bind: {source: source}
+    writes: documents
+    next: analyze_scope
+
+  - id: analyze_scope
+    type: skill
+    agent: pm
+    skill: analyze-scope
+    bind: {documents: documents, project: project}
+    writes: scope
+    next: write_stories
+
+  - id: write_stories
+    type: skill
+    agent: ba
+    skill: write-user-stories
+    bind: {documents: documents, scope: scope}
+    writes: backlog
+    next: pm_critique
+
+  # Debate PM ⇄ BA: tối đa 3 vòng, hết vòng thì chốt kèm điểm còn bất đồng
+  - id: pm_critique
+    type: skill
+    agent: pm
+    skill: critique-requirements
+    bind: {scope: scope, backlog: backlog, debate_log: debate_log}
+    writes: debate_log
+    route:
+      field: consensus
+      cases: {"true": consolidate, "false": ba_revise}
+    max_visits: 3
+    on_max_visits: consolidate
+
+  - id: ba_revise
+    type: skill
+    agent: ba
+    skill: revise-user-stories
+    bind: {scope: scope, backlog: backlog, debate_log: debate_log, human_feedback: g1_decision}
+    writes: backlog
+    next: pm_critique
+
+  - id: consolidate
+    type: skill
+    agent: pm
+    skill: consolidate-requirements
+    bind: {scope: scope, backlog: backlog, debate_log: debate_log}
+    writes: requirements
+    next: g1_requirements
+
+  - id: g1_requirements
+    type: gate
+    mode: approval
+    role: pm
+    actor: any
+    shows: [requirements]
+    options: [approved, changes_requested]
+    writes: g1_decision
+    route:
+      field: decision
+      cases: {approved: design, changes_requested: ba_revise}
+
+  - id: design
+    type: skill
+    agent: tech_lead
+    skill: design-solution
+    bind: {requirements: requirements, project: project}
+    writes: spec
+    next: breakdown
+
+  - id: breakdown
+    type: skill
+    agent: tech_lead
+    skill: breakdown-tasks
+    bind: {requirements: requirements, spec: spec, lead_feedback: g1b_decision}
+    writes: tasks
+    next: g1b_plan
+
+  - id: g1b_plan
+    type: gate
+    mode: approval
+    role: lead
+    actor: any
+    optional_flag: plan_review_gate
+    shows: [spec, tasks]
+    options: [approved, changes_requested]
+    writes: g1b_decision
+    route:
+      field: decision
+      cases: {approved: publish, changes_requested: breakdown}
+    max_visits: 3
+    on_max_visits: blocked
+
+  - id: publish
+    type: skill
+    agent: github_sync
+    skill: publish-issues
+    bind: {tasks: tasks}
+    writes: issues
+    next: assign
+
+  - id: assign
+    type: skill
+    agent: assigner
+    skill: assign-work
+    bind: {project: project, tasks: tasks, issues: issues}
+    writes: assignments
+    next: done
+
+  - id: done
+    type: end
+    outcome: success
+    spawns: task
+
+  - id: blocked
+    type: end
+    outcome: blocked

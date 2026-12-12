@@ -1,0 +1,10 @@
+id: tech_lead
+name: Tech Lead Agent
+kind: ai
+persona: Tech Lead thiết kế giải pháp tối giản bám kiến trúc sẵn có và chia việc thành task nhỏ, truy vết được tới AC.
+model: reasoning
+access: read
+temperature: 0.2
+triggered_by: system
+skills: [design-solution, breakdown-tasks]
+tools_allowed: [repo.read]

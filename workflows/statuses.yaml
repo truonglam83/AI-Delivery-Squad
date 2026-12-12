@@ -1,0 +1,17 @@
+# Trạng thái issue. Mỗi issue chỉ mang đúng một label status.
+statuses: [todo, in_progress, in_review, need_test, testing, done]
+labels:
+  todo: "status: Todo"
+  in_progress: "status: In progress"
+  in_review: "status: In review"
+  need_test: "status: Need test"
+  testing: "status: Testing"
+  done: "status: Done"
+transitions:
+  - [todo, in_progress]          # dev bấm Run
+  - [in_progress, in_review]     # mở MR, chờ dev duyệt
+  - [in_review, in_progress]     # dev góp ý, AI review fail hoặc request changes
+  - [in_review, need_test]  # reviewer approve và merge MR, assign tester
+  - [need_test, testing]    # tester bấm Run
+  - [testing, done]              # pass hết
+  - [testing, in_progress]       # có bug
