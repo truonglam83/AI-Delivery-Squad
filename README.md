@@ -6,6 +6,8 @@ Hệ thống tích hợp sẵn **Deterministic Input Ingestion** (xử lý văn 
 
 ---
 
+> **Quy tắc branch:** mọi task tách từ `develop`, PR về `develop`; mỗi ngày CI tự release `develop` vào `main`. Chi tiết: [docs/BRANCHING.md](docs/BRANCHING.md).
+
 ## 1. Mục tiêu & Đội ngũ Tác nhân (Squad Personas)
 
 - **Mục tiêu:** Tự động hóa quy trình delivery từ tài liệu nghiệp vụ thô (gõ tay, PRD dạng Word `.docx`, hoặc ma trận User Story dạng Excel `.xlsx`) cho tới khi hoàn thiện code đa tầng (FE, BE, Database Migration), vượt qua kiểm thử tự động (ISTQB, BVA) và kiểm duyệt tiêu chuẩn khắt khe (100 điểm).
