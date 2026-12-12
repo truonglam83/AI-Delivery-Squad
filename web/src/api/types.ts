@@ -108,7 +108,7 @@ export interface WorkflowDef {
 export type NodeState = 'pending' | 'running' | 'waiting' | 'done' | 'failed'
 export type RunStatus = 'idle' | 'running' | 'waiting' | 'done' | 'failed'
 
-/** Sub-agent do một agent sinh ra để làm song song (ví dụ Dev Agent tách backend, frontend, migration). */
+/** Sub-agent do một agent sinh ra để làm song song (ví dụ Dev Agent fullstack tách theo từng AC). */
 export interface SubAgent {
   id: string
   name: string

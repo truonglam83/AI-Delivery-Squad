@@ -116,9 +116,9 @@ const SCRIPTS: Record<string, NodeScript> = {
   },
   implement: {
     subagents: [
-      ['dev:backend', 'service + API, 9 test pass'],
-      ['dev:frontend', 'màn hình + form, 3 test pass'],
-      ['dev:migration', 'migration V/U, 2 test pass'],
+      ['dev:AC-01', 'happy path end-to-end, 6 test pass'],
+      ['dev:AC-02', 'giá trị biên, 5 test pass'],
+      ['dev:AC-03', 'đầu vào lỗi, 3 test pass'],
     ],
     durationMs: 7000,
     tokens: 16500,
