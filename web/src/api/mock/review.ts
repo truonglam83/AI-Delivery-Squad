@@ -59,7 +59,70 @@ export function buildReview(nodeId: string, i: Issue, p: ProjectConfig, run: Run
   const packet = buildPacket(nodeId, i, p, run)
   if (!packet) return packet
   const request = buildRequest(packet, i, p, run)
-  return request ? { ...packet, request } : packet
+  const full = request ? { ...packet, request } : packet
+  return { ...full, ...gitView(full, i, p, run) }
+}
+
+/** Nội dung đầy đủ đã được agent post lên git; workspace chỉ hiện tóm tắt + link. */
+function gitView(rv: ReviewPacket, i: Issue, p: ProjectConfig, run: RunState): Pick<ReviewPacket, 'summary' | 'links'> {
+  const web = p.webBase
+  const issueC = (k: number) => (web ? `${web}/issues/${i.number}#issuecomment-${i.number * 1000 + k}` : undefined)
+  const pr = rv.pullRequest
+  const prC = (k: number) => (pr?.url ? `${pr.url}#issuecomment-${pr.number * 1000 + k}` : undefined)
+  const files = pr?.url ? { label: `File đã đổi trên MR #${pr.number}`, url: `${pr.url}/files` } : undefined
+  const round = run.logs.filter((l) => l.nodeId === '_feedback').length
+  const first = (t?: string) => (t ?? '').split('\n').map((l) => l.trim()).filter((l) => l && !/^(dear|thanks|kết quả|nội dung|\(cc)/i.test(l) && !/^@?\w+$/.test(l))
+  switch (rv.gate) {
+    case 'g_solution_review': {
+      const s = rv.solution
+      return {
+        summary: [
+          `Hướng làm: ${s?.approach ?? ''}`,
+          `Phạm vi: ${rv.files?.length ?? 0} file, ảnh hưởng ${s?.impact === 'high' ? 'cao' : 'thấp'}; ${rv.testSpec?.length ?? 0} test case.`,
+          ...(s?.openQuestions.length ? [`Cần confirm: ${s.openQuestions.join(' ')}`] : []),
+        ],
+        links: [{ label: `Hướng xử lý trên issue #${i.number}`, url: issueC(1 + round) }],
+      }
+    }
+    case 'dev_fix':
+      return {
+        summary: first(rv.feedback).slice(0, 3),
+        links: [{ label: `Nhận xét của reviewer trên MR #${pr?.number}`, url: run.lastComment?.commentUrl ?? prC(10 + i.reviewRound) }, ...(files ? [files] : [])],
+      }
+    case 'g3_peer_review': {
+      const a = rv.aiReview
+      const im = rv.implementation
+      return {
+        summary: [
+          a ? `Review Agent: ${a.status === 'PASSED' ? 'đạt' : 'không đạt'} ${a.checklist.filter((c) => c.pass).length}/${a.checklist.length} mục, ${a.blockers.length} lỗi chặn, ${a.suggestions.length} gợi ý.` : '',
+          im ? `Test ${im.testPassed ? 'pass' : 'fail'}, thêm ${im.testsAdded.length} test, ${im.acEvidence.length} AC có bằng chứng.` : '',
+        ].filter(Boolean),
+        links: [{ label: `MR #${pr?.number} và review của agent`, url: prC(1) }, ...(files ? [files] : [])],
+      }
+    }
+    case 'tester_run':
+      return {
+        summary: [`${rv.testSpec?.length ?? 0} test case dạng spec (${[...new Set((rv.testSpec ?? []).map((c) => c.technique))].join(', ')}).`],
+        links: [{ label: `Test case trên issue #${i.number}`, url: issueC(20) }],
+      }
+    case 'g4_test_signoff': {
+      const ex = rv.testRun?.executions ?? []
+      const fail = ex.filter((e) => e.result !== 'pass')
+      return {
+        summary: [
+          `${ex.length - fail.length}/${ex.length} case pass${fail.length ? `; fail: ${fail.map((e) => `${e.caseId} ${e.title}`).join(', ')}` : ''}.`,
+          'Mỗi case có ảnh chụp khoanh chỗ test. Approve thì agent xuất file xlsx test case.',
+        ],
+        links: [{ label: `Báo cáo test trên issue #${i.number}`, url: issueC(30 + (i.bugRound ?? 0)) }],
+      }
+    }
+    case 'escalate':
+      return {
+        summary: [`Đã lặp ${rv.loops?.length ?? 0} vòng mà chưa qua. ${first(rv.feedback)[0] ?? ''}`.trim()],
+        links: [{ label: `Lịch sử trên issue #${i.number}`, url: issueC(40) }, ...(pr?.url ? [{ label: `MR #${pr.number}`, url: pr.url }] : [])],
+      }
+  }
+  return {}
 }
 
 /** Lời nhắn dev gửi người duyệt khi tới cổng (agent soạn thay), văn phong email nội bộ. */

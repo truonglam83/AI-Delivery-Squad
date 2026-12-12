@@ -162,7 +162,7 @@ export interface RunState {
   artifacts: Artifact[]
   logs: LogLine[]
   /** Toàn bộ nhận xét của lần Submit gần nhất (GateDecision.comment) */
-  lastComment?: { gate: string; actor: string; text: string }
+  lastComment?: { gate: string; actor: string; text: string; /** comment agent đã post lên git khi Submit */ commentUrl?: string }
   /** Nội dung người cần duyệt ở cổng đang chờ (theo `shows:` của node trong workflows/task.yaml). */
   review?: ReviewPacket
 }
@@ -216,6 +216,10 @@ export interface ReviewPacket {
   gate: string
   /** Một câu: bạn cần kiểm tra gì ở cổng này */
   ask: string
+  /** Tóm tắt 2-3 dòng hiện trong workspace; nội dung đầy đủ agent đã post lên git */
+  summary?: string[]
+  /** Link tới comment / MR trên git nơi có nội dung đầy đủ */
+  links?: { label: string; url?: string }[]
   /** H4: SolutionProposal */
   solution?: { approach: string; impact: 'low' | 'high'; impactReasons: string[]; openQuestions: string[] }
   /** H4: file sẽ đổi; H5/H6: file đã đổi kèm diff */

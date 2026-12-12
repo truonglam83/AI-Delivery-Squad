@@ -36,7 +36,7 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v9'
+const VERSION = 'v10'
 const HOUR = 3600_000
 
 interface DB {
@@ -765,9 +765,13 @@ class MockEngine implements WorkspaceApi {
       if (!allowedAt(nodeId).includes(parsed)) throw new Error(`Cổng này không nhận "${parsed}"`)
       decision = parsed
       comment = (nodeId === 'g4_test_signoff' && text.match(/^\s*-?\s*Bug:\s*(.+)$/m)?.[1]) || decisionSummary(text) || undefined
-      this.log(n, nodeId, `${actor} submit nhận xét: ${text.split('\n')[0].trim()} (${text.split('\n').length} dòng, lưu ở GateDecision.comment)`)
+      const i = this.issue(n)
+      const onMr = (nodeId === 'g3_peer_review') && i.prNumber
+      const base = this.project.webBase
+      const commentUrl = base ? (onMr ? `${base}/pull/${i.prNumber}#issuecomment-${i.prNumber! * 1000 + 10 + i.reviewRound}` : `${base}/issues/${n}#issuecomment-${n * 1000 + 50 + run.logs.length}`) : undefined
+      this.log(n, nodeId, `${actor} submit nhận xét: ${text.split('\n')[0].trim()}. Agent đã post lên ${onMr ? `MR #${i.prNumber}` : `issue #${n}`}${commentUrl ? `: ${commentUrl}` : ''}`)
+      run.lastComment = { gate: nodeId, actor, text: text.split(/^\s*Nội dung:\s*$/m)[1]?.trim() ?? text, commentUrl }
     }
-    if (text && text.includes('\n')) run.lastComment = { gate: nodeId, actor, text: text.split(/^\s*Nội dung:\s*$/m)[1]?.trim() ?? text }
     this.gate(n, nodeId, decision, actor, comment)
   }
   async checkGate(n: number, nodeId: string, actor: string) {

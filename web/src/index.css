@@ -353,3 +353,4 @@ button.shot img { width: 200px; display: block; border-radius: 6px; }
 ol.steps { margin: 0; padding-left: 16px; }
 pre.feedback { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 13px; padding: 10px 12px; border-radius: 6px; background: var(--wait-soft); color: var(--text); }
 pre.feedback.request { background: var(--accent-soft, rgba(37,99,235,.08)); }
+.rv-summary { margin: 8px 0 12px; padding-left: 20px; line-height: 1.6; }
