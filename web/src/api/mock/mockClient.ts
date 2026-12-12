@@ -1,7 +1,12 @@
 import type {
   Artifact,
-  CreateWorkspaceInput,
+  ConnectInput,
+  EnableRepoInput,
   GateDecision,
+  GitConnection,
+  Member,
+  RepoEntry,
+  SshKeyInfo,
   GeneratedKey,
   Issue,
   LogLine,
@@ -9,7 +14,6 @@ import type {
   PreviewSession,
   ProjectConfig,
   ProjectRun,
-  RepoCheck,
   RunEvent,
   RunState,
   Status,
@@ -20,7 +24,7 @@ import type {
 import { looksLikePrivateKey, parseRepoUrl } from '../repoUrl'
 import { AGENT_MODELS, TASK_WORKFLOW } from '../workflow'
 import { store } from '../../state/store'
-import { PROJECT, PROJECT_HR, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RUNS, type SeedIssue } from './data'
+import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RUNS, type SeedIssue } from './data'
 
 /**
  * Mock backend chạy hoàn toàn trong trình duyệt.
@@ -29,7 +33,7 @@ import { PROJECT, PROJECT_HR, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RUNS, ty
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v2'
+const VERSION = 'v4'
 const HOUR = 3600_000
 
 interface DB {
@@ -86,7 +90,7 @@ const SCRIPTS: Record<string, NodeScript> = {
       },
     ],
   },
-  plan_change: {
+  propose_solution: {
     durationMs: 3500,
     tokens: 6100,
     logs: (i, r, p) => {
@@ -94,18 +98,13 @@ const SCRIPTS: Record<string, NodeScript> = {
       return [
         `git clone ${p.repoUrl} (SSH key của workspace)`,
         `Đọc issue #${i.number}: ${i.title}`,
-        ...(fb ? [`Góp ý cần xử lý: ${fb.text}`] : []),
+        ...(fb ? [`Góp ý của Lead cần xử lý: ${fb.text}`] : []),
         'Đọc code liên quan (chỉ đọc)',
-        'Lập kế hoạch: 3 file, impact thấp',
+        'Đề xuất hướng xử lý: 3 file, impact thấp, 2 phương án, chọn phương án A',
       ]
     },
-    summary: () => 'Kế hoạch 3 file, impact thấp',
-    artifacts: () => [{ kind: 'spec', title: 'Kế hoạch thay đổi', body: 'app/services/*.py\napp/api/routes.py\ntests/*\nImpact: low' }],
-  },
-  plan_checkpoint: {
-    durationMs: 600,
-    logs: () => ['Impact thấp: tự qua checkpoint, không cần reviewer'],
-    summary: () => 'Tự qua (impact thấp)',
+    summary: () => 'SolutionProposal: 3 file, impact thấp',
+    artifacts: () => [{ kind: 'spec', title: 'Đề xuất hướng xử lý (SolutionProposal)', body: 'Phương án A (chọn): sửa service + route, thêm test\nPhương án B: tách module mới (tốn hơn)\nFile: app/services/*.py, app/api/routes.py, tests/*\nImpact: low · Rủi ro: thấp' }],
   },
   write_tests: {
     durationMs: 3500,
@@ -141,8 +140,13 @@ const SCRIPTS: Record<string, NodeScript> = {
   },
   open_pr: {
     durationMs: 1500,
-    logs: (i, _r, p) => [`git push origin ${i.branch} (SSH key của workspace)`, `Mở PR vào ${p.defaultBranch}: Closes #${i.number}`, 'Đổi label: status: In review'],
-    summary: (i) => `PR #${i.prNumber}`,
+    logs: (i, _r, p) => [
+      `git push origin ${i.branch} (SSH key của workspace)`,
+      `Mở MR vào ${p.defaultBranch}: Closes #${i.number}`,
+      `Assign dev ${i.assignee} vào MR`,
+      'Đổi label: status: In review',
+    ],
+    summary: (i) => `MR #${i.prNumber}, assign ${i.assignee}`,
     artifacts: (i, _r, p) => [{ kind: 'pr', title: `PR #${i.prNumber} · ${i.branch}`, url: web(p, `pull/${i.prNumber}`) }],
   },
   review_ai: {
@@ -171,10 +175,15 @@ const SCRIPTS: Record<string, NodeScript> = {
       },
     ],
   },
+  request_review: {
+    durationMs: 1000,
+    logs: (i) => ['Review Agent đạt, thêm reviewer người', `Add reviewer ${i.reviewer} vào MR #${i.prNumber}`],
+    summary: (i) => `Reviewer: ${i.reviewer}`,
+  },
   merge: {
     durationMs: 1500,
-    logs: (i, _r, p) => [`PR #${i.prNumber} được ${i.reviewer} approve`, `Squash merge vào ${p.defaultBranch}`, 'Đổi label: status: Ready for test', `Thông báo tester ${i.tester}`],
-    summary: (i) => `Merge PR #${i.prNumber}`,
+    logs: (i, _r, p) => [`MR #${i.prNumber} được ${i.reviewer} approve`, `Squash merge vào ${p.defaultBranch}`, 'Đổi label: status: Need test', `Assign tester ${i.tester} trên GitHub`],
+    summary: (i) => `Merge MR #${i.prNumber}, assign tester ${i.tester}`,
   },
   run_tests: {
     subagents: [
@@ -208,7 +217,8 @@ const SCRIPTS: Record<string, NodeScript> = {
 const iso = (t: number) => new Date(t).toISOString()
 const node = (id: string) => TASK_WORKFLOW.nodes.find((x) => x.id === id)
 const nodeLabel = (id: string) => node(id)?.label ?? id
-const DEV_CHAIN = ['dev_run', 'plan_change', 'plan_checkpoint', 'write_tests', 'implement', 'g2_dev_accept', 'open_pr', 'review_ai', 'g3_peer_review', 'merge', 'tester_run', 'run_tests', 'g4_test_signoff', 'close', 'done']
+const DEV_CHAIN = ['dev_run', 'propose_solution', 'g_solution_review', 'write_tests', 'implement', 'open_pr', 'g2_dev_accept', 'review_ai', 'request_review', 'g3_peer_review', 'merge', 'tester_run', 'run_tests', 'g4_test_signoff', 'close', 'done']
+const FIX_CHAIN = ['implement', 'open_pr', 'g2_dev_accept', 'review_ai', 'request_review', 'g3_peer_review']
 const TEST_CHAIN = ['tester_run', 'run_tests', 'g4_test_signoff', 'close', 'done']
 
 function freshRun(n: number): RunState {
@@ -282,13 +292,14 @@ class MockEngine implements WorkspaceApi {
       reviewRound: 0,
       bugRound: 0,
       needsLead: false,
+      testerAssigned: false,
       description: s.description,
     }
     this.db.issues.push(issue)
     this.db.runs[s.number] = freshRun(s.number)
     this.syncLabels(issue)
     const order = ['todo', 'dev_running', 'g2', 'g3', 'ready', 'qa_running', 'g4', 'done']
-    const steps = order.indexOf(s.phase === 'bug_wait' ? 'g4' : s.phase)
+    const steps = s.phase === 'solution' ? 1 : order.indexOf(s.phase === 'bug_wait' ? 'g4' : s.phase)
     const tick = Math.max(changed - created, HOUR) / (steps + 2)
     this.vclock = created
     const adv = () => (this.vclock! += tick)
@@ -298,14 +309,19 @@ class MockEngine implements WorkspaceApi {
     if (steps >= 1) {
       adv()
       if (s.phase === 'dev_running') {
+        this.vclock = changed - 8 * 60_000
+        this.trigger(n, 'dev_run', false)
         this.vclock = changed - 5 * 60_000
-        this.trigger(n, 'dev_run', false, 'implement')
-      } else this.trigger(n, 'dev_run', false)
+        this.gate(n, 'g_solution_review', 'approve', this.lead ?? s.assignee, undefined, 'implement')
+      } else {
+        if (s.phase === 'solution') this.vclock = changed
+        this.trigger(n, 'dev_run', false)
+        if (s.phase !== 'solution') { adv(); this.gate(n, 'g_solution_review', 'approve', this.lead ?? s.assignee) }
+      }
     }
     for (let k = 0; k < (s.reviewRound ?? 0) && steps >= 3; k++) {
       adv(); this.gate(n, 'g2_dev_accept', 'approve', s.assignee)
       adv(); this.gate(n, 'g3_peer_review', 'reject', s.reviewer, 'Thiếu test cho trường hợp thu nhập = 0')
-      adv(); this.trigger(n, 'dev_run', false)
     }
     if (steps >= 3) { adv(); this.gate(n, 'g2_dev_accept', 'approve', s.assignee) }
     if (steps >= 4) { adv(); this.gate(n, 'g3_peer_review', 'approve', s.reviewer) }
@@ -455,22 +471,24 @@ class MockEngine implements WorkspaceApi {
         }
         if (i.status === 'Todo') this.wait(n, 'dev_run', i.assignee, 'Chờ dev bấm Run Dev Agent')
         return
-      case 'plan_change':
-        return 'plan_checkpoint'
-      case 'plan_checkpoint':
-        return 'write_tests'
+      case 'propose_solution':
+        this.wait(n, 'g_solution_review', this.lead, 'Chờ Lead duyệt hướng xử lý (H4)')
+        return
       case 'write_tests':
         return 'implement'
       case 'implement':
-        this.wait(n, 'g2_dev_accept', i.assignee, 'Chờ dev duyệt code do Dev Agent sinh (G2)')
-        return
+        return 'open_pr'
       case 'open_pr':
-        return 'review_ai'
+        this.wait(n, 'g2_dev_accept', i.assignee, 'Chờ dev được assign duyệt MR (H5)')
+        return
       case 'review_ai':
-        this.wait(n, 'g3_peer_review', i.reviewer, 'Chờ reviewer duyệt PR (G3)')
+        return 'request_review'
+      case 'request_review':
+        this.wait(n, 'g3_peer_review', i.reviewer, 'Chờ reviewer duyệt và merge MR (H6)')
         return
       case 'merge':
-        this.wait(n, 'tester_run', i.tester, 'Chờ tester bấm Run QA Runner')
+        i.testerAssigned = true
+        this.wait(n, 'tester_run', i.tester, 'Chờ tester bấm Run QA Runner (H7)')
         return
       case 'run_tests':
         this.wait(n, 'g4_test_signoff', i.tester, 'Chờ tester xác nhận kết quả (G4)')
@@ -546,7 +564,7 @@ class MockEngine implements WorkspaceApi {
     const actor = nodeId === 'dev_run' ? i.assignee : i.tester
     this.gateStep(n, nodeId, actor ?? '?', nodeId === 'dev_run' ? 'Run Dev Agent' : 'Run QA Runner')
     this.setStatus(i, nodeId === 'dev_run' ? 'In progress' : 'Testing')
-    this.chain(n, nodeId === 'dev_run' ? 'plan_change' : 'run_tests', live, stopAt)
+    this.chain(n, nodeId === 'dev_run' ? 'propose_solution' : 'run_tests', live, stopAt)
   }
 
   private markBugWait(i: Issue, bugNumber: number, reason: string) {
@@ -564,25 +582,29 @@ class MockEngine implements WorkspaceApi {
     this.syncLabels(i)
   }
 
-  private gate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string) {
+  private gate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string, stopAt?: string) {
     const i = this.issue(n)
     const run = this.db.runs[n]
     if (run.currentNode !== nodeId || run.status !== 'waiting') throw new Error('Cổng này không còn chờ duyệt')
     const live = this.vclock === undefined
 
-    if (nodeId === 'g2_dev_accept') {
+    if (nodeId === 'g_solution_review') {
+      this.gateStep(n, nodeId, actor, decision === 'approve' ? 'Duyệt hướng xử lý' : `Yêu cầu đổi hướng: ${comment ?? ''}`)
+      if (decision !== 'approve') this.log(n, '_feedback', comment || 'Đổi hướng xử lý')
+      this.chain(n, decision === 'approve' ? 'write_tests' : 'propose_solution', live, stopAt)
+    } else if (nodeId === 'g2_dev_accept') {
       if (decision === 'approve') {
-        this.gateStep(n, nodeId, actor, 'Accept code')
-        this.chain(n, 'open_pr', live)
+        this.gateStep(n, nodeId, actor, 'Duyệt code trên MR')
+        this.chain(n, 'review_ai', live)
       } else {
         this.gateStep(n, nodeId, actor, `Yêu cầu sửa: ${comment ?? ''}`)
-        run.nodeStates[nodeId] = 'pending'
+        for (const id of FIX_CHAIN) run.nodeStates[id] = 'pending'
         this.log(n, '_feedback', comment || 'Sửa lại theo góp ý')
         this.chain(n, 'implement', live)
       }
     } else if (nodeId === 'g3_peer_review') {
       if (decision === 'approve') {
-        this.gateStep(n, nodeId, actor, 'Approve PR')
+        this.gateStep(n, nodeId, actor, 'Approve và merge MR')
         this.chain(n, 'merge', live)
       } else {
         this.gateStep(n, nodeId, actor, `Request changes: ${comment ?? ''}`)
@@ -592,14 +614,18 @@ class MockEngine implements WorkspaceApi {
         if (i.reviewRound > this.project.loopLimit) {
           i.needsLead = true
           this.wait(n, 'escalate', this.lead, `Review lặp quá ${this.project.loopLimit} lần, chờ Lead quyết định`)
-        } else this.wait(n, 'dev_run', i.assignee, `Reviewer yêu cầu sửa (lần ${i.reviewRound}). Bấm Run để Dev Agent sửa`)
+        } else {
+          for (const id of FIX_CHAIN) run.nodeStates[id] = 'pending'
+          this.chain(n, 'implement', live)
+        }
         this.syncLabels(i)
       }
     } else if (nodeId === 'escalate') {
       if (decision === 'approve') {
         this.gateStep(n, nodeId, actor, `Cho chạy tiếp${comment ? ': ' + comment : ''}`)
         i.needsLead = false
-        this.wait(n, 'dev_run', i.assignee, 'Lead cho chạy tiếp. Bấm Run để Dev Agent sửa')
+        for (const id of FIX_CHAIN) run.nodeStates[id] = 'pending'
+        this.chain(n, 'implement', live)
       } else {
         this.gateStep(n, nodeId, actor, `Dừng: ${comment ?? ''}`)
         run.nodeStates['blocked'] = 'done'
@@ -641,6 +667,7 @@ class MockEngine implements WorkspaceApi {
       reviewRound: 0,
       bugRound: 0,
       needsLead: false,
+      testerAssigned: false,
       description: `Phát hiện khi test #${parent.number}. ${reason}`,
     }
     this.db.issues.push(bug)
@@ -654,15 +681,15 @@ class MockEngine implements WorkspaceApi {
     return bug
   }
 
-  /** Bug con Done: nếu không còn bug mở, issue gốc về Ready for test để tester chạy lại toàn bộ. */
+  /** Bug con Done: nếu không còn bug mở, issue gốc về Need test để tester chạy lại toàn bộ. */
   private onBugDone(parentNumber: number) {
     const p = this.db.issues.find((x) => x.number === parentNumber)
     if (!p || p.status === 'Done') return
     if (this.db.issues.some((b) => b.parent === parentNumber && b.status !== 'Done')) return
     const run = this.db.runs[parentNumber]
     for (const id of TEST_CHAIN) run.nodeStates[id] = 'pending'
-    this.setStatus(p, 'Ready for test')
-    this.log(parentNumber, 'log_bugs', 'Mọi bug con đã Done, chuyển Ready for test để test lại')
+    this.setStatus(p, 'Need test')
+    this.log(parentNumber, 'log_bugs', 'Mọi bug con đã Done, chuyển Need test để test lại')
     this.wait(parentNumber, 'tester_run', p.tester, 'Bug đã sửa xong. Chờ tester chạy lại toàn bộ test case')
     this.syncLabels(p)
     this.emit(parentNumber)
@@ -700,6 +727,20 @@ class MockEngine implements WorkspaceApi {
     const nodeId = run.currentNode === 'tester_run' ? 'tester_run' : 'dev_run'
     this.trigger(n, nodeId, true)
   }
+  async setReviewer(n: number, reviewer: string, actor: string) {
+    const i = this.issue(n)
+    if (actor !== i.assignee) throw new Error('Chỉ dev được giao mới đổi reviewer')
+    if (reviewer === i.assignee) throw new Error('Reviewer phải khác người code')
+    if (this.db.runs[n].nodeStates['g3_peer_review'] === 'done') throw new Error('MR đã được review xong')
+    const old = i.reviewer
+    i.reviewer = reviewer
+    const run = this.db.runs[n]
+    if (run.currentNode === 'g3_peer_review' && run.status === 'waiting') {
+      run.waitingFor = reviewer
+      this.log(n, 'request_review', `Đổi reviewer ${old} → ${reviewer}, request review lại trên MR`)
+    } else this.log(n, 'request_review', `Dev đổi reviewer dự kiến ${old} → ${reviewer}`)
+    this.emit(n)
+  }
   async decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string) {
     const run = this.db.runs[n]
     if (run.waitingFor && run.waitingFor !== actor) throw new Error(`Chỉ ${run.waitingFor} được duyệt cổng này`)
@@ -727,7 +768,7 @@ class MockEngine implements WorkspaceApi {
 
   async startPreview(n: number) {
     const i = this.issue(n)
-    const merged = ['Ready for test', 'Testing', 'Done'].includes(i.status)
+    const merged = ['Need test', 'Testing', 'Done'].includes(i.status)
     const branch = merged ? this.project.defaultBranch : (i.branch ?? branchOf(i))
     const pv = this.project.preview
     const port = pv.port + (n % 100)
@@ -804,14 +845,20 @@ class MockEngine implements WorkspaceApi {
   }
 }
 
-/* ---------- Danh sách workspace ---------- */
+/* ---------- Kết nối git + danh sách repo + workspace ---------- */
 
-const REG_KEY = `ads-workspaces-${VERSION}`
+const REG_KEY = `ads-registry-${VERSION}`
 
 interface StoredWorkspace {
   ws: Workspace
   project: ProjectConfig
   sample?: 'tax' | 'hr'
+}
+
+interface RegistryState {
+  connection?: GitConnection
+  repos: RepoEntry[]
+  workspaces: StoredWorkspace[]
 }
 
 const fakeKey = (seed: string): GeneratedKey => {
@@ -826,51 +873,76 @@ const fakeKey = (seed: string): GeneratedKey => {
   }
 }
 
-function sampleWorkspaces(): StoredWorkspace[] {
-  const mk = (p: ProjectConfig, sample: 'tax' | 'hr', daysAgo: number): StoredWorkspace => {
-    const k = fakeKey(p.id)
-    const parsed = parseRepoUrl(p.repoUrl)!
-    const at = iso(Date.now() - daysAgo * 24 * HOUR)
-    return {
-      sample,
-      project: p,
-      ws: {
-        id: p.id,
-        name: p.name,
-        repo: p.repo,
-        repoUrl: p.repoUrl,
-        host: parsed.host,
-        webBase: p.webBase,
-        defaultBranch: p.defaultBranch,
-        sshKey: { type: k.type, fingerprint: k.fingerprint, publicKey: k.publicKey, source: 'generated', addedAt: at },
-        createdAt: at,
-        createdBy: 'tom',
-        members: p.members,
-      },
-    }
+/** Repo mẫu mà "API" của org demo-org trả về. */
+const SAMPLE_REPOS: Omit<RepoEntry, 'sshUrl' | 'webUrl'>[] = [
+  { fullName: 'demo-org/tax-calculator', description: 'Tính thuế TNCN', defaultBranch: 'main', private: true, sshAccess: true, canWrite: true, collaborators: TEAM.map((m) => m.login) },
+  { fullName: 'demo-org/hr-portal', description: 'Cổng nhân sự', defaultBranch: 'develop', private: true, sshAccess: true, canWrite: true, collaborators: ['tom', 'an', 'chi', 'em'] },
+  { fullName: 'demo-org/warehouse', description: 'Quản lý kho', defaultBranch: 'main', private: true, sshAccess: true, canWrite: true, collaborators: ['tom', 'an', 'binh', 'dung'] },
+  { fullName: 'demo-org/mobile-app', description: 'App di động', defaultBranch: 'main', private: true, sshAccess: true, canWrite: false, collaborators: ['tom', 'chi', 'em'] },
+  { fullName: 'demo-org/legacy-erp', description: 'ERP cũ', defaultBranch: 'master', private: true, sshAccess: false, canWrite: false, collaborators: ['tom', 'binh'] },
+  { fullName: 'demo-org/website', description: 'Website công ty', defaultBranch: 'main', private: false, sshAccess: true, canWrite: true, collaborators: ['tom', 'giang'] },
+]
+
+function toRepo(r: Omit<RepoEntry, 'sshUrl' | 'webUrl'>, host = 'github.com'): RepoEntry {
+  return { ...r, sshUrl: `git@${host}:${r.fullName}.git`, webUrl: `https://${host}/${r.fullName}` }
+}
+
+function makeWorkspace(project: ProjectConfig, key: SshKeyInfo, createdBy: string, at: string): Workspace {
+  const parsed = parseRepoUrl(project.repoUrl)!
+  return {
+    id: project.id,
+    name: project.name,
+    repo: project.repo,
+    repoUrl: project.repoUrl,
+    host: parsed.host,
+    webBase: project.webBase,
+    defaultBranch: project.defaultBranch,
+    sshKey: key,
+    createdAt: at,
+    createdBy,
+    members: project.members,
   }
-  return [mk(PROJECT, 'tax', 15), mk(PROJECT_HR, 'hr', 7)]
+}
+
+function sampleState(): RegistryState {
+  const at = iso(Date.now() - 15 * 24 * HOUR)
+  const k = fakeKey('demo-org')
+  const sshKey: SshKeyInfo = { type: k.type, fingerprint: k.fingerprint, publicKey: k.publicKey, source: 'generated', addedAt: at }
+  const repos = SAMPLE_REPOS.map((r) => toRepo(r))
+  const ws: StoredWorkspace[] = [
+    { sample: 'tax', project: PROJECT, ws: makeWorkspace(PROJECT, sshKey, 'tom', at) },
+    { sample: 'hr', project: PROJECT_HR, ws: makeWorkspace(PROJECT_HR, sshKey, 'tom', iso(Date.now() - 7 * 24 * HOUR)) },
+  ]
+  for (const w of ws) {
+    const r = repos.find((x) => x.fullName === w.project.repo)
+    if (r) r.workspaceId = w.ws.id
+  }
+  return {
+    connection: { provider: 'github', mode: 'app', account: 'demo-org', sshKey, connectedAt: at, connectedBy: 'tom', lastSyncAt: iso(Date.now() - 2 * HOUR) },
+    repos,
+    workspaces: ws,
+  }
 }
 
 class MockRegistry implements WorkspaceRegistry {
-  private list: StoredWorkspace[]
+  private st: RegistryState
   private engines = new Map<string, MockEngine>()
   private keys = new Map<string, GeneratedKey>()
 
   constructor() {
     const raw = store.get(REG_KEY)
-    this.list = raw ? (JSON.parse(raw) as StoredWorkspace[]) : sampleWorkspaces()
+    this.st = raw ? (JSON.parse(raw) as RegistryState) : sampleState()
     this.save()
   }
 
   private save() {
-    store.set(REG_KEY, JSON.stringify(this.list))
+    store.set(REG_KEY, JSON.stringify(this.st))
   }
 
   private engine(id: string) {
     let e = this.engines.get(id)
     if (!e) {
-      const s = this.list.find((x) => x.ws.id === id)
+      const s = this.st.workspaces.find((x) => x.ws.id === id)
       if (!s) throw new Error(`Không có workspace "${id}"`)
       const seeds = s.sample === 'tax' ? SEED_ISSUES : s.sample === 'hr' ? SEED_ISSUES_HR : []
       const runs = s.sample === 'tax' ? SEED_PROJECT_RUNS : []
@@ -880,70 +952,125 @@ class MockRegistry implements WorkspaceRegistry {
     return e
   }
 
-  async listWorkspaces() {
-    return this.list.map((s) => ({ ...s.ws, stats: this.engine(s.ws.id).stats() }))
+  private withStats(w: Workspace): Workspace {
+    return { ...w, stats: this.engine(w.id).stats() }
   }
-  async getWorkspace(id: string) {
-    const s = this.list.find((x) => x.ws.id === id)
-    return s && { ...s.ws, stats: this.engine(id).stats() }
+
+  async getConnection() {
+    return this.st.connection && { ...this.st.connection }
   }
   async generateKey() {
     const k = fakeKey(String(Date.now()))
     this.keys.set(k.keyId, k)
     return k
   }
-  async checkRepo(repoUrl: string, key: { keyId?: string; sshPrivateKey?: string }): Promise<RepoCheck> {
-    await new Promise((r) => setTimeout(r, 700))
-    const parsed = parseRepoUrl(repoUrl)
-    if (!parsed) return { ok: false, message: 'URL phải là dạng SSH, ví dụ git@github.com:owner/repo.git' }
-    if (!key.keyId && !key.sshPrivateKey) return { ok: false, message: 'Cần SSH key để kết nối repo' }
-    if (key.sshPrivateKey && !looksLikePrivateKey(key.sshPrivateKey)) return { ok: false, message: 'Private key không đúng định dạng OpenSSH/PEM' }
-    if (this.list.some((s) => s.ws.repoUrl === repoUrl.trim())) return { ok: false, message: 'Repo này đã có workspace' }
-    return { ok: true, message: `Kết nối được ${parsed.host}:${parsed.path}, có quyền ghi (mô phỏng git ls-remote)`, defaultBranch: 'main', canWrite: true }
+  async connect(input: ConnectInput) {
+    await new Promise((r) => setTimeout(r, 800))
+    if (!input.account.trim()) throw new Error('Cần tên org hoặc user')
+    if (input.mode === 'token' && !(input.token ?? '').trim()) throw new Error('Cần access token để liệt kê repo')
+    if (!input.keyId && !input.sshPrivateKey) throw new Error('Cần SSH key để agent clone và push')
+    if (input.sshPrivateKey && !looksLikePrivateKey(input.sshPrivateKey)) throw new Error('Private key không đúng định dạng OpenSSH/PEM')
+    const k = (input.keyId && this.keys.get(input.keyId)) || fakeKey(input.account)
+    const now = iso(Date.now())
+    const host = input.provider === 'gitlab' ? 'gitlab.com' : 'github.com'
+    this.st.connection = {
+      provider: input.provider,
+      mode: input.mode,
+      account: input.account.trim(),
+      tokenHint: input.token ? input.token.trim().slice(-4) : undefined,
+      sshKey: { type: k.type, fingerprint: k.fingerprint, publicKey: k.publicKey, source: input.keyId ? 'generated' : 'uploaded', addedAt: now },
+      connectedAt: now,
+      connectedBy: 'tom',
+      lastSyncAt: now,
+    }
+    // Giữ workspace đã bật; repo lấy lại theo account (mock: đổi owner của repo mẫu)
+    const enabled = new Map(this.st.repos.filter((r) => r.workspaceId).map((r) => [r.fullName, r.workspaceId]))
+    this.st.repos = SAMPLE_REPOS.map((r) => {
+      const fullName = `${input.account.trim()}/${r.fullName.split('/')[1]}`
+      return { ...toRepo({ ...r, fullName }, host), workspaceId: enabled.get(fullName) }
+    })
+    this.save()
+    return { ...this.st.connection }
   }
-  async createWorkspace(input: CreateWorkspaceInput) {
-    if (!input.name.trim()) throw new Error('Cần tên workspace')
-    const check = await this.checkRepo(input.repoUrl, input)
-    if (!check.ok) throw new Error(check.message)
-    const parsed = parseRepoUrl(input.repoUrl)!
-    let id = slug(input.name) || slug(parsed.path.split('/').pop() ?? '') || 'workspace'
-    while (this.list.some((s) => s.ws.id === id)) id += '-2'
-    const gen = input.keyId ? this.keys.get(input.keyId) : undefined
-    const k = gen ?? fakeKey(input.repoUrl)
+  async syncRepos() {
+    await new Promise((r) => setTimeout(r, 600))
+    if (this.st.connection) this.st.connection.lastSyncAt = iso(Date.now())
+    this.save()
+    return this.st.repos.map((r) => ({ ...r }))
+  }
+  async listRepos(login: string) {
+    return this.st.repos.filter((r) => r.collaborators.includes(login)).map((r) => ({ ...r }))
+  }
+  async listWorkspaces(login: string) {
+    return this.st.workspaces
+      .filter((s) => this.st.repos.find((r) => r.workspaceId === s.ws.id)?.collaborators.includes(login) ?? s.ws.members.some((m) => m.login === login))
+      .map((s) => this.withStats(s.ws))
+  }
+  async getWorkspace(id: string) {
+    const s = this.st.workspaces.find((x) => x.ws.id === id)
+    return s && this.withStats(s.ws)
+  }
+  private isPm(login: string) {
+    return TEAM.find((m) => m.login === login)?.roles.includes('pm') ?? false
+  }
+  private checkMembers(members: Member[], collaborators?: string[]) {
+    if (!members.some((m) => m.roles.includes('dev'))) throw new Error('Cần ít nhất một Dev')
+    if (!members.some((m) => m.roles.includes('pm'))) throw new Error('Cần ít nhất một PM')
+    const bad = collaborators && members.find((m) => !collaborators.includes(m.login))
+    if (bad) throw new Error(`${bad.login} không có quyền trên repo`)
+  }
+  async updateMembers(id: string, members: Member[], actor: string) {
+    const s = this.st.workspaces.find((x) => x.ws.id === id)
+    if (!s) throw new Error('Không có workspace này')
+    if (s.ws.createdBy !== actor) throw new Error('Chỉ PM tạo workspace mới được sửa role')
+    const kept = members.filter((m) => m.roles.length > 0)
+    this.checkMembers(kept, this.st.repos.find((r) => r.workspaceId === id)?.collaborators)
+    s.project.members = kept
+    s.ws.members = kept
+    this.save()
+    return this.withStats(s.ws)
+  }
+  async enableRepo(input: EnableRepoInput, actor: string) {
+    if (!this.isPm(actor)) throw new Error('Chỉ PM được bật workspace')
+    const conn = this.st.connection
+    if (!conn) throw new Error('Chưa kết nối git')
+    const repo = this.st.repos.find((r) => r.fullName === input.fullName)
+    if (!repo) throw new Error('Không có repo này trong danh sách')
+    if (!repo.sshAccess) throw new Error('SSH key của hệ thống chưa vào được repo này')
+    if (repo.workspaceId) throw new Error('Repo đã có workspace')
+    this.checkMembers(input.members, repo.collaborators)
+    let id = slug(repo.fullName.split('/')[1]) || 'workspace'
+    while (this.st.workspaces.some((s) => s.ws.id === id)) id += '-2'
     const project: ProjectConfig = {
       id,
-      name: input.name.trim(),
-      repo: parsed.path,
-      repoUrl: input.repoUrl.trim(),
-      webBase: parsed.webBase,
-      defaultBranch: input.defaultBranch.trim() || 'main',
+      name: input.name?.trim() || repo.description || repo.fullName,
+      repo: repo.fullName,
+      repoUrl: repo.sshUrl,
+      webBase: repo.webUrl,
+      defaultBranch: repo.defaultBranch,
       loopLimit: 3,
       preview: input.preview,
       members: input.members,
     }
-    const ws: Workspace = {
-      id,
-      name: project.name,
-      repo: project.repo,
-      repoUrl: project.repoUrl,
-      host: parsed.host,
-      webBase: parsed.webBase,
-      defaultBranch: project.defaultBranch,
-      sshKey: { type: k.type, fingerprint: k.fingerprint, publicKey: k.publicKey, source: gen ? 'generated' : 'uploaded', addedAt: iso(Date.now()) },
-      createdAt: iso(Date.now()),
-      createdBy: input.members.find((m) => m.roles.includes('lead'))?.login ?? input.members[0]?.login ?? '',
-      members: input.members,
-    }
-    this.list.push({ ws, project })
+    const ws = makeWorkspace(project, conn.sshKey, actor, iso(Date.now()))
+    this.st.workspaces.push({ ws, project })
+    repo.workspaceId = id
     this.save()
-    return ws
+    return this.withStats(ws)
   }
-  async deleteWorkspace(id: string) {
+  async disableWorkspace(id: string) {
     this.engines.get(id)?.dispose()
     this.engines.delete(id)
     store.del(`ads-ws-${VERSION}-${id}`)
-    this.list = this.list.filter((s) => s.ws.id !== id)
+    this.st.workspaces = this.st.workspaces.filter((s) => s.ws.id !== id)
+    for (const r of this.st.repos) if (r.workspaceId === id) delete r.workspaceId
     this.save()
+  }
+  async listPeople() {
+    const all = new Map<string, Member>()
+    for (const m of TEAM) all.set(m.login, m)
+    for (const s of this.st.workspaces) for (const m of s.ws.members) if (!all.has(m.login)) all.set(m.login, m)
+    return [...all.values()]
   }
   open(id: string): WorkspaceApi {
     return this.engine(id)
@@ -951,8 +1078,8 @@ class MockRegistry implements WorkspaceRegistry {
   reset() {
     this.engines.forEach((e) => e.dispose())
     this.engines.clear()
-    for (const s of this.list) store.del(`ads-ws-${VERSION}-${s.ws.id}`)
-    this.list = sampleWorkspaces()
+    for (const s of this.st.workspaces) store.del(`ads-ws-${VERSION}-${s.ws.id}`)
+    this.st = sampleState()
     this.save()
   }
 }

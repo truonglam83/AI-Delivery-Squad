@@ -13,8 +13,8 @@ export function Shell() {
   const { wsId } = useParams()
   const nav = useNavigate()
   useEffect(() => {
-    registry.listWorkspaces().then(setList)
-  }, [wsId])
+    registry.listWorkspaces(login).then(setList)
+  }, [wsId, login])
   return (
     <div className="app">
       <header className="topbar">
@@ -81,18 +81,23 @@ export function WorkspaceShell() {
         Không có workspace "{wsId}". <Link to="/">Về danh sách workspace</Link>
       </p>
     )
-  return <WorkspaceView key={ws.id} ws={ws} />
+  return <WorkspaceView key={ws.id} ws={ws} setWs={setWs} />
 }
 
-function WorkspaceView({ ws }: { ws: Workspace }) {
+function WorkspaceView({ ws, setWs }: { ws: Workspace; setWs: (w: Workspace | null) => void }) {
   const api = registry.open(ws.id)
   const [project, setProject] = useState<Awaited<ReturnType<typeof api.getProject>>>()
   useEffect(() => {
     api.getProject().then(setProject)
   }, [api])
   if (!project) return <p className="muted">Đang tải…</p>
+  const refresh = async () => {
+    const [w, p] = await Promise.all([registry.getWorkspace(ws.id), api.getProject()])
+    setProject({ ...p, members: [...p.members] })
+    setWs(w ?? null)
+  }
   return (
-    <WorkspaceProvider value={{ ws, project, api }}>
+    <WorkspaceProvider value={{ ws, project, api, refresh }}>
       <WsNav />
       <Outlet />
     </WorkspaceProvider>

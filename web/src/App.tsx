@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { HashRouter, Route, Routes } from 'react-router-dom'
 import { registry, type Member } from './api'
 import { Shell, WorkspaceShell } from './components/Layout'
-import { CreateWorkspace } from './pages/CreateWorkspace'
+import { Connect } from './pages/Connect'
 import { Issues } from './pages/Issues'
 import { MyTasks } from './pages/MyTasks'
 import { Overview } from './pages/Overview'
@@ -14,11 +14,7 @@ import { SessionProvider } from './state/session'
 export default function App() {
   const [people, setPeople] = useState<Member[]>()
   useEffect(() => {
-    registry.listWorkspaces().then((ws) => {
-      const all = new Map<string, Member>()
-      ws.flatMap((w) => w.members).forEach((m) => all.set(m.login, m))
-      setPeople([...all.values()])
-    })
+    registry.listPeople().then(setPeople)
   }, [])
   if (!people) return <p className="muted" style={{ padding: 24 }}>Đang tải…</p>
   return (
@@ -27,7 +23,7 @@ export default function App() {
         <Routes>
           <Route element={<Shell />}>
             <Route index element={<Workspaces />} />
-            <Route path="new" element={<CreateWorkspace />} />
+            <Route path="connect" element={<Connect />} />
             <Route path="w/:wsId" element={<WorkspaceShell />}>
               <Route index element={<MyTasks />} />
               <Route path="issues" element={<Issues />} />

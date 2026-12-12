@@ -12,7 +12,7 @@
 
 export type Role = 'pm' | 'ba' | 'lead' | 'dev' | 'tester'
 
-export const STATUSES = ['Todo', 'In progress', 'In review', 'Ready for test', 'Testing', 'Done'] as const
+export const STATUSES = ['Todo', 'In progress', 'In review', 'Need test', 'Testing', 'Done'] as const
 export type Status = (typeof STATUSES)[number]
 
 export type IssueType = 'task' | 'bug'
@@ -50,8 +50,9 @@ export interface Issue {
   assignee?: string
   /** Reviewer người (G3), luôn khác assignee. */
   reviewer?: string
-  /** Tester được giao (G4). */
+  /** Tester được Assigner chia sẵn; chỉ được assign trên GitHub khi merge xong (Need test). */
   tester?: string
+  testerAssigned?: boolean
   points: number
   milestone?: string
   /** Với bug: issue gốc. */
@@ -220,7 +221,7 @@ export interface SshKeyInfo {
   type: string // ssh-ed25519, ssh-rsa...
   fingerprint: string // SHA256:...
   publicKey: string
-  /** generated = server tạo cặp key, người dùng thêm public key làm deploy key; uploaded = người dùng dán private key */
+  /** generated = server tạo cặp key (thêm public key vào tài khoản máy / deploy key); uploaded = dán private key có sẵn */
   source: 'generated' | 'uploaded'
   addedAt: string
 }
@@ -241,13 +242,49 @@ export interface Workspace {
   stats?: { total: number; open: number; waiting: number; running: number }
 }
 
-export interface CreateWorkspaceInput {
-  name: string
-  repoUrl: string
-  defaultBranch: string
-  /** Một trong hai: keyId từ generateKey(), hoặc private key dán vào (chỉ gửi một lần, server mã hoá lưu, không trả lại). */
+/** Kết nối git cấp hệ thống: API (GitHub App hoặc token) để liệt kê repo, SSH key để agent clone/push/mở PR. */
+export interface GitConnection {
+  provider: 'github' | 'gitlab'
+  mode: 'app' | 'token'
+  /** org hoặc user được cài App / sở hữu token */
+  account: string
+  /** 4 ký tự cuối của token, không bao giờ trả token đầy đủ */
+  tokenHint?: string
+  sshKey: SshKeyInfo
+  connectedAt: string
+  connectedBy: string
+  lastSyncAt: string
+}
+
+export interface ConnectInput {
+  provider: 'github' | 'gitlab'
+  mode: 'app' | 'token'
+  account: string
+  token?: string
   keyId?: string
   sshPrivateKey?: string
+}
+
+/** Một repo lấy từ API của provider. */
+export interface RepoEntry {
+  fullName: string // owner/name
+  sshUrl: string
+  webUrl?: string
+  description?: string
+  defaultBranch: string
+  private: boolean
+  /** SSH key của hệ thống vào được repo không (git ls-remote) */
+  sshAccess: boolean
+  canWrite: boolean
+  /** GitHub login có quyền trên repo (collaborator / thành viên team) */
+  collaborators: string[]
+  /** Có giá trị khi repo đã được bật thành workspace */
+  workspaceId?: string
+}
+
+export interface EnableRepoInput {
+  fullName: string
+  name?: string
   members: Member[]
   preview: ProjectConfig['preview']
 }
@@ -272,15 +309,29 @@ export interface ParsedRepoUrl {
   webBase?: string
 }
 
-/** API cấp hệ thống: danh sách workspace, tạo workspace, mở một workspace. */
+/**
+ * API cấp hệ thống. Không có form tạo workspace: workspace = repo mà SSH key của hệ thống vào được,
+ * được Lead bật lên. Mỗi người chỉ thấy workspace của repo mình là collaborator.
+ */
 export interface WorkspaceRegistry {
-  listWorkspaces(): Promise<Workspace[]>
-  getWorkspace(id: string): Promise<Workspace | undefined>
+  getConnection(): Promise<GitConnection | undefined>
   generateKey(): Promise<GeneratedKey>
-  /** Kiểm tra repo truy cập được bằng key (server: git ls-remote, thử push quyền ghi). */
-  checkRepo(repoUrl: string, key: { keyId?: string; sshPrivateKey?: string }): Promise<RepoCheck>
-  createWorkspace(input: CreateWorkspaceInput): Promise<Workspace>
-  deleteWorkspace(id: string): Promise<void>
+  /** Lưu kết nối, lấy danh sách repo qua API rồi kiểm tra từng repo bằng SSH. */
+  connect(input: ConnectInput): Promise<GitConnection>
+  /** Đồng bộ lại danh sách repo và quyền SSH. */
+  syncRepos(): Promise<RepoEntry[]>
+  /** Repo người này có quyền (collaborator), kèm trạng thái SSH và workspace. */
+  listRepos(login: string): Promise<RepoEntry[]>
+  /** Workspace người này thấy được (repo đã bật + là collaborator). */
+  listWorkspaces(login: string): Promise<Workspace[]>
+  getWorkspace(id: string): Promise<Workspace | undefined>
+  /** Chỉ PM được bật repo thành workspace; PM đó là người tạo (createdBy). */
+  enableRepo(input: EnableRepoInput, actor: string): Promise<Workspace>
+  /** Đổi role thành viên. Chỉ người tạo workspace (PM) được sửa. */
+  updateMembers(id: string, members: Member[], actor: string): Promise<Workspace>
+  disableWorkspace(id: string): Promise<void>
+  /** Mọi người có trong các repo (để chọn người đăng nhập thử ở bản mock). */
+  listPeople(): Promise<Member[]>
   /** API cho một workspace: mọi issue, run, preview đều thuộc repo của workspace đó. */
   open(id: string): WorkspaceApi
   reset?(): void
@@ -296,9 +347,11 @@ export interface WorkspaceApi {
   getRun(n: number): Promise<RunState>
   listActiveRuns(): Promise<RunState[]>
   listProjectRuns(): Promise<ProjectRun[]>
-  /** Bấm Run: dev chạy Dev Agent (Todo/In progress), tester chạy QA Runner (Ready for test). */
+  /** Bấm Run: dev chạy Dev Agent (Todo/In progress), tester chạy QA Runner (Need test). */
   startRun(n: number, actor: string): Promise<void>
   decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string): Promise<void>
+  /** Dev được giao đổi reviewer (Assigner gợi ý trước, luôn khác người code). */
+  setReviewer(n: number, reviewer: string, actor: string): Promise<void>
   /** Trả về hàm huỷ đăng ký. */
   subscribeRun(n: number, cb: (e: RunEvent) => void): () => void
   /** Gọi khi danh sách issue đổi (để My Tasks/Overview tự cập nhật). */

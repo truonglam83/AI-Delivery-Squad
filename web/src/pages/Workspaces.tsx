@@ -1,53 +1,215 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { registry, type Workspace } from '../api'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { registry, type GitConnection, type Member, type RepoEntry, type Role, type Workspace } from '../api'
 import { ago } from '../state/hooks'
-import { useSession } from '../state/session'
+import { ROLE_LABEL, useSession } from '../state/session'
+
+const ROLES: Role[] = ['pm', 'ba', 'lead', 'dev', 'tester']
 
 export function Workspaces() {
-  const { login } = useSession()
-  const [list, setList] = useState<Workspace[]>()
+  const { login, people, has } = useSession()
+  const isPm = has('pm')
+  const [conn, setConn] = useState<GitConnection | null>()
+  const [list, setList] = useState<Workspace[]>([])
+  const [repos, setRepos] = useState<RepoEntry[]>([])
+  const [syncing, setSyncing] = useState(false)
+  const [enabling, setEnabling] = useState<string>()
+
+  const load = useCallback(async () => {
+    const c = await registry.getConnection()
+    setConn(c ?? null)
+    if (!c) return
+    const [w, r] = await Promise.all([registry.listWorkspaces(login), registry.listRepos(login)])
+    setList(w)
+    setRepos(r)
+  }, [login])
   useEffect(() => {
-    registry.listWorkspaces().then(setList)
-  }, [])
-  if (!list) return <p className="muted">Đang tải…</p>
-  const mine = (w: Workspace) => w.members.some((m) => m.login === login)
+    load()
+  }, [load])
+
+  if (conn === undefined) return <p className="muted">Đang tải…</p>
+
+  if (conn === null)
+    return (
+      <div className="stack">
+        <h1>Workspace</h1>
+        <section className="card">
+          <p>Hệ thống chưa kết nối git. Workspace sẽ tự hiện từ những repo mà hệ thống vào được bằng SSH và bạn là collaborator.</p>
+          {isPm ? (
+            <Link className="btn primary" to="/connect">Kết nối GitHub / GitLab</Link>
+          ) : (
+            <p className="muted small">Nhờ PM kết nối git một lần cho cả hệ thống.</p>
+          )}
+        </section>
+      </div>
+    )
+
+  const others = repos.filter((r) => !r.workspaceId)
+  const sync = async () => {
+    setSyncing(true)
+    await registry.syncRepos()
+    await load()
+    setSyncing(false)
+  }
+
   return (
     <div className="stack">
-      <div className="row between wrap">
-        <div>
-          <h1>Workspace</h1>
-          <p className="muted">Mỗi workspace gắn với một repo git. Vào workspace nào chỉ thấy task, bug của repo đó.</p>
+      <div>
+        <h1>Workspace</h1>
+        <p className="muted">
+          Mỗi repo bật lên là một workspace. Bạn chỉ thấy repo mà mình là collaborator, và chỉ repo hệ thống vào được bằng SSH mới bật được.
+        </p>
+      </div>
+
+      <section className="card conn-bar row between wrap">
+        <div className="small">
+          <strong>{conn.provider === 'github' ? 'GitHub' : 'GitLab'} · {conn.account}</strong>{' '}
+          <span className="muted">
+            ({conn.mode === 'app' ? 'GitHub App' : `token …${conn.tokenHint}`}) · SSH key {conn.sshKey.type} {conn.sshKey.fingerprint.slice(0, 20)}… · đồng bộ {ago(conn.lastSyncAt)}
+          </span>
         </div>
-        <Link className="btn primary" to="/new">+ Tạo workspace</Link>
-      </div>
-      {list.length === 0 && (
-        <section className="card">
-          <p>Chưa có workspace nào. Tạo workspace đầu tiên bằng cách gắn một repo git qua SSH.</p>
-        </section>
-      )}
+        {isPm && (
+          <div className="row">
+            <button className="btn" onClick={sync} disabled={syncing}>{syncing ? 'Đang đồng bộ…' : '↻ Đồng bộ repo'}</button>
+            <Link className="btn" to="/connect">Cài đặt kết nối</Link>
+          </div>
+        )}
+      </section>
+
+      <h2>Workspace của bạn</h2>
+      {list.length === 0 && <p className="muted">Chưa có workspace nào bạn tham gia.</p>}
       <div className="ws-grid">
-        {list.map((w) => (
-          <Link key={w.id} to={`/w/${w.id}`} className={`card ws-card ${mine(w) ? '' : 'not-member'}`}>
-            <div className="row between">
-              <h2>{w.name}</h2>
-              {!mine(w) && <span className="badge">Không phải thành viên</span>}
-            </div>
-            <div className="small repo-line">
-              <span className="muted">Repo</span> <code>{w.repoUrl}</code>
-            </div>
-            <div className="small muted">
-              Nhánh {w.defaultBranch} · key {w.sshKey.type} {w.sshKey.fingerprint.slice(0, 18)}…
-            </div>
-            <div className="ws-stats">
-              <span><strong>{w.stats?.open ?? 0}</strong> issue mở</span>
-              <span><strong>{w.stats?.waiting ?? 0}</strong> chờ người</span>
-              <span className={w.stats?.running ? 'accent' : ''}><strong>{w.stats?.running ?? 0}</strong> agent đang chạy</span>
-            </div>
-            <div className="small muted">{w.members.length} thành viên · tạo {ago(w.createdAt)}</div>
-          </Link>
-        ))}
+        {list.map((w) => {
+          const mine = w.members.some((m) => m.login === login)
+          return (
+            <Link key={w.id} to={`/w/${w.id}`} className={`card ws-card ${mine ? '' : 'not-member'}`}>
+              <div className="row between">
+                <h2>{w.name}</h2>
+                {!mine && <span className="badge">Collaborator, chưa trong team</span>}
+              </div>
+              <div className="small repo-line">
+                <span className="muted">Repo</span> <code>{w.repoUrl}</code>
+              </div>
+              <div className="small muted">Nhánh {w.defaultBranch}</div>
+              <div className="ws-stats">
+                <span><strong>{w.stats?.open ?? 0}</strong> issue mở</span>
+                <span><strong>{w.stats?.waiting ?? 0}</strong> chờ người</span>
+                <span className={w.stats?.running ? 'accent' : ''}><strong>{w.stats?.running ?? 0}</strong> agent đang chạy</span>
+              </div>
+              <div className="small muted">{w.members.length} thành viên · bật {ago(w.createdAt)}</div>
+            </Link>
+          )
+        })}
       </div>
+
+      {others.length > 0 && (
+        <>
+          <h2>Repo khác bạn có quyền</h2>
+          <section className="card">
+            <table className="tasks">
+              <thead>
+                <tr><th>Repo</th><th>SSH</th><th>Collaborator</th><th></th></tr>
+              </thead>
+              <tbody>
+                {others.map((r) => (
+                  <RepoRow key={r.fullName} repo={r} isPm={isPm} people={people} login={login} open={enabling === r.fullName}
+                    onToggle={() => setEnabling(enabling === r.fullName ? undefined : r.fullName)} />
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
+
+function RepoRow({ repo, isPm, people, login, open, onToggle }: { repo: RepoEntry; isPm: boolean; people: Member[]; login: string; open: boolean; onToggle: () => void }) {
+  const ssh = !repo.sshAccess
+    ? <span className="danger">✗ Key chưa vào được</span>
+    : repo.canWrite ? <span className="ok">✓ Đọc + ghi</span> : <span className="warn">⚠ Chỉ đọc (agent không push được)</span>
+  return (
+    <>
+      <tr>
+        <td>
+          <strong>{repo.fullName}</strong> {repo.private && <span className="badge">private</span>}
+          {repo.description && <div className="small muted">{repo.description}</div>}
+        </td>
+        <td className="small">{ssh}</td>
+        <td className="small muted">{repo.collaborators.length} người</td>
+        <td style={{ textAlign: 'right' }}>
+          {isPm && repo.sshAccess && (
+            <button className="btn" onClick={onToggle}>{open ? 'Đóng' : 'Bật workspace'}</button>
+          )}
+        </td>
+      </tr>
+      {open && (
+        <tr>
+          <td colSpan={4}><EnableForm repo={repo} people={people} login={login} /></td>
+        </tr>
+      )}
+    </>
+  )
+}
+
+function EnableForm({ repo, people, login }: { repo: RepoEntry; people: Member[]; login: string }) {
+  const nav = useNavigate()
+  const byLogin = new Map(people.map((p) => [p.login, p]))
+  const [members, setMembers] = useState<Member[]>(
+    repo.collaborators.map((l) => ({ login: l, name: byLogin.get(l)?.name ?? l, roles: byLogin.get(l)?.roles ?? [] })),
+  )
+  const [name, setName] = useState(repo.fullName.split('/')[1])
+  const [command, setCommand] = useState('npm run dev')
+  const [port, setPort] = useState(5173)
+  const [err, setErr] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  const toggleRole = (login: string, r: Role) =>
+    setMembers((ms) => ms.map((m) => (m.login !== login ? m : { ...m, roles: m.roles.includes(r) ? m.roles.filter((x) => x !== r) : [...m.roles, r] })))
+
+  const submit = async () => {
+    setErr(undefined)
+    setBusy(true)
+    try {
+      const w = await registry.enableRepo({
+        fullName: repo.fullName,
+        name,
+        members: members.filter((m) => m.roles.length > 0),
+        preview: { install: 'npm ci', command, port },
+      }, login)
+      nav(`/w/${w.id}`)
+    } catch (e) {
+      setErr((e as Error).message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="stack enable-form">
+      <div className="row wrap">
+        <label className="field">Tên workspace <input value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field">Lệnh chạy thử <input value={command} onChange={(e) => setCommand(e.target.value)} /></label>
+        <label className="field">Cổng <input type="number" value={port} onChange={(e) => setPort(Number(e.target.value))} style={{ width: 90 }} /></label>
+      </div>
+      <div className="small muted">Gán role cho collaborator của repo. Người không có role nào sẽ không vào team. Cần ít nhất một PM và một Dev. Bạn là người tạo nên sau này chỉ bạn sửa được role.</div>
+      <table className="tasks small">
+        <tbody>
+          {members.map((m) => (
+            <tr key={m.login}>
+              <td><strong>{m.name}</strong> <span className="muted">@{m.login}</span></td>
+              <td>
+                {ROLES.map((r) => (
+                  <label key={r} className="chk">
+                    <input type="checkbox" checked={m.roles.includes(r)} onChange={() => toggleRole(m.login, r)} /> {ROLE_LABEL[r]}
+                  </label>
+                ))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {err && <p className="danger small">{err}</p>}
+      <div><button className="btn primary" onClick={submit} disabled={busy}>Bật workspace</button></div>
     </div>
   )
 }

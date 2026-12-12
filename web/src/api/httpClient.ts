@@ -38,6 +38,7 @@ function workspaceApi(id: string): WorkspaceApi {
       req(`${w}/issues/${n}/gates/${nodeId}`, { method: 'POST', body: JSON.stringify({ decision, actor, comment }) }),
     subscribeRun: (n, cb) => sse<RunEvent>(`${w}/issues/${n}/run/events`, cb),
     subscribeIssues: (cb) => sse<unknown>(`${w}/issues/events`, () => cb()),
+    setReviewer: (n, reviewer, actor) => req(`${w}/issues/${n}/reviewer`, { method: 'PUT', body: JSON.stringify({ reviewer, actor }) }),
     startPreview: (n) => req(`${w}/issues/${n}/preview`, { method: 'POST' }),
     stopPreview: (n) => req(`${w}/issues/${n}/preview`, { method: 'DELETE' }),
     getPreview: (n) => req<PreviewSession | undefined>(`${w}/issues/${n}/preview`).catch(() => undefined),
@@ -48,12 +49,17 @@ function workspaceApi(id: string): WorkspaceApi {
 export const createHttpRegistry = (): WorkspaceRegistry => {
   const cache = new Map<string, WorkspaceApi>()
   return {
-    listWorkspaces: () => req('/workspaces'),
-    getWorkspace: (id) => req(`/workspaces/${encodeURIComponent(id)}`),
+    getConnection: () => req('/git/connection'),
     generateKey: () => req('/ssh-keys', { method: 'POST' }),
-    checkRepo: (repoUrl, key) => req('/repos/check', { method: 'POST', body: JSON.stringify({ repoUrl, ...key }) }),
-    createWorkspace: (input) => req('/workspaces', { method: 'POST', body: JSON.stringify(input) }),
-    deleteWorkspace: (id) => req(`/workspaces/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    connect: (input) => req('/git/connection', { method: 'PUT', body: JSON.stringify(input) }),
+    syncRepos: () => req('/git/repos/sync', { method: 'POST' }),
+    listRepos: (login) => req(`/git/repos?user=${encodeURIComponent(login)}`),
+    listWorkspaces: (login) => req(`/workspaces?user=${encodeURIComponent(login)}`),
+    getWorkspace: (id) => req(`/workspaces/${encodeURIComponent(id)}`),
+    enableRepo: (input, actor) => req('/workspaces', { method: 'POST', body: JSON.stringify({ ...input, actor }) }),
+    updateMembers: (id, members, actor) => req(`/workspaces/${id}/members`, { method: 'PUT', body: JSON.stringify({ members, actor }) }),
+    disableWorkspace: (id) => req(`/workspaces/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    listPeople: () => req('/people'),
     open: (id) => {
       if (!cache.has(id)) cache.set(id, workspaceApi(id))
       return cache.get(id)!

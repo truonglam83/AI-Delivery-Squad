@@ -127,7 +127,7 @@ export function PreviewPanel({ issue, project, mock }: { issue: Issue; project: 
   const { api } = useWs()
   const [copied, setCopied] = useState(false)
   const [err, setErr] = useState<string>()
-  const merged = ['Ready for test', 'Testing', 'Done'].includes(issue.status)
+  const merged = ['Need test', 'Testing', 'Done'].includes(issue.status)
   const branch = merged ? project.defaultBranch : issue.branch
   if (!branch) return <p className="muted">Chưa có code để chạy. Dev Agent cần chạy xong trước.</p>
 

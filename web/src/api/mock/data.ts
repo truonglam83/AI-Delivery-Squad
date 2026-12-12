@@ -29,13 +29,13 @@ export const PROJECT: ProjectConfig = {
  *  - 'dev_running'   In progress, Dev Agent đang chạy (mô phỏng sống khi mở trang)
  *  - 'g2'            In progress, chờ dev duyệt code
  *  - 'g3'            In review, chờ reviewer
- *  - 'ready'         Ready for test, chờ tester bấm Run
+ *  - 'ready'         Need test, chờ tester bấm Run
  *  - 'qa_running'    Testing, QA Runner đang chạy
  *  - 'g4'            Testing, chờ tester xác nhận
  *  - 'bug_wait'      In progress, tester đã log bug, chờ bug con Done
  *  - 'done'          Done
  */
-export type SeedPhase = 'todo' | 'dev_running' | 'g2' | 'g3' | 'ready' | 'qa_running' | 'g4' | 'bug_wait' | 'done'
+export type SeedPhase = 'todo' | 'solution' | 'dev_running' | 'g2' | 'g3' | 'ready' | 'qa_running' | 'g4' | 'bug_wait' | 'done'
 
 export interface SeedIssue {
   number: number
@@ -58,10 +58,11 @@ export interface SeedIssue {
 
 export const PHASE_STATUS: Record<SeedPhase, Status> = {
   todo: 'Todo',
+  solution: 'In progress',
   dev_running: 'In progress',
   g2: 'In progress',
   g3: 'In review',
-  ready: 'Ready for test',
+  ready: 'Need test',
   qa_running: 'Testing',
   g4: 'Testing',
   bug_wait: 'In progress',
@@ -84,7 +85,7 @@ export const SEED_ISSUES: SeedIssue[] = [
   { number: 110, title: 'Xuất Excel bảng lương có cột thuế', type: 'task', phase: 'g2', assignee: 'an', reviewer: 'chi', tester: 'em', points: 3, milestone: M2, createdDaysAgo: 5, statusHoursAgo: 3, description: 'openpyxl, mỗi nhân viên một dòng.' },
   { number: 111, title: 'Phân quyền kế toán và nhân viên', type: 'task', phase: 'dev_running', assignee: 'binh', reviewer: 'an', tester: 'dung', points: 3, milestone: M2, createdDaysAgo: 4, statusHoursAgo: 0.2, description: 'Kế toán thấy tất cả, nhân viên chỉ thấy của mình.' },
   { number: 112, title: 'Thông báo hạn quyết toán qua email', type: 'task', phase: 'todo', assignee: 'chi', reviewer: 'binh', tester: 'em', points: 2, milestone: M2, createdDaysAgo: 3, statusHoursAgo: 72, description: 'Gửi trước 30, 7, 1 ngày.' },
-  { number: 113, title: 'Dashboard tổng thuế theo phòng ban', type: 'task', phase: 'todo', assignee: 'an', reviewer: 'binh', tester: 'dung', points: 3, milestone: M2, createdDaysAgo: 2, statusHoursAgo: 40, description: 'Biểu đồ cột theo tháng.' },
+  { number: 113, title: 'Dashboard tổng thuế theo phòng ban', type: 'task', phase: 'solution', assignee: 'an', reviewer: 'binh', tester: 'dung', points: 3, milestone: M2, createdDaysAgo: 2, statusHoursAgo: 2, description: 'Biểu đồ cột theo tháng.' },
   { number: 114, title: 'Import danh sách nhân viên từ Excel', type: 'task', phase: 'todo', assignee: 'binh', reviewer: 'chi', tester: 'em', points: 3, milestone: M2, createdDaysAgo: 1, statusHoursAgo: 20, description: 'Dùng lại ingestor, kiểm tra trùng mã nhân viên.' },
   { number: 115, title: 'Bug: làm tròn sai ở bậc thuế 52tr–80tr', type: 'bug', phase: 'done', parent: 103, assignee: 'chi', reviewer: 'an', tester: 'dung', points: 1, milestone: M1, createdDaysAgo: 10, statusHoursAgo: 170, description: 'Thu nhập tính thuế 52.000.001 ra sai 1 đồng do float.' },
   { number: 116, title: 'Bug: thiếu kiểm tra số người phụ thuộc âm', type: 'bug', phase: 'g3', parent: 102, assignee: 'binh', reviewer: 'chi', tester: 'em', points: 1, milestone: M1, createdDaysAgo: 3, statusHoursAgo: 30, description: 'API nhận dependents=-1 không báo lỗi 422.' },

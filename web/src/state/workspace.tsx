@@ -5,6 +5,8 @@ interface Ctx {
   ws: Workspace
   project: ProjectConfig
   api: WorkspaceApi
+  /** Nạp lại workspace + project (sau khi đổi thành viên, role) */
+  refresh: () => Promise<void>
 }
 
 export const WsCtx = createContext<Ctx | null>(null)
