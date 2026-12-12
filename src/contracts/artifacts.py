@@ -423,6 +423,7 @@ class Assignment(Contract):
     developer: str
     tester: str
     reviewer: str
+    lead: str = Field(min_length=1, description="Lead phụ trách task: duyệt H4 và H9 của task này, được mention trong thư đề xuất")
 
     @model_validator(mode="after")
     def _four_eyes(self) -> "Assignment":

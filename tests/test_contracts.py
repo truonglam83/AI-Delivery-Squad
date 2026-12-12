@@ -48,7 +48,7 @@ def test_task_plan_rejects_cycles():
 
 def test_four_eyes_rule():
     with pytest.raises(ValidationError, match="reviewer"):
-        Assignment(task_id="TASK-001", issue_number=1, developer="an", tester="binh", reviewer="an")
+        Assignment(task_id="TASK-001", issue_number=1, developer="an", tester="binh", reviewer="an", lead="lan")
 
 
 def test_debate_cannot_agree_with_open_blocker():
@@ -99,6 +99,12 @@ def test_assigner_balances_and_keeps_four_eyes():
     issues = IssueSet(issues=[PublishedIssue(task_id=t.id, number=i + 1, url="u") for i, t in enumerate(plan.tasks)])
     result = assign.plan(project(), plan, issues)
     assert all(a.reviewer != a.developer for a in result.assignments)
+    assert {a.lead for a in result.assignments} == {"lan"}
+    two = assign.plan(project(lead=("lan", "minh")), plan, issues)
+    by_lead = {}
+    for a in two.assignments:
+        by_lead[a.lead] = by_lead.get(a.lead, 0) + next(t.estimate_points for t in plan.tasks if t.id == a.task_id)
+    assert set(by_lead) == {"lan", "minh"} and abs(by_lead["lan"] - by_lead["minh"]) <= 8
     loads = result.load_points
     assert max(loads.values()) - min(loads.values()) <= 8
     assert sum(loads.values()) == 18
@@ -107,8 +113,10 @@ def test_assigner_balances_and_keeps_four_eyes():
 def test_assigner_needs_second_reviewer():
     plan = TaskPlan(tasks=[task()])
     issues = IssueSet(issues=[PublishedIssue(task_id="TASK-001", number=1, url="u")])
-    with pytest.raises(ValueError, match="ít nhất 2"):
+    with pytest.raises(ValueError, match="ít nhất 1 lead"):
         assign.plan(project(devs=("an",), lead=()), plan, issues)
+    a = assign.plan(project(devs=("an",), lead=("lan",)), plan, issues).assignments[0]
+    assert a.reviewer == "lan" and a.lead == "lan"
 
 
 class FakeGitHub:
@@ -179,7 +187,7 @@ def test_mr_opens_with_author_and_reviewer_then_tester():
     gh = RecordingGitHub()
     ctx = WorkerContext(github=gh)
     issue = PublishedIssue(task_id="TASK-001", number=12, url="u")
-    assignment = Assignment(task_id="TASK-001", issue_number=12, developer="an", tester="binh", reviewer="chi")
+    assignment = Assignment(task_id="TASK-001", issue_number=12, developer="an", tester="binh", reviewer="chi", lead="lan")
     impl = ImplementationResult.model_construct(task_id="TASK-001", branch="task/TASK-001", summary="Thêm API",
                                                 test_command="pytest")
 

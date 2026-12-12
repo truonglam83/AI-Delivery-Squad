@@ -5,8 +5,8 @@ description: Agent chỉ đọc khảo sát code và đề xuất cách làm, fi
 kind: llm
 inputs:
   - {name: task, contract: Task, description: "Task cần làm"}
-  - {name: project, contract: ProjectConfig, description: "Để biết Lead (người được mention) và tên dev"}
-  - {name: assignment, contract: Assignment, description: "Dev của task, ký tên cuối thư"}
+  - {name: project, contract: ProjectConfig, description: "Tên thành viên để ký thư"}
+  - {name: assignment, contract: Assignment, description: "Lead phụ trách task (được mention) và dev của task (ký tên cuối thư)"}
   - {name: spec, contract: TechSpec, description: "Thiết kế kỹ thuật"}
   - {name: test_suite, contract: TestSuite, description: "Test case cần làm cho pass"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug cần sửa nếu quay lại từ test"}

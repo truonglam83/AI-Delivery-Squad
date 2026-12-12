@@ -1,4 +1,4 @@
-"""W3 Assigner: chia task đều theo tải, reviewer luôn khác người code."""
+"""W3 Assigner: chia task đều theo tải, reviewer luôn khác người code, mỗi task một lead phụ trách."""
 
 from __future__ import annotations
 
@@ -15,10 +15,12 @@ def _pick(candidates: list[str], load: dict[str, int], exclude: set[str] = froze
 
 def plan(project: ProjectConfig, tasks: TaskPlan, issues: IssueSet,
          current_load: dict[str, int] | None = None) -> AssignmentPlan:
-    devs, testers = project.logins("dev"), project.logins("tester")
+    devs, testers, leads = project.logins("dev"), project.logins("tester"), project.logins("lead")
     reviewers = devs + [l for l in project.logins("lead") if l not in devs]
     if not devs or not testers:
         raise ValueError("Project cần ít nhất 1 dev và 1 tester")
+    if not leads:
+        raise ValueError("Project cần ít nhất 1 lead để duyệt hướng xử lý")
     if len(reviewers) < 2:
         raise ValueError("Cần ít nhất 2 người trong dev + lead để reviewer khác người code")
 
@@ -26,6 +28,7 @@ def plan(project: ProjectConfig, tasks: TaskPlan, issues: IssueSet,
     load.update(current_load or {})
     review_load = {r: 0 for r in reviewers}
     test_load = {t: 0 for t in testers}
+    lead_load = {l: 0 for l in leads}  # chia lead đều theo point đang phụ trách
     number = {i.task_id: i.number for i in issues.issues}
     owner: dict[str, str] = {}
     out = []
@@ -41,8 +44,10 @@ def plan(project: ProjectConfig, tasks: TaskPlan, issues: IssueSet,
         review_load[reviewer] += 1
         tester = _pick(testers, test_load)
         test_load[tester] += 1
+        lead = _pick(leads, lead_load)
+        lead_load[lead] += t.estimate_points
         out.append(Assignment(task_id=t.id, issue_number=number[t.id],
-                              developer=dev, tester=tester, reviewer=reviewer))
+                              developer=dev, tester=tester, reviewer=reviewer, lead=lead))
     out.sort(key=lambda a: a.task_id)
     return AssignmentPlan(assignments=out, load_points={d: load[d] for d in devs})
 

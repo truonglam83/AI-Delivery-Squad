@@ -57,7 +57,7 @@ nodes:
     type: gate
     mode: approval
     role: lead
-    actor: any
+    actor: lead
     shows: [solution, test_suite]
     assist: {agent: reviewer, skill: draft-gate-review, question: "Hướng xử lý có đúng task, đơn giản nhất, nêu đủ file đụng tới và rủi ro chưa? Test case dạng spec đã phủ đủ AC chưa?"}
     options: [approve, change_request]
@@ -216,7 +216,7 @@ nodes:
     type: gate
     mode: approval
     role: lead
-    actor: any
+    actor: lead
     shows: [task]
     assist: {agent: reviewer, skill: draft-gate-review, question: "Task đã vượt giới hạn vòng sửa: nên tiếp tục (Approve) hay dừng (Reject)?"}
     options: [approve, reject]

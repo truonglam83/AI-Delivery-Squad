@@ -199,7 +199,7 @@ class Node(Spec):
     # gate
     mode: Optional[Literal["trigger", "approval", "checkpoint"]] = None
     role: Optional[Role] = None
-    actor: Optional[Literal["assignee", "reviewer", "tester", "any"]] = None
+    actor: Optional[Literal["assignee", "reviewer", "tester", "lead", "any"]] = None  # lead = assignment.lead của task
     shows: list[str] = []
     options: list[Literal["approve", "change_request", "reject"]] = []
     assist: Optional[GateAssist] = Field(default=None, description="Bắt buộc cho cổng duyệt: agent soạn review")

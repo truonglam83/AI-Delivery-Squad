@@ -9,7 +9,7 @@
 - **Bước 3.** `impact = high` khi có một trong các điều: đổi schema hoặc migration DB, đổi API công khai, đổi module mà task khác cũng dùng, hơn 10 file. Còn lại là `low`. Ghi rõ lý do vào `impact_reasons` để Lead biết chỗ cần đọc kỹ. Điều chưa rõ ghi vào `open_questions` để Lead trả lời.
 - **Bước 4.** Viết `message` gửi Lead, hiện ở H4. Viết như email nội bộ, văn phong IT, câu đầy đủ:
   ```
-  Dear @<login của lead trong project.members>,
+  Dear @<assignment.lead>,
 
   <1 đến 2 câu: task gì, định làm theo hướng nào, mức ảnh hưởng>
   Nhờ anh/chị confirm giúp:
