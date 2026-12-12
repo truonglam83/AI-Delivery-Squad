@@ -50,7 +50,7 @@ export interface Issue {
   assignee?: string
   /** Reviewer người (G3), luôn khác assignee. */
   reviewer?: string
-  /** Lead phụ trách task (Assigner chia đều khi team có nhiều Lead): duyệt H4, xử lý H9 */
+  /** Lead phụ trách task (Assigner chia đều theo point khi team có nhiều Lead): duyệt H4, xử lý H9 */
   lead?: string
   /** Tester được Assigner chia sẵn; chỉ được assign trên GitHub khi merge xong (Need test). */
   tester?: string

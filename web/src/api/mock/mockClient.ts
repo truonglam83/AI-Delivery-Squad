@@ -255,12 +255,12 @@ class MockEngine implements WorkspaceApi {
     this.resumeLive()
   }
 
-  /** Lead phụ trách task: Assigner chia đều theo số task đang giữ giữa các Lead. */
+  /** Lead phụ trách task: Assigner chia đều theo tổng point đang giữ giữa các Lead. */
   private leadOf(i: Issue) {
     if (i.lead) return i.lead
     const leads = this.project.members.filter((m) => m.roles.includes('lead')).map((m) => m.login)
     if (!leads.length) return undefined
-    const load = (l: string) => this.db.issues.filter((x) => x.lead === l && x.status !== 'Done').length
+    const load = (l: string) => this.db.issues.filter((x) => x.lead === l && x.status !== 'Done').reduce((s, x) => s + (x.points || 0), 0)
     i.lead = leads.reduce((a, b) => (load(b) < load(a) ? b : a))
     return i.lead
   }
