@@ -3,10 +3,12 @@ import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom'
 import { API_MODE, registry, type Workspace } from '../api'
 import { ROLE_LABEL, useSession } from '../state/session'
 import { WorkspaceProvider } from '../state/workspace'
+import { useTheme } from '../state/theme'
 
 /** Khung chung: logo, chọn workspace, chọn người. */
 export function Shell() {
   const { login, people, setLogin } = useSession()
+  const { theme, toggle } = useTheme()
   const [list, setList] = useState<Workspace[]>([])
   const { wsId } = useParams()
   const nav = useNavigate()
@@ -28,6 +30,9 @@ export function Shell() {
           ))}
         </select>
         <div className="spacer" />
+        <button className="btn theme-btn" onClick={toggle} aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'} title={theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'}>
+          {theme === 'dark' ? '☀︎ Sáng' : '☾ Tối'}
+        </button>
         <div className="me">
           <label className="small muted" htmlFor="login">Đăng nhập với</label>
           <select id="login" value={login} onChange={(e) => setLogin(e.target.value)}>
