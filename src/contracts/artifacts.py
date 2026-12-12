@@ -371,7 +371,7 @@ class Task(Contract):
     id: str = Field(pattern=TASK_ID)
     title: str = Field(min_length=5, max_length=120)
     description: str = Field(min_length=10)
-    layer: Literal["fe", "be", "db", "infra", "fullstack"]
+    layer: Literal["fe", "be", "db", "infra", "fullstack"] = "fullstack"  # dev mặc định fullstack, task là lát dọc của story
     story_ids: list[str] = Field(min_length=1)
     ac_ids: list[str] = Field(min_length=1)
     estimate_points: Literal[1, 2, 3, 5, 8]
@@ -689,12 +689,229 @@ class CloseResult(Contract):
 
 # ---------------------------------------------------------------- registry
 
+# ---------------------------------------------------------------- nhóm 1: tài liệu, yêu cầu, thiết kế (skill mới)
+
+
+class BusinessRuleSet(Contract):
+    """A2 extract-business-rules: quy tắc nghiệp vụ rút từ tài liệu, có trích nguồn."""
+
+    rules: list[BusinessRule] = Field(min_length=1)
+    ambiguous_ids: list[str] = Field(default=[], description="BR mơ hồ, cần A1 hỏi khách")
+
+    @model_validator(mode="after")
+    def _ids(self) -> "BusinessRuleSet":
+        _require_unique([r.id for r in self.rules], "rules")
+        unknown = set(self.ambiguous_ids) - {r.id for r in self.rules}
+        if unknown:
+            raise ValueError(f"ambiguous_ids không có trong rules: {sorted(unknown)}")
+        return self
+
+
+class ClientQuestion(Contract):
+    id: str = Field(pattern=r"^Q-\d{2}$")
+    question: str = Field(min_length=10)
+    context: str = Field(min_length=5, description="Trích đoạn tài liệu làm phát sinh câu hỏi")
+    options: list[str] = Field(min_length=2, max_length=3, description="Phương án gợi ý cho khách chọn")
+    blocks: list[str] = Field(default=[], description="REQ bị chặn nếu chưa có câu trả lời")
+    source_question: str = Field(min_length=3, description="Câu hỏi mở gốc trong ScopeAnalysis hoặc điểm bất đồng")
+
+
+class ClientQuestionList(Contract):
+    questions: list[ClientQuestion] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _ids(self) -> "ClientQuestionList":
+        _require_unique([q.id for q in self.questions], "questions")
+        return self
+
+
+class DataField(Contract):
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    type: Literal["string", "text", "integer", "decimal", "boolean", "date", "datetime", "enum", "reference"]
+    required: bool
+    constraints: list[str] = Field(default=[], description="Độ dài, khoảng giá trị, giá trị hợp lệ, BR liên quan")
+    story_ids: list[str] = Field(min_length=1)
+
+
+class DataEntity(Contract):
+    name: str = Field(pattern=r"^[A-Z][A-Za-z0-9]*$")
+    description: str = Field(min_length=5)
+    fields: list[DataField] = Field(min_length=1)
+
+
+class DataDictionary(Contract):
+    entities: list[DataEntity] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _unique(self) -> "DataDictionary":
+        _require_unique([e.name for e in self.entities], "entities")
+        for e in self.entities:
+            _require_unique([f.name for f in e.fields], f"{e.name}.fields")
+        return self
+
+
+class ReleaseWave(Contract):
+    number: int = Field(ge=1)
+    goal: str = Field(min_length=5)
+    task_ids: list[str] = Field(min_length=1)
+    story_ids: list[str] = Field(min_length=1, description="Story hoàn chỉnh sau đợt này")
+
+
+class ReleasePlan(Contract):
+    waves: list[ReleaseWave] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _order(self) -> "ReleasePlan":
+        if [w.number for w in self.waves] != list(range(1, len(self.waves) + 1)):
+            raise ValueError("waves phải đánh số liên tục từ 1")
+        _require_unique([t for w in self.waves for t in w.task_ids], "task_ids")
+        return self
+
+
+class DocChange(Contract):
+    ref: str = Field(pattern=r"^D-\d{3}$")
+    kind: Literal["add", "modify", "remove"]
+    heading: str = Field(description="Đường heading, ví dụ 'Tính thuế > Bậc thuế'")
+    before: str = ""
+    after: str = ""
+
+
+class DocumentDiff(Contract):
+    """W1 diff-documents: tài liệu mới khác baseline ở đâu, theo từng heading."""
+
+    base_version: int = Field(ge=1)
+    new_version: int = Field(ge=2)
+    changes: list[DocChange] = []
+
+    @model_validator(mode="after")
+    def _versions(self) -> "DocumentDiff":
+        if self.new_version <= self.base_version:
+            raise ValueError("new_version phải lớn hơn base_version")
+        return self
+
+
+class RequirementChange(Contract):
+    req_id: Optional[str] = Field(default=None, description="REQ cũ; None khi là REQ mới")
+    kind: Literal["add", "modify", "remove"]
+    before: str = ""
+    after: str = ""
+    doc_refs: list[str] = Field(min_length=1, description="D-xxx trong DocumentDiff")
+
+
+class UnaffectedChange(Contract):
+    doc_ref: str = Field(pattern=r"^D-\d{3}$")
+    reason: str = Field(min_length=5)
+
+
+class AffectedIssue(Contract):
+    issue_number: int = Field(ge=1)
+    task_id: str = Field(pattern=TASK_ID)
+    status: str
+    action: Literal["update_todo", "flag_in_progress", "new_change_request"]
+    story_ids: list[str] = []
+    ac_ids: list[str] = []
+
+
+class ChangeRequest(Contract):
+    """A1 compare-versions: change request lập từ diff tài liệu, H1 duyệt."""
+
+    base_version: int = Field(ge=1)
+    new_version: int = Field(ge=2)
+    requirement_changes: list[RequirementChange] = []
+    unaffected: list[UnaffectedChange] = []
+    affected_issues: list[AffectedIssue] = []
+    rework_points: int = Field(ge=0)
+    summary: str = Field(min_length=10)
+
+
+class StoryChange(Contract):
+    story_id: str = Field(pattern=US_ID)
+    kind: Literal["add", "modify", "remove"]
+    ac_ids: list[str] = []
+
+
+class RequirementsUpdate(Contract):
+    """A2 update-requirements: gói yêu cầu version mới và danh sách story đổi."""
+
+    package: RequirementsPackage
+    story_changes: list[StoryChange] = Field(min_length=1)
+
+
+class DbColumn(Contract):
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    type: str = Field(min_length=2)
+    nullable: bool
+    constraints: list[str] = []
+
+
+class DbTable(Contract):
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    is_new: bool
+    columns: list[DbColumn] = Field(min_length=1)
+    indexes: list[str] = []
+    entity: str = Field(description="DataEntity tương ứng trong data dictionary")
+
+
+class Migration(Contract):
+    name: str = Field(pattern=r"^\d{4}_[a-z0-9_]+$")
+    up: str = Field(min_length=5)
+    down: str = Field(min_length=5, description="Rollback, bắt buộc")
+    destructive: bool = Field(description="Xoá cột hoặc bảng đang dùng")
+
+
+class DataModel(Contract):
+    tables: list[DbTable] = Field(min_length=1)
+    migrations: list[Migration] = []
+
+    @model_validator(mode="after")
+    def _safe(self) -> "DataModel":
+        _require_unique([t.name for t in self.tables], "tables")
+        bad = [m.name for m in self.migrations if m.destructive]
+        if bad:
+            raise ValueError(f"Migration không được xoá cột hoặc bảng đang dùng: {bad}")
+        return self
+
+
+class ApiEndpoint(Contract):
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
+    path: str = Field(pattern=r"^/[\w/{}\-.]*$")
+    summary: str = Field(min_length=5)
+    request: dict[str, str] = Field(default={}, description="field → kiểu và ràng buộc")
+    response: dict[str, str] = Field(default={})
+    errors: dict[str, str] = Field(default={}, description="mã HTTP → khi nào")
+    ac_ids: list[str] = Field(min_length=1)
+    is_new: bool = True
+    breaking: bool = False
+
+
+class ApiContract(Contract):
+    endpoints: list[ApiEndpoint] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _unique(self) -> "ApiContract":
+        _require_unique([f"{e.method} {e.path}" for e in self.endpoints], "endpoints")
+        return self
+
+
+class DesignUpdate(Contract):
+    """A3 update-design: thiết kế mới và việc cần làm với task khi yêu cầu đổi."""
+
+    spec: TechSpec
+    tasks_add: list[Task] = []
+    tasks_modify: list[Task] = []
+    tasks_cancel: list[str] = []
+    flag_in_progress: list[str] = Field(default=[], description="Task đang làm, chờ A5 đề xuất lại")
+    change_request_tasks: list[Task] = Field(default=[], description="Task mới thay cho task đã Done")
+
+
 CONTRACTS: dict[str, type[Contract]] = {
     cls.__name__: cls
     for cls in [
         ProjectConfig, GateDecision, GateContext, GateReviewDraft, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
         RequirementsPackage, TechSpec, Task, TaskPlan, PublishedIssue, IssueSet, Assignment,
-        AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, TestReport, PostedComment, BugIssueSet, ImplementationResult,
+        AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, TestReport, PostedComment,
+        BusinessRuleSet, ClientQuestionList, DataDictionary, ReleasePlan, DocumentDiff, ChangeRequest,
+        RequirementsUpdate, DataModel, ApiContract, DesignUpdate, BugIssueSet, ImplementationResult,
         PullRequestRef, ReviewResult, MergeResult, CloseResult, SolutionProposal, TestCodeResult,
     ]
 }

@@ -40,7 +40,7 @@ def test_real_registry_is_clean():
     reg, issues = validate()
     assert [str(i) for i in issues if i.level == "error"] == []
     assert len(reg.skills) >= 20 and len(reg.agents) >= 12
-    assert set(reg.workflows) == {"project", "task"}
+    assert set(reg.workflows) == {"project", "task", "change_request"}
 
 
 def test_every_llm_skill_builds_a_prompt():

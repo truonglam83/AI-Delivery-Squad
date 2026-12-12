@@ -333,3 +333,35 @@ def test_node_results_are_posted_to_github_with_summary():
     c2 = post_node_result("g3_peer_review", "pull_request", 31, d, ctx)
     assert GH.posted[1][1].startswith("**Kết quả: Change request**") and "Change request bởi @chi" in c2.summary
     assert len(c2.summary.splitlines()) <= 3
+
+
+def test_diff_documents_by_heading():
+    from src.workers.diff_docs import diff
+
+    base = "# Tính thuế\n## Bậc thuế\nBậc 1 đến 5 triệu: 5%\n## Làm tròn\nTới hàng đồng\n"
+    new = "# Tính thuế\n## Bậc thuế\nBậc 1 đến 10 triệu: 5%\n## Giảm trừ\nGiảm trừ bản thân 11 triệu\n"
+    d = diff(base, new, 1, 2)
+    kinds = {(c.heading, c.kind) for c in d.changes}
+    assert kinds == {("Tính thuế > Bậc thuế", "modify"), ("Tính thuế > Giảm trừ", "add"), ("Tính thuế > Làm tròn", "remove")}
+    assert [c.ref for c in d.changes] == ["D-001", "D-002", "D-003"]
+    assert diff(base, base, 1, 2).changes == []
+
+
+def test_group1_contracts_and_checks():
+    from src.checks import change
+    from src.contracts.artifacts import ChangeRequest, DataModel, DocumentDiff, IssueSet, ReleasePlan
+
+    with pytest.raises(ValidationError, match="xoá"):
+        DataModel(tables=[{"name": "t", "is_new": False, "entity": "T", "columns": [{"name": "a", "type": "int", "nullable": False}]}],
+                  migrations=[{"name": "0001_drop_a", "up": "ALTER ...", "down": "ALTER ...", "destructive": True}])
+    plan = TaskPlan(tasks=[task("TASK-001", 3), task("TASK-002", 2).model_copy(update={"depends_on": ["TASK-001"]})])
+    rp = ReleasePlan(waves=[{"number": 1, "goal": "Đợt một", "task_ids": ["TASK-002"], "story_ids": ["US-001"]},
+                            {"number": 2, "goal": "Đợt hai", "task_ids": ["TASK-001"], "story_ids": ["US-001"]}])
+    assert change.release_respects_dependencies(rp, {"tasks": plan}) == ["TASK-002 (đợt 1) đứng trước TASK-001 (đợt 2) mà nó phụ thuộc"]
+    d = DocumentDiff(base_version=1, new_version=2, changes=[{"ref": "D-001", "kind": "modify", "heading": "A", "before": "x", "after": "y"},
+                                                              {"ref": "D-002", "kind": "add", "heading": "B", "after": "z"}])
+    cr = ChangeRequest(base_version=1, new_version=2, rework_points=0, summary="Đổi đoạn A, không ảnh hưởng",
+                       requirement_changes=[{"req_id": "REQ-001", "kind": "modify", "doc_refs": ["D-001"]}],
+                       affected_issues=[{"issue_number": 99, "task_id": "TASK-001", "status": "todo", "action": "update_todo"}])
+    errs = change.change_request_maps_every_change(cr, {"diff": d, "issues": IssueSet(issues=[PublishedIssue(task_id="TASK-001", number=1, url="u")])})
+    assert any("D-002" in e for e in errs) and any("#99" in e for e in errs)

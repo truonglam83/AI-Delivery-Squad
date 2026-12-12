@@ -1,0 +1,84 @@
+id: change_request
+version: 1.0.0
+description: Khách gửi tài liệu mới giữa chừng - đọc bản mới, so với baseline, lập change request, H1 duyệt, sửa yêu cầu và thiết kế, quyết hành động với từng task.
+scope: project
+state:
+  project: ProjectConfig
+  source: DocumentSource
+  baseline: DocumentBundle
+  requirements: RequirementsPackage
+  spec: TechSpec
+  tasks: TaskPlan
+  issues: IssueSet
+  documents: DocumentBundle
+  diff: DocumentDiff
+  change_request: ChangeRequest
+  cr_decision: GateDecision
+  requirements_update: RequirementsUpdate
+  design_update: DesignUpdate
+inputs: [project, source, baseline, requirements, spec, tasks, issues]
+start: ingest
+nodes:
+  - id: ingest
+    type: skill
+    agent: ingestor
+    skill: ingest-documents
+    bind: {source: source}
+    writes: documents
+    next: diff
+
+  - id: diff
+    type: skill
+    agent: ingestor
+    skill: diff-documents
+    bind: {baseline: baseline, documents: documents, requirements: requirements}
+    writes: diff
+    next: compare
+
+  - id: compare
+    type: skill
+    agent: pm
+    skill: compare-versions
+    bind: {diff: diff, requirements: requirements, tasks: tasks, issues: issues, pm_feedback: cr_decision}
+    writes: change_request
+    next: g_change_request
+
+  # H1: PM hoặc BA duyệt change request trước khi đụng tới task
+  - id: g_change_request
+    type: gate
+    mode: approval
+    role: pm
+    actor: any
+    shows: [diff, change_request]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Change request đã map đủ đoạn đổi, đúng issue bị ảnh hưởng và ước lượng hợp lý để áp dụng chưa?"}
+    options: [approve, change_request]
+    writes: cr_decision
+    route:
+      field: decision
+      cases: {approve: update_requirements, change_request: compare}
+    max_visits: 3
+    on_max_visits: blocked
+
+  - id: update_requirements
+    type: skill
+    agent: ba
+    skill: update-requirements
+    bind: {change_request: change_request, diff: diff, requirements: requirements}
+    writes: requirements_update
+    next: update_design
+
+  - id: update_design
+    type: skill
+    agent: tech_lead
+    skill: update-design
+    bind: {requirements_update: requirements_update, spec: spec, tasks: tasks, issues: issues}
+    writes: design_update
+    next: done
+
+  - id: done
+    type: end
+    outcome: success
+
+  - id: blocked
+    type: end
+    outcome: blocked

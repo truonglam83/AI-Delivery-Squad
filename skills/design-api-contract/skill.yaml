@@ -1,0 +1,50 @@
+id: design-api-contract
+version: 1.0.0
+name: Thiết kế API
+description: Tech Lead định nghĩa endpoint, request, response, mã lỗi cho mỗi hành động trong story, theo quy ước API sẵn có, không phá API đang dùng.
+kind: llm
+inputs:
+- name: requirements
+  contract: RequirementsPackage
+  description: Story và AC
+- name: data_model
+  contract: DataModel
+  description: Bảng và cột
+output:
+  contract: ApiContract
+  description: Endpoint theo kiểu OpenAPI rút gọn
+steps:
+- id: 1
+  action: Mỗi hành động trong story thành endpoint theo quy ước sẵn có
+- id: 2
+  action: Ghi request, response, mã lỗi và AC endpoint phục vụ
+- id: 3
+  action: Đánh dấu endpoint sửa API cũ theo cách breaking
+rules:
+- coding_standards
+- tech_lead_rules
+knowledge:
+- architecture
+tools:
+- repo.read
+checks:
+- id: SK-API-01
+  method: schema
+  severity: blocker
+  description: ApiContract hợp lệ, không trùng method và path
+- id: SK-API-02
+  method: script
+  severity: major
+  description: Endpoint chỉ trỏ tới AC có thật
+  script: src.checks.change:api_covers_acceptance_criteria
+- id: SK-API-03
+  method: script
+  severity: blocker
+  description: Không có breaking change trên API đang dùng
+  script: src.checks.change:api_not_breaking
+definition_of_done:
+- Dev code được API và UI gọi API mà không phải hỏi lại
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead
