@@ -136,6 +136,16 @@ class GitHubOAuth:
         return out
 
 
+    def repo(self, token: str, full_name: str) -> dict:
+        return self._get(token, f"/repos/{full_name}")
+
+    def collaborators(self, token: str, full_name: str) -> list[str]:
+        try:
+            return [c["login"] for c in self._get(token, f"/repos/{full_name}/collaborators?per_page=100") or []]
+        except Exception:  # noqa: BLE001  (không có quyền xem collaborator thì để trống)
+            return []
+
+
 def repo_entry(r: dict) -> dict:
     """Repo GitHub → RepoEntry của UI (thêm vài trường để hiển thị giống GitHub)."""
     perms = r.get("permissions") or {}

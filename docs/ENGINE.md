@@ -260,7 +260,8 @@ cd web && npm run dev                # mở http://localhost:5173
 Muốn đăng nhập GitHub thật: tạo OAuth App (callback `http://localhost:5173/api/auth/github/callback`), đặt thêm `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` cho server, và viết `members` trong file dự án bằng GitHub login. Chi tiết ở `web/README.md`.
 
 ![Đăng nhập GitHub](img/login-github.png)
-![Repo sau khi đăng nhập](img/repos-github.png)
+![Bật repo thành workspace](img/ws-enable.png)
+![Collaborator thấy workspace](img/ws-collaborator.png)
 
 Trên Workspace: đăng nhập Mai (PM) để duyệt H1, Lan (Lead) duyệt H2, rồi engine tạo issue và giao task. Mỗi task, dev bấm Run Dev Agent. Mọi bước dừng ở cổng chờ người, và dừng ở `budget_limit` nếu chạm trần.
 
