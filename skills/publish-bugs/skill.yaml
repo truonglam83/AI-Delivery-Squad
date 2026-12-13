@@ -1,11 +1,12 @@
 id: publish-bugs
-version: 1.0.0
+version: 1.1.0
 name: Log bug lên GitHub
 description: Tạo GitHub issue loại bug cho từng bug tester đã xác nhận, link tới issue gốc.
 kind: deterministic
 implementation: src.workers.github_ops:publish_bugs
 inputs:
   - {name: test_run, contract: TestRunResult, description: "Kết quả test có bug nháp"}
+  - {name: bug_reports, contract: BugReportSet, required: false, description: "Bug A9 đã viết lại kèm ảnh; có thì dùng thay bug nháp"}
 output: {contract: BugIssueSet, description: "Bug issue đã tạo"}
 preconditions:
   - Tester chọn có bug ở cổng G4

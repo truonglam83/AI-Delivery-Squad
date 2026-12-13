@@ -481,3 +481,61 @@ def test_group3_comments_on_github():
     body, summary = format_comment(RootCauseReport(task_id="TASK-001", causes=[{"bug_id": "BUG-001", "file": "app/tax.py", "line": 42,
                                                    "function": "rate_for", "why": "So sánh < thay vì <= ở biên", "reproduced": True}]))
     assert "app/tax.py:42" in body and summary == "Nguyên nhân gốc của 1 bug"
+
+
+def test_group4_review_subagents_block_pass():
+    from src.checks.coach import review_includes_subchecks, security_findings_in_diff
+    from src.contracts.artifacts import ImplementationResult, ReviewResult, SecurityReview
+
+    sec = SecurityReview(task_id="TASK-001", findings=[{"category": "A01-access", "severity": "blocker", "file": "app/api.py", "line": 18,
+                                                        "problem": "Không kiểm người gọi API", "fix": "Kiểm role"}], summary="1 lỗi phân quyền")
+    impl = ImplementationResult.model_construct(files_changed=["app/tax.py"])
+    assert security_findings_in_diff(sec, {"implementation": impl}) == ["app/api.py:18 không nằm trong file đã đổi"]
+    passed = ReviewResult(status="PASSED", scores=full_scores(), score=100, summary="Đạt tất cả tiêu chí")
+    assert review_includes_subchecks(passed, {"security": sec}) == ["Còn lỗi bảo mật blocker app/api.py:18"]
+
+
+def test_group4_bugs_and_fix_verification():
+    from src.checks.coach import bug_reports_match_failures, every_bug_rechecked
+    from src.contracts.artifacts import BugFixVerification, BugReportSet
+
+    bug = {"id": "BUG-001", "parent_issue": 12, "case_id": "TC-001", "title": "Lỗi 500 khi nhập 0", "severity": "major",
+           "steps_to_reproduce": ["nhập 0"], "expected": "400", "actual": "500", "evidence": "HTTP 500"}
+    with pytest.raises(ValueError, match="ảnh"):
+        BugReportSet(task_id="TASK-001", bugs=[bug])
+    reports = BugReportSet(task_id="TASK-001", bugs=[{**bug, "screenshots": ["s.png"]}])
+    run = TestRunResult.model_construct(executions=[type("E", (), {"case_id": "TC-001", "result": "fail"})(),
+                                                    type("E", (), {"case_id": "TC-002", "result": "blocked"})()])
+    assert bug_reports_match_failures(reports, {"test_run": run, "issue": PublishedIssue(task_id="TASK-001", number=12, url="u")}) == ["TC-002 fail mà chưa có bug"]
+
+    with pytest.raises(ValueError, match="hồi quy"):
+        BugFixVerification(task_id="TASK-001", all_fixed=True, checks=[{"bug_number": 40, "case_id": "TC-001", "result": "fixed", "screenshots": ["a.png"], "evidence": "HTTP 400"}])
+    v = BugFixVerification(task_id="TASK-001", all_fixed=False, regression_cases=["TC-009"],
+                           checks=[{"bug_number": 40, "case_id": "TC-001", "result": "still_failing", "screenshots": ["a.png"], "evidence": "HTTP 500"}])
+    bugs = BugIssueSet(bugs=[PublishedBug(bug_id="BUG-001", number=40, url="u", parent_issue=12),
+                             PublishedBug(bug_id="BUG-002", number=41, url="u", parent_issue=12)])
+    assert every_bug_rechecked(v, {"bugs": bugs}) == ["Bug #41 chưa được kiểm lại"]
+
+
+def test_group4_skill_coach_patch_and_regression(tmp_path, monkeypatch):
+    from src.checks.coach import feedback_has_examples, patch_is_small
+    from src.contracts.artifacts import RegressionResult, RunFeedbackLog, SkillFeedback, SkillPatch
+    from src.workers import skill_regression
+
+    log = RunFeedbackLog(since="2026-12-12", events=[{"skill_id": "propose-solution", "kind": "change_request", "detail": "Thiếu migration",
+                                                      "link": "https://x/1", "at": "2026-12-12T09:00:00+07:00"}])
+    fb = SkillFeedback(since="2026-12-12", issues=[{"skill_id": "propose-solution", "pattern": "Không nêu migration khi đổi DB", "count": 2,
+                                                    "cause": "skill", "examples": [{"detail": "Thiếu migration", "link": "https://x/1"},
+                                                                                   {"detail": "Thiếu migration", "link": "https://x/2"}]}])
+    assert feedback_has_examples(fb, {"run_log": log}) == ["propose-solution: ví dụ https://x/2 không có trong log"]
+    with pytest.raises(ValueError, match="lớn hơn"):
+        SkillPatch(skill_id="propose-solution", from_version="1.2.0", to_version="1.2.0", summary="Thêm bước migration",
+                   changes=[{"file": "SKILL.md", "diff": "+ thêm", "reason": "Lead nhắc 3 lần", "example_links": ["https://x/1"]}])
+    patch = SkillPatch(skill_id="analyze-scope", from_version="1.0.0", to_version="1.1.0", summary="Sửa skill không có lỗi",
+                       changes=[{"file": "SKILL.md", "diff": "+ thêm", "reason": "Không có lý do thật", "example_links": ["https://x/1"]}])
+    assert patch_is_small(patch, {"feedback": fb}) == ["analyze-scope không có lỗi lặp lại do skill gây ra trong feedback"]
+
+    with pytest.raises(ValueError, match="liệt kê"):
+        RegressionResult(skill_id="s", from_version="1.0.0", to_version="1.1.0", examples=2, better=1, same=0, worse=1)
+    with pytest.raises(RuntimeError, match="skill_runner"):
+        skill_regression.run({"patch": patch}, WorkerContext())

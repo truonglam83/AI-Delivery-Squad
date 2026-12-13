@@ -61,15 +61,16 @@ def merge_pull_request(inputs: dict, ctx: WorkerContext) -> MergeResult:
 
 
 def publish_bugs(inputs: dict, ctx: WorkerContext) -> BugIssueSet:
-    gh, run = _gh(ctx), inputs["test_run"]
+    gh, run, refined = _gh(ctx), inputs["test_run"], inputs.get("bug_reports")
     out = []
-    for b in run.bug_drafts:
+    for b in (refined.bugs if refined else run.bug_drafts):  # ưu tiên bug A9 đã viết lại
         # Repo cá nhân không có GitHub issue type, nên loại và mức độ phân biệt bằng label
         labels = [ctx.status_labels.get("todo", "status: Todo"), ctx.type_labels["bug"], f"severity: {b.severity}"]
         steps = "\n".join(f"{i}. {s}" for i, s in enumerate(b.steps_to_reproduce, 1))
         body = (f"Bug của #{b.parent_issue} · test case {b.case_id} · mức {b.severity}\n\n"
                 f"### Các bước\n{steps}\n\n**Mong đợi:** {b.expected}\n**Thực tế:** {b.actual}\n\n"
-                f"### Bằng chứng\n```\n{b.evidence}\n```\n")
+                f"### Bằng chứng\n```\n{b.evidence}\n```\n"
+                + "".join(f"\n![{b.case_id} ảnh {i}]({u})" for i, u in enumerate(b.screenshots, 1)))
         number, url = gh.create_issue(f"[{b.id}] {b.title}", body, labels)
         out.append(PublishedBug(bug_id=b.id, number=number, url=url, parent_issue=b.parent_issue))
     return BugIssueSet(bugs=out)

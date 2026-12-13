@@ -25,6 +25,10 @@ state:
   closed: CloseResult
   root_causes: RootCauseReport
   self_review: SelfReviewResult
+  security: SecurityReview
+  test_quality: TestQualityReview
+  bug_reports: BugReportSet
+  bug_fix: BugFixVerification
 inputs: [project, task, issue, assignment, spec]
 initial_status: todo
 start: design_tests
@@ -118,6 +122,25 @@ nodes:
     skill: self-review
     bind: {task: task, implementation: implementation}
     writes: self_review
+    next: review_security
+
+  # Sub-agent của A8: soát bảo mật và chất lượng test, kết quả gộp vào review_ai
+  - id: review_security
+    type: skill
+    agent: reviewer
+    skill: review-security
+    bind: {task: task, implementation: implementation}
+    writes: security
+    independent_of: [implement, self_review]
+    next: review_tests
+
+  - id: review_tests
+    type: skill
+    agent: reviewer
+    skill: review-test-quality
+    bind: {task: task, test_suite: test_suite, test_code: test_code}
+    writes: test_quality
+    independent_of: [write_tests]
     next: review_ai
 
   # Sub-agent A8 tự check trước khi tạo MR (độc lập với Dev Agent); chưa đạt thì Dev Agent sửa tiếp
@@ -126,7 +149,7 @@ nodes:
     type: skill
     agent: reviewer
     skill: review-pull-request
-    bind: {task: task, spec: spec, test_suite: test_suite, implementation: implementation}
+    bind: {task: task, spec: spec, test_suite: test_suite, implementation: implementation, security: security, test_quality: test_quality}
     writes: review
     independent_of: [implement, self_review, write_tests]
     route:
@@ -195,6 +218,17 @@ nodes:
     writes: test_run
     independent_of: [implement]
     sets_status: testing
+    next: verify_fixes
+
+  # A9 kiểm lại bug vòng trước và case hồi quy (lần test đầu không có bug thì bỏ qua)
+  - id: verify_fixes
+    post_to: issue
+    type: skill
+    agent: qa_runner
+    skill: verify-bug-fix
+    bind: {task: task, test_suite: test_suite, merge: merge, bugs: bugs}
+    writes: bug_fix
+    independent_of: [implement]
     next: g4_test_signoff
 
   - id: g4_test_signoff
@@ -203,21 +237,30 @@ nodes:
     mode: approval
     role: tester
     actor: tester
-    shows: [test_run]
+    shows: [test_run, bug_fix]
     assist: {agent: reviewer, skill: draft-gate-review, question: "Kết quả chạy test case có đủ bằng chứng; có case nào fail cần log bug không?"}
     options: [approve, change_request]
     writes: g4_decision
     route:
       field: decision
-      cases: {approve: export_report, change_request: log_bugs}
+      cases: {approve: export_report, change_request: draft_bugs}
     max_visits: 4
     on_max_visits: escalate
+
+  # A9 viết lại bug cho tái hiện được, mỗi bug một lỗi, kèm ảnh đã khoanh
+  - id: draft_bugs
+    type: skill
+    agent: qa_runner
+    skill: draft-bug-report
+    bind: {issue: issue, test_suite: test_suite, test_run: test_run}
+    writes: bug_reports
+    next: log_bugs
 
   - id: log_bugs
     type: skill
     agent: github_sync
     skill: publish-bugs
-    bind: {test_run: test_run}
+    bind: {test_run: test_run, bug_reports: bug_reports}
     writes: bugs
     sets_status: in_progress
     next: analyze_root_cause

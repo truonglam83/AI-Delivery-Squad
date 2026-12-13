@@ -6,5 +6,5 @@ model: verifier
 access: read
 temperature: 0.1
 triggered_by: tester
-skills: [execute-tests]
+skills: [execute-tests, draft-bug-report, verify-bug-fix]
 tools_allowed: [app.run, app.screenshot, repo.run_tests, github.read_issue]

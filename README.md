@@ -99,12 +99,14 @@ Task có cờ xử lý theo trạng thái, task khác chạy tiếp:
 | A5 | Solution Agent | `agents/solution.yaml` | Đề xuất hướng xử lý task cho Lead duyệt | Đọc | Suy luận |
 | A6 | Test Writer | `agents/test_writer.yaml` | Test tự động trước khi code, test tái hiện bug | Ghi | Thực thi |
 | A7 | Dev Agent | `agents/dev.yaml` | Code cho mọi test pass, sửa bug theo root cause | Ghi | Thực thi |
-| A8 | Review Agent | `agents/reviewer.yaml` | Sub-agent review trước khi tạo MR; soạn sẵn review ở mọi cổng người duyệt | Đọc | Verifier |
-| A9 | QA Runner | `agents/qa_runner.yaml` | Chạy test case, chụp màn hình khoanh chỗ được test, bug nháp | Đọc | Verifier |
+| A8 | Review Agent | `agents/reviewer.yaml` | Sub-agent review trước khi tạo MR (kèm soát bảo mật và chất lượng test); soạn sẵn review ở mọi cổng người duyệt | Đọc | Verifier |
+| A9 | QA Runner | `agents/qa_runner.yaml` | Chạy test case, chụp màn hình khoanh chỗ được test, viết bug, kiểm lại bug đã sửa | Đọc | Verifier |
+| A10 | Skill Coach | `agents/skill_coach.yaml` | Gom lỗi lặp lại sau các lần chạy, đề xuất sửa skill cho H10 duyệt | Đọc | Suy luận |
 | W1 | Ingestor | `agents/ingestor.yaml` | Đọc tài liệu thành Markdown | | Không dùng LLM |
 | W2 | GitHub Sync | `agents/github_sync.yaml` | Issue, MR, merge, label trạng thái, bug, đóng issue | Ghi | Không dùng LLM |
 | W3 | Assigner | `agents/assigner.yaml` | Chia đều task, chọn sẵn reviewer và tester | Ghi | Không dùng LLM |
 | W4 | Test Report | `agents/test_reporter.yaml` | Xuất file xlsx test case kèm ảnh ở bước chốt | Ghi | Không dùng LLM |
+| W5 | Skill Regression | `agents/skill_regression.yaml` | Chạy skill cũ và mới trên ví dụ đã lưu trước H10 | Đọc | Không dùng LLM |
 
 Model: Suy luận là Claude Opus; Thực thi là Claude Sonnet hoặc Gemini Flash; Verifier là model khác họ với Thực thi (ví dụ Gemini Pro). Đổi trong YAML của từng agent và `config/llm_router.py`.
 
@@ -119,7 +121,7 @@ Mọi agent, skill và workflow là file khai báo, có validator kiểm tra ch�
 | Contract | `src/contracts/artifacts.py` | Pydantic model cho mọi thứ trao tay giữa các bước, cấm field lạ |
 | Skill | `skills/<id>/skill.yaml` + `SKILL.md` | Một việc cụ thể: input, output, các bước, check bắt buộc |
 | Agent | `agents/*.yaml` | Ai làm: quyền đọc/ghi, model, skill và tool được dùng |
-| Workflow | `workflows/project.yaml`, `workflows/task.yaml`, `workflows/change_request.yaml`, `workflows/task_doc_change.yaml` | Thứ tự node, cổng người duyệt, vòng lặp có giới hạn |
+| Workflow | `workflows/project.yaml`, `workflows/task.yaml`, `workflows/change_request.yaml`, `workflows/task_doc_change.yaml`, `workflows/skill_coach.yaml` | Thứ tự node, cổng người duyệt, vòng lặp có giới hạn |
 | Trạng thái | `workflows/statuses.yaml` | Todo, In progress, In review, Need test, Testing, Done và chuyển trạng thái hợp lệ |
 | Tool | `config/tools.yaml` | Tool và loại tác động (đọc/ghi) |
 | Check | `src/checks/` | Script kiểm output của skill |

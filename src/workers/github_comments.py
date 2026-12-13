@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from src.contracts.artifacts import (
     GateDecision, PostedComment, ReviewResult, RootCauseReport, SolutionProposal, TestReport, TestRunResult, TestSuite,
-    VersionImpact,
+    VersionImpact, BugFixVerification,
 )
 from src.workers.context import WorkerContext
 
@@ -80,7 +80,21 @@ def _impact(v: VersionImpact) -> tuple[str, str]:
     return body, f"Tài liệu v{v.new_version}: {VERDICT[v.verdict]}"
 
 
-FORMATTERS = {RootCauseReport: _root_cause, VersionImpact: _impact, TestSuite: _suite, SolutionProposal: _solution, GateDecision: _decision, ReviewResult: _review,
+FIX_ICON = {"fixed": "✅", "still_failing": "❌", "blocked": "⛔"}
+
+
+def _bug_fix(v: BugFixVerification) -> tuple[str, str]:
+    if not v.checks:
+        return "**Kiểm lại bug:** lần test đầu, chưa có bug vòng trước.", "Chưa có bug vòng trước"
+    rows = "\n".join(f"| #{c.bug_number} | {c.case_id} | {FIX_ICON[c.result]} {c.result} | "
+                     + " ".join(f"[ảnh {i}]({u})" for i, u in enumerate(c.screenshots, 1)) + " |" for c in v.checks)
+    fixed = sum(1 for c in v.checks if c.result == "fixed")
+    body = (f"**Kiểm lại bug: {fixed}/{len(v.checks)} đã sửa**\n\n| Bug | Case | Kết quả | Evidence |\n|---|---|---|---|\n{rows}"
+            f"\n\nCase hồi quy đã chạy lại: {', '.join(v.regression_cases)}")
+    return body, f"Kiểm lại bug: {fixed}/{len(v.checks)} đã sửa"
+
+
+FORMATTERS = {BugFixVerification: _bug_fix, RootCauseReport: _root_cause, VersionImpact: _impact, TestSuite: _suite, SolutionProposal: _solution, GateDecision: _decision, ReviewResult: _review,
               TestRunResult: _test_run, TestReport: _report}
 
 

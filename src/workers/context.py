@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Callable, Protocol
 
 
 class GitHubClient(Protocol):
@@ -25,5 +25,6 @@ class WorkerContext:
     status_labels: dict[str, str] = field(default_factory=dict)
     base_branch: str = "develop"  # branch task tách từ develop, MR vào develop; develop lên main theo lịch release
     evidence_dir: str = "artifacts/test-evidence"  # nơi lưu ảnh chụp và file xlsx test case
+    skill_runner: Callable[[str, str, dict], Any] | None = None  # (skill_id, version, inputs) -> output; A10 chạy hồi quy skill
     doc_changed_label: str = "doc-changed"  # issue đang làm dở mà tài liệu đổi
     type_labels: dict[str, str] = field(default_factory=lambda: {"task": "type: task", "bug": "type: bug"})

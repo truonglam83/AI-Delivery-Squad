@@ -1,0 +1,9 @@
+id: skill_regression
+name: W5 Skill Regression
+kind: worker
+persona: Worker của A10, chạy skill bản cũ và bản đề xuất trên bộ ví dụ đã lưu và chấm bằng check của skill, không tự dùng LLM.
+model: none
+access: read
+triggered_by: system
+skills: [run-skill-regression]
+tools_allowed: [repo.read]

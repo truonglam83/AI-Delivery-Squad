@@ -491,6 +491,7 @@ class BugReport(Contract):
     expected: str
     actual: str
     evidence: str = Field(min_length=3)
+    screenshots: list[str] = Field(default=[], description="Ảnh đã khoanh chỗ lỗi, đính vào issue bug")
 
 
 class PostedComment(Contract):
@@ -1068,6 +1069,166 @@ class SelfReviewResult(Contract):
     commit: str = Field(min_length=7)
 
 
+# ---------------------------------------------------------------- nhóm 4: A8, A9, A10
+
+
+class SecurityFinding(Contract):
+    category: Literal["A01-access", "A02-crypto", "A03-injection", "A04-design", "A05-config", "A06-components",
+                      "A07-auth", "A08-integrity", "A09-logging", "A10-ssrf", "secret", "pii-log"]
+    severity: Literal["blocker", "major", "minor"]
+    file: str = Field(min_length=3)
+    line: int = Field(ge=1)
+    problem: str = Field(min_length=10)
+    fix: str = Field(min_length=5)
+
+
+class SecurityReview(Contract):
+    """A8 review-security: sub-agent soát bảo mật của diff, chạy trước review-pull-request."""
+
+    task_id: str = Field(pattern=TASK_ID)
+    sensitive_areas: list[str] = Field(default=[], description="Xác thực, phân quyền, thanh toán, dữ liệu cá nhân... mà diff đụng tới")
+    findings: list[SecurityFinding] = []
+    summary: str = Field(min_length=10)
+
+
+class WeakTest(Contract):
+    test: str = Field(min_length=3, description="file::tên hàm test")
+    case_id: Optional[str] = Field(default=None, pattern=TC_ID)
+    problem: Literal["no_assert", "always_pass", "mocks_everything", "wrong_expectation", "weak_assert"]
+    severity: Literal["blocker", "major", "minor"]
+    fix: str = Field(min_length=5)
+
+
+class TestQualityReview(Contract):
+    """A8 review-test-quality: test có thật sự chứng minh AC không."""
+
+    __test__ = False
+    task_id: str = Field(pattern=TASK_ID)
+    ac_proven: dict[str, str] = Field(description="AC id -> test assert đúng mong đợi của AC đó")
+    weak_tests: list[WeakTest] = []
+    summary: str = Field(min_length=10)
+
+
+class BugReportSet(Contract):
+    """A9 draft-bug-report: bug viết lại cho tái hiện được, mỗi bug một lỗi, kèm ảnh đã khoanh."""
+
+    task_id: str = Field(pattern=TASK_ID)
+    bugs: list[BugReport] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _unique(self) -> "BugReportSet":
+        _require_unique([b.id for b in self.bugs], "bugs")
+        missing = [b.id for b in self.bugs if not b.screenshots]
+        if missing:
+            raise ValueError(f"Bug phải có ảnh đã khoanh: {missing}")
+        return self
+
+
+class BugFixCheck(Contract):
+    bug_number: int = Field(ge=1)
+    case_id: str = Field(pattern=TC_ID)
+    result: Literal["fixed", "still_failing", "blocked"]
+    screenshots: list[str] = Field(min_length=1, description="Ảnh đã khoanh chỗ kiểm")
+    evidence: str = Field(min_length=3)
+
+
+class BugFixVerification(Contract):
+    """A9 verify-bug-fix: chạy lại case của bug cũ và case hồi quy liên quan."""
+
+    task_id: str = Field(pattern=TASK_ID)
+    checks: list[BugFixCheck] = []
+    regression_cases: list[str] = Field(default=[], description="Case hồi quy đã chạy lại")
+    all_fixed: bool
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "BugFixVerification":
+        if self.all_fixed != all(c.result == "fixed" for c in self.checks):
+            raise ValueError("all_fixed phải đúng khi và chỉ khi mọi bug đã fixed")
+        if self.checks and not self.regression_cases:
+            raise ValueError("Có bug thì phải chạy lại case hồi quy, không chỉ case của bug")
+        return self
+
+
+class RunEvent(Contract):
+    skill_id: str = Field(min_length=3)
+    kind: Literal["check_failed", "change_request", "bug_reopened", "escalated"]
+    detail: str = Field(min_length=5)
+    link: str = Field(min_length=5, description="Link comment, issue hoặc log")
+    at: str = Field(description="Thời điểm ISO-8601")
+
+
+class RunFeedbackLog(Contract):
+    """Đầu vào A10: sự kiện từ các lần chạy gần nhất (check fail, Change request ở cổng, bug quay lại)."""
+
+    since: str
+    events: list[RunEvent] = Field(min_length=1)
+
+
+class FeedbackExample(Contract):
+    detail: str = Field(min_length=5)
+    link: str = Field(min_length=5)
+
+
+class SkillIssue(Contract):
+    skill_id: str = Field(min_length=3)
+    pattern: str = Field(min_length=10, description="Lỗi lặp lại, mô tả một câu")
+    count: int = Field(ge=2)
+    cause: Literal["skill", "client_doc", "unclear"] = Field(description="client_doc thì không sửa skill")
+    examples: list[FeedbackExample] = Field(min_length=2)
+
+
+class SkillFeedback(Contract):
+    """A10 analyze-run-feedback: lỗi lặp lại theo từng skill."""
+
+    since: str
+    issues: list[SkillIssue] = []
+
+
+class PatchChange(Contract):
+    file: str = Field(description="SKILL.md, skill.yaml hoặc rules/<tên>.md")
+    diff: str = Field(min_length=5, description="Unified diff")
+    reason: str = Field(min_length=10)
+    example_links: list[str] = Field(min_length=1)
+
+
+class SkillPatch(Contract):
+    """A10 propose-skill-patch: đề xuất sửa skill, người sở hữu duyệt ở H10, không tự áp dụng."""
+
+    skill_id: str = Field(min_length=3)
+    from_version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
+    to_version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
+    changes: list[PatchChange] = Field(min_length=1)
+    summary: str = Field(min_length=10)
+
+    @model_validator(mode="after")
+    def _bumped(self) -> "SkillPatch":
+        v = lambda s: tuple(int(x) for x in s.split("."))
+        if v(self.to_version) <= v(self.from_version):
+            raise ValueError("to_version phải lớn hơn from_version")
+        return self
+
+
+class RegressionResult(Contract):
+    """A10 run-skill-regression: chạy skill cũ và mới trên cùng bộ ví dụ, chấm bằng checks của skill."""
+
+    skill_id: str
+    from_version: str
+    to_version: str
+    examples: int = Field(ge=1)
+    better: int = Field(ge=0)
+    same: int = Field(ge=0)
+    worse: int = Field(ge=0)
+    worse_examples: list[str] = []
+
+    @model_validator(mode="after")
+    def _sum(self) -> "RegressionResult":
+        if self.better + self.same + self.worse != self.examples:
+            raise ValueError("better + same + worse phải bằng số ví dụ")
+        if self.worse != len(self.worse_examples):
+            raise ValueError("Phải liệt kê từng ví dụ tệ hơn")
+        return self
+
+
 CONTRACTS: dict[str, type[Contract]] = {
     cls.__name__: cls
     for cls in [
@@ -1079,5 +1240,6 @@ CONTRACTS: dict[str, type[Contract]] = {
         PullRequestRef, ReviewResult, MergeResult, CloseResult, SolutionProposal, TestCodeResult,
         IssueSyncResult, LoadSnapshot, RebalanceProposal,
         TestSuiteUpdate, RootCauseReport, VersionImpact, E2ETestResult, MigrationResult, SelfReviewResult,
+        SecurityReview, TestQualityReview, BugReportSet, BugFixVerification, RunFeedbackLog, SkillFeedback, SkillPatch, RegressionResult,
     ]
 }

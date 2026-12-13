@@ -1,5 +1,5 @@
 id: review-pull-request
-version: 1.1.0
+version: 1.2.0
 name: Review PR (chấm 100 điểm)
 description: Sub-agent Review chạy trước khi mở MR, đọc diff của branch task so với develop, chấm theo bảng 7 tiêu chí 100 điểm, phân loại blocker và nit, mỗi kết luận có bằng chứng trích từ diff.
 kind: llm
@@ -8,16 +8,20 @@ inputs:
   - {name: spec, contract: TechSpec, description: "Thiết kế"}
   - {name: test_suite, contract: TestSuite, description: "Test case cần phủ"}
   - {name: implementation, contract: ImplementationResult, description: "Báo cáo của Dev Agent"}
+  - {name: security, contract: SecurityReview, required: false, description: "Kết quả sub-agent review-security"}
+  - {name: test_quality, contract: TestQualityReview, required: false, description: "Kết quả sub-agent review-test-quality"}
 output: {contract: ReviewResult, description: "Bảng điểm, finding, kết luận"}
 steps:
   - {id: 1, action: "Đọc diff branch của task so với develop và đối chiếu ac_evidence với code thật"}
   - {id: 2, action: "Chấm từng tiêu chí REV-DSG-01 đến REV-DOC-07, ghi finding có bằng chứng"}
-  - {id: 3, action: "Kết luận PASSED khi tổng >= 85 và không có blocker"}
+  - {id: 3, action: "Gộp lỗi blocker của sub-agent bảo mật và chất lượng test thành finding blocker"}
+  - {id: 4, action: "Kết luận PASSED khi tổng >= 85 và không có blocker"}
 rules: [review_checklist, coding_standards, database_standards]
 knowledge: [common_errors]
 tools: [repo.read]
 checks:
   - {id: SK-REVW-01, method: schema, severity: blocker, description: "ReviewResult hợp lệ - đủ 7 tiêu chí, tổng điểm khớp, status đúng luật 85 điểm và zero blocker"}
+  - {id: SK-REVW-04, method: script, script: "src.checks.coach:review_includes_subchecks", severity: blocker, description: "Không PASSED khi sub-agent bảo mật hoặc chất lượng test còn blocker"}
   - {id: SK-REVW-02, method: llm, severity: blocker, evidence_required: true, description: "Mỗi finding trích đúng file và dòng có trong diff"}
   - {id: SK-REVW-03, method: llm, severity: major, evidence_required: true, description: "Kiểm tra thật từng ac_evidence thay vì tin báo cáo của Dev Agent"}
 definition_of_done:
