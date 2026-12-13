@@ -1,0 +1,39 @@
+import { useState } from 'react'
+import type { WorkspaceApi } from '../api'
+
+/** PM tải tài liệu yêu cầu lên để agent chạy flow dự án: debate → H1 → Tech Lead → H2 → tạo issue trên GitHub. */
+export function StartProject({ api, login, onDone }: { api: WorkspaceApi; login: string; onDone: () => void }) {
+  const [files, setFiles] = useState<File[]>([])
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string>()
+  const [inputKey, setInputKey] = useState(0) // đổi key để xoá file đã chọn sau khi gửi
+  if (!api.startProject) return null
+  const start = async () => {
+    setBusy(true)
+    setErr(undefined)
+    try {
+      await api.startProject!(files, login)
+      setFiles([])
+      setInputKey((k) => k + 1)
+      onDone()
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="start-project stack">
+      <div className="small muted">
+        Tải tài liệu yêu cầu (docx, xlsx, md, txt, pdf, csv). Agent đọc, PM ⇄ BA debate, rồi chờ bạn duyệt H1. Sau H2, issue được tạo trên GitHub và giao cho dev.
+      </div>
+      <div className="row wrap">
+        <input key={inputKey} type="file" multiple accept=".docx,.xlsx,.md,.txt,.pdf,.csv" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} aria-label="Chọn tài liệu" />
+        <button className="btn primary" onClick={start} disabled={busy || files.length === 0}>
+          {busy ? 'Đang gửi…' : `▶ Chạy flow dự án${files.length ? ` (${files.length} file)` : ''}`}
+        </button>
+      </div>
+      {err && <p className="danger small">{err}</p>}
+    </div>
+  )
+}

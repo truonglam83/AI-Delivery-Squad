@@ -12,11 +12,13 @@ Chưa có: GitHub thật, kết nối git, preview, đổi reviewer.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import secrets
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from datetime import datetime, timezone
@@ -30,6 +32,7 @@ from pydantic import BaseModel
 from server import mapping
 from server.auth import COOKIE, STATE_COOKIE, AuthConfig, GitHubOAuth, Sessions, repo_entry
 from server.workspaces import WorkspaceStore, clean_members, project_from, visible_to
+from src.engine.repo import ensure_clone, standard_labels
 from src.engine.core import ROOT, Engine
 from src.registry.export import export_workflow
 
@@ -44,6 +47,10 @@ if RUNNER == "claude" and not BUDGET:
     raise SystemExit("ADS_RUNNER=claude cần ADS_BUDGET_USD (trần chi phí mỗi run). Chạy `python -m src.engine preflight` để kiểm tra.")
 # Chỉ ghi lên repo GitHub thật khi chạy Claude thật (hoặc bật hẳn), để agent giả không tạo issue rác trên repo của bạn
 REAL_GITHUB = RUNNER == "claude" or os.environ.get("ADS_REAL_GITHUB") == "1"
+BASE_BRANCH = os.environ.get("ADS_BASE_BRANCH", "develop")
+STATUS_LABELS = yaml.safe_load((ROOT / "workflows" / "statuses.yaml").read_text(encoding="utf-8"))["labels"]
+DOC_TYPES = {".md", ".txt", ".docx", ".xlsx", ".pdf", ".csv"}
+BACKGROUND = os.environ.get("ADS_BACKGROUND", "1" if RUNNER == "claude" else "0") == "1"
 COLLAB_LIMIT = 40  # số repo tối đa đọc danh sách collaborator mỗi lần liệt kê
 CURRENT: ContextVar[dict] = ContextVar("ads_user")
 NAMES = {"mai": "Mai (PM)", "ha": "Hà (BA)", "lan": "Lan (Lead)", "an": "An", "chi": "Chi", "binh": "Bình (Tester)"}
@@ -54,6 +61,16 @@ class EnableBody(BaseModel):
     name: str | None = None
     members: list[dict] = []
     preview: dict | None = None
+    actor: str | None = None
+
+
+class DocFile(BaseModel):
+    name: str
+    contentBase64: str
+
+
+class StartProjectBody(BaseModel):
+    files: list[DocFile]
     actor: str | None = None
 
 
@@ -87,7 +104,7 @@ class Workspace:
 
     def __init__(self, db: str | Path, engine: Engine | None = None, runner: str = RUNNER,
                  auto_approve_project: bool = AUTO_APPROVE_PROJECT, *, wid: str = WS_ID, project: dict | None = None,
-                 meta: dict | None = None, github=None, seed: bool = True):
+                 meta: dict | None = None, github=None, seed: bool = True, background: bool | None = None):
         if github is None and os.environ.get("GITHUB_REPO") and os.environ.get("GITHUB_TOKEN"):
             from src.mcp_gateway.github_rest import GitHubRestClient
 
@@ -100,6 +117,10 @@ class Workspace:
         self.meta = meta or {}
         self.created = self.meta.get("createdAt") or _now()
         self.version = 0  # tăng mỗi lần có thay đổi, SSE dựa vào đây
+        # Claude thật: mỗi bước có thể mất vài phút, nên chạy nền và trả lời UI ngay; agent giả chạy luôn.
+        self.background = BACKGROUND if background is None else background
+        self.busy: set[str] = set()
+        self.errors: dict[str, str] = {}
         with self.lock:
             if seed and not self.engine.runs():
                 self._seed()
@@ -155,8 +176,38 @@ class Workspace:
         return mapping.issue(self.engine.view(rid), self.engine.data(rid))
 
     def run(self, n: int) -> dict:
-        view = self.engine.view(self.run_id(n))
-        return mapping.run_state(view, self.engine.reg.workflows[view.workflow], n)
+        rid = self.run_id(n)
+        view = self.engine.view(rid)
+        r = mapping.run_state(view, self.engine.reg.workflows[view.workflow], n)
+        if rid in self.busy:
+            r["status"] = "running"
+        if rid in self.errors:
+            r["error"] = self.errors[rid]
+        return r
+
+    def execute(self, rid: str, fn) -> None:
+        """Chạy một bước engine. Nền: đánh dấu run đang chạy, chạy xong mới tăng version để UI tải lại."""
+        if rid in self.busy:
+            raise HTTPException(409, "Agent đang chạy bước này, chờ xong đã")
+        self.errors.pop(rid, None)
+        if not self.background:
+            fn()
+            self.version += 1
+            return
+        self.busy.add(rid)
+        self.version += 1
+
+        def go():
+            try:
+                with self.lock:
+                    fn()
+            except Exception as e:  # noqa: BLE001  (lỗi hiện trên UI, run giữ nguyên chỗ cũ)
+                self.errors[rid] = str(e)[:500]
+            finally:
+                self.busy.discard(rid)
+                self.version += 1
+
+        threading.Thread(target=go, daemon=True, name=f"run-{rid}").start()
 
     def members(self) -> list[dict]:
         roles: dict[str, list[str]] = {}
@@ -192,10 +243,11 @@ class Workspace:
         stage = {"g1_requirements": "g1", "g1b_plan": "g1b"}.get(gate, "issues_created" if v.state == "done" else "debate")
         rounds = sum(1 for t in v.trace if t.get("node") == "pm_critique" and t.get("event") == "skill")
         return {"id": rid, "document": row[3], "stage": stage, "debateRound": rounds,
-                "waitingFor": w.get("actor"), "updatedAt": row[5], "state": v.state,
+                "waitingFor": w.get("actor"), "updatedAt": row[5], "state": "running" if rid in self.busy else v.state,
                 "gate": gate, "waitingRole": w.get("role"), "options": w.get("options") or [],
                 "draft": (w.get("draft") or {}).get("text"), "shows": w.get("shows") or [],
-                "spent": round(v.spent, 3), "budget": v.budget,
+                "spent": round(v.spent, 3), "budget": v.budget, "running": rid in self.busy,
+                "error": self.errors.get(rid),
                 "logs": [t for t in (mapping.run_state(v, self.engine.reg.workflows["project"], 0)["logs"])][-40:]}
 
     def decide_project(self, rid: str, gate: str, decision: str, actor: str, comment: str) -> None:
@@ -210,9 +262,11 @@ class Workspace:
                 decision = "change_request"
             if decision not in p["options"]:
                 raise HTTPException(400, f"Cổng {gate} chỉ nhận {p['options']}")
+
+        def step():
             view = self.engine.decide(rid, decision, actor=actor, comment=comment)
             self.engine.spawn_children(view.run_id)
-            self.version += 1
+        self.execute(rid, step)
 
     # ---------------------------------------------------------------- actions
     def _check_waiting(self, n: int, actor: str, gate: str | None = None) -> dict:
@@ -230,8 +284,8 @@ class Workspace:
             w = self._check_waiting(n, actor)
             if w["mode"] != "trigger":
                 raise HTTPException(409, f"Issue #{n} đang chờ duyệt {w['gate']}, không phải bấm Run")
-            self.engine.decide(self.run_id(n), None, actor=actor)
-            self.version += 1
+        rid = self.run_id(n)
+        self.execute(rid, lambda: self.engine.decide(rid, None, actor=actor))
 
     def decide(self, n: int, gate: str, decision: str, actor: str, comment: str) -> None:
         with self.lock:
@@ -241,13 +295,21 @@ class Workspace:
                 decision = "change_request"
             if decision not in (w.get("options") or []):
                 raise HTTPException(400, f"Cổng {gate} chỉ nhận {w.get('options')}")
-            self.engine.decide(self.run_id(n), decision, actor=actor, comment=comment)
-            self.version += 1
+        rid = self.run_id(n)
+        self.execute(rid, lambda: self.engine.decide(rid, decision, actor=actor, comment=comment))
+
+
+def _github_client(repo: str, token: str):
+    from src.mcp_gateway.github_rest import GitHubRestClient
+
+    return GitHubRestClient(repo, token)
 
 
 def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, oauth: GitHubOAuth | None = None,
-               **kw) -> FastAPI:
+               github_factory=_github_client, clone_fn=ensure_clone, **kw) -> FastAPI:
     db = db or os.environ.get("ADS_DB", ROOT / ".runs" / "server.sqlite")
+    data_dir = Path(db).parent if str(db) != ":memory:" else ROOT / ".runs"
+    docs_dir = data_dir / "docs"
     auth = auth or AuthConfig.from_env()
     real = auth.mode == "github"
     # Demo: một workspace từ file cấu hình, có agent giả chạy sẵn. GitHub: workspace do người dùng bật, lưu SQLite.
@@ -362,13 +424,12 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
         with live_lock:
             w = live.get(rec["id"])
             if w is None:
-                gh = None
+                gh, clone = None, None
                 if REAL_GITHUB:  # chỉ ghi lên repo thật khi chạy Claude thật, agent giả dùng GitHub giả
-                    from src.mcp_gateway.github_rest import GitHubRestClient
-
-                    gh = GitHubRestClient(rec["repo"], rec["token"])
-                edb = ":memory:" if str(db) == ":memory:" else Path(db).with_name(f"ws-{rec['id']}.sqlite")
-                eng = Engine(edb, github=gh, default_budget=BUDGET)
+                    gh = github_factory(rec["repo"], rec["token"])
+                    clone = clone_fn(rec["repo"], rec["token"], data_dir / "repos" / rec["id"])
+                edb = ":memory:" if str(db) == ":memory:" else data_dir / f"ws-{rec['id']}.sqlite"
+                eng = Engine(edb, github=gh, default_budget=BUDGET, repo_dir=clone, base_branch=BASE_BRANCH)
                 w = Workspace(edb, eng, kw.get("runner", RUNNER), False, wid=rec["id"],
                               project=project_from(rec, template), meta=rec, seed=False)
                 live[rec["id"]] = w
@@ -447,6 +508,10 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
         members = clean_members(body.members, u["login"], u["name"])
         if not any("dev" in m["roles"] for m in members):
             raise HTTPException(400, "Cần ít nhất một Dev")
+        if REAL_GITHUB:  # chuẩn bị repo: label hệ thống, branch develop
+            gh = github_factory(info.get("full_name") or body.fullName, u["token"])
+            gh.ensure_labels(standard_labels(STATUS_LABELS))
+            gh.create_branch(BASE_BRANCH, info.get("default_branch") or "main")
         rec = store.create(name=body.name or body.fullName.split("/")[-1], repo=info.get("full_name") or body.fullName,
                            members=members, created_by=u["login"], preview=body.preview,
                            default_branch=info.get("default_branch") or "main", token=u["token"])
@@ -536,6 +601,37 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
     def project_runs(wid: str):
         w = _ws(wid)
         return [w.project_run(r[0]) for r in w.engine.runs() if r[1] == "project"]
+
+    @app.post("/api/workspaces/{wid}/project-runs")
+    def start_project(wid: str, body: StartProjectBody, request: Request):
+        """PM tải tài liệu lên, engine chạy flow dự án: debate yêu cầu → H1 → Tech Lead → H2 → tạo issue."""
+        w = _ws(wid)
+        actor = who(request, body.actor)
+        if "pm" not in next((m["roles"] for m in w.members() if m["login"].lower() == actor.lower()), []):
+            raise HTTPException(403, "Chỉ PM của workspace bắt đầu flow dự án")
+        if not body.files:
+            raise HTTPException(400, "Cần ít nhất một tài liệu")
+        folder = docs_dir / wid / datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        folder.mkdir(parents=True, exist_ok=True)
+        paths = []
+        for f in body.files:
+            name = Path(f.name).name
+            if Path(name).suffix.lower() not in DOC_TYPES:
+                raise HTTPException(400, f"{name}: chỉ nhận {', '.join(sorted(DOC_TYPES))}")
+            try:
+                data = base64.b64decode(f.contentBase64, validate=True)
+            except ValueError as e:
+                raise HTTPException(400, f"{name}: nội dung không phải base64") from e
+            if len(data) > 10 * 1024 * 1024:
+                raise HTTPException(400, f"{name}: quá 10 MB")
+            (folder / name).write_bytes(data)
+            paths.append(str(folder / name))
+        label = ", ".join(Path(p).name for p in paths)
+        rid = f"project-{uuid.uuid4().hex[:6]}"
+        # chạy tới cổng đầu (H1); chạy nền khi dùng Claude thật
+        w.execute(rid, lambda: w.engine.start("project", {"project": w.project, "source": {"paths": paths}},
+                                             label=label, runner=w.runner, run_id=rid))
+        return {"runId": rid}
 
     @app.get("/api/workspaces/{wid}/project-runs/{rid}/data/{key}")
     def project_data(wid: str, rid: str, key: str):

@@ -257,6 +257,21 @@ uvicorn server.app:app --port 8080                      # server từ chối ch�
 cd web && npm run dev                # mở http://localhost:5173
 ```
 
+**Thao tác git khi chạy thật** (`ADS_RUNNER=claude`, token lấy từ người bật workspace):
+
+| Lúc | Trên GitHub |
+|---|---|
+| Bật workspace | Tạo label hệ thống (status, type, severity, doc-changed, change-request), tạo branch `develop` từ branch mặc định nếu chưa có. Server clone repo vào `.runs/repos/<workspace>` |
+| PM chạy flow dự án, duyệt H2 | Tạo issue `[TASK-xxx]` label `status: Todo`, `type: task`; assign dev (reviewer, tester, lead ghi trong issue và gắn vào PR, issue khi tới lượt) |
+| Dev bấm Run | Tạo branch `task/TASK-xxx` từ `develop` và push ngay; agent code, commit, push trên branch đó |
+| Mỗi bước | Comment kết quả lên issue/PR; đổi label status theo `workflows/statuses.yaml` |
+| Mở MR | PR `task/TASK-xxx → develop`, `Refs #issue`, assign dev, request review người khác |
+| H6 duyệt | Squash merge, assign tester, label `status: Need test` |
+| Tester thấy bug | Tạo issue `type: bug`, `severity: …`, link issue gốc; issue gốc về In progress |
+| Pass hết | Đóng bug và issue gốc, label `status: Done` |
+
+Claude thật chạy nền: bấm Run hay duyệt thì UI trả lời ngay, run hiện "Agent đang chạy…" tới khi xong bước.
+
 Muốn đăng nhập GitHub thật: tạo OAuth App (callback `http://localhost:5173/api/auth/github/callback`), đặt thêm `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` cho server, và viết `members` trong file dự án bằng GitHub login. Chi tiết ở `web/README.md`.
 
 ![Đăng nhập GitHub](img/login-github.png)

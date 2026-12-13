@@ -28,7 +28,8 @@ npm run dev          # bản thật: cần server và OAuth App GitHub (xem dư�
 3. Mở web: chưa đăng nhập thì chỉ thấy trang đăng nhập. Đăng nhập xong thấy trang Workspace: workspace đã có, và các repo bạn có quyền.
 4. Chưa có workspace: bấm **Bật workspace** ở repo bạn có quyền ghi, gán role cho collaborator. Bạn thành PM và là người duy nhất sửa role, tắt workspace. Workspace lưu ở server (SQLite), mỗi repo chỉ bật được một lần.
 5. Người khác là collaborator của repo trên GitHub, đăng nhập bằng GitHub của họ, sẽ thấy workspace đó. Người thao tác ở mọi cổng luôn là người đang đăng nhập.
-6. Agent giả không ghi gì lên repo thật. Chỉ khi chạy Claude thật (`ADS_RUNNER=claude`) engine mới ghi issue, PR lên repo bằng token của người bật workspace.
+6. PM mở workspace, tải tài liệu yêu cầu ở mục **Tài liệu và yêu cầu** và bấm **Chạy flow dự án**: agent debate yêu cầu, chờ H1, Tech Lead chia task, chờ H2, rồi tạo issue trên GitHub và giao dev.
+7. Agent giả không ghi gì lên repo thật. Chỉ khi chạy Claude thật (`ADS_RUNNER=claude`) engine mới ghi issue, PR lên repo bằng token của người bật workspace.
 
 Server chưa có `GITHUB_CLIENT_ID` thì chạy chế độ thử không đăng nhập (UI hiện thanh cảnh báo).
 

@@ -130,7 +130,7 @@ class Engine:
 
     # ------------------------------------------------------------ public
     def start(self, wf_id: str, inputs: dict[str, BaseModel | dict], label: str = "", parent: str | None = None,
-              runner: str = "fake", budget_usd: float | None = None) -> RunView:
+              runner: str = "fake", budget_usd: float | None = None, run_id: str | None = None) -> RunView:
         wf = self.reg.workflows[wf_id]
         missing = set(wf.inputs) - set(inputs)
         if missing:
@@ -139,7 +139,7 @@ class Engine:
         for k, v in inputs.items():
             model = contract(wf.state[k])
             data[k] = (v if isinstance(v, BaseModel) else model.model_validate(v)).model_dump(mode="json")
-        run_id = f"{wf_id}-{uuid.uuid4().hex[:6]}"
+        run_id = run_id or f"{wf_id}-{uuid.uuid4().hex[:6]}"
         self._ensure_runner(runner)
         self.conn.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?)",
                           (run_id, wf_id, parent, label or wf_id, "running", datetime.now(timezone.utc).isoformat(), runner))

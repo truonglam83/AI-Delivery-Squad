@@ -208,6 +208,9 @@ export interface PreviewSession {
 
 export interface ProjectRun {
   id: string
+  /** Bản thật: agent đang chạy bước này (Claude thật có thể mất vài phút), hoặc lỗi của lần chạy trước. */
+  running?: boolean
+  error?: string | null
   document: string
   stage: 'ingest' | 'debate' | 'g1' | 'tech_lead' | 'g1b' | 'issues_created'
   debateRound: number
@@ -367,6 +370,8 @@ export interface WorkspaceApi {
   listProjectRuns(): Promise<ProjectRun[]>
   /** Đọc một kết quả của run dự án (requirements, spec, tasks...). Chỉ có ở server thật. */
   getProjectData?(runId: string, key: string): Promise<unknown>
+  /** PM tải tài liệu lên để chạy flow dự án (chỉ bản thật). */
+  startProject?(files: File[], actor: string): Promise<{ runId: string }>
   /** PM duyệt H1, Lead duyệt H2 (và cổng chạm trần chi phí, skill lỗi). Chỉ có ở server thật. */
   decideProjectGate?(runId: string, gate: string, decision: 'approve' | 'change_request' | 'reject', actor: string, comment?: string): Promise<void>
   /** Bấm Run: dev chạy Dev Agent (Todo/In progress), tester chạy QA Runner (Need test). */

@@ -10,6 +10,8 @@ class FakeGitHub:
         self.prs: dict[int, dict] = {}
         self.comments: list[tuple[int, str]] = []
         self.calls: list[tuple] = []
+        self.labels_made: set[str] = set()
+        self.branches: set[str] = {"main", "develop"}
 
     def _num(self) -> int:
         n, self._next = self._next, self._next + 1
@@ -74,3 +76,20 @@ class FakeGitHub:
 
     def read_pr(self, number):
         return self.prs[number]
+
+    # ---- chuẩn bị repo
+    def ensure_labels(self, labels):
+        made = [n for n in labels if n not in self.labels_made]
+        self.labels_made.update(made)
+        self.calls.append(("ensure_labels", made))
+        return made
+
+    def create_branch(self, branch, base):
+        new = branch not in self.branches
+        self.branches.add(branch)
+        self.calls.append(("create_branch", branch, base))
+        return new
+
+    def delete_branch(self, branch):
+        self.branches.discard(branch)
+        self.calls.append(("delete_branch", branch))

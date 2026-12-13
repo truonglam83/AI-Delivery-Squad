@@ -31,22 +31,34 @@ def needs_sdk(skill) -> bool:
 
 
 class Worktrees:
-    """Bản clone repo thật ở `repo_dir`; mỗi task một worktree ở `<root>/<TASK-ID>`."""
+    """Bản clone repo thật ở `repo_dir`; mỗi task một worktree ở `<root>/<TASK-ID>` trên branch `task/<TASK-ID>`.
+
+    Lần đầu mở task: tạo branch từ base và push lên GitHub ngay, nên người xem repo thấy branch
+    khi dev bấm Run. Branch đã có trên GitHub (chạy lại, máy khác) thì làm tiếp trên branch đó.
+    """
 
     def __init__(self, repo_dir: Path | str, root: Path | str | None = None, base: str = "develop", git=None):
         self.repo = Path(repo_dir).resolve()
-        self.root = Path(root or ROOT / ".runs" / "worktrees").resolve()
+        self.root = Path(root or self.repo.parent / f"{self.repo.name}-worktrees").resolve()
         self.base = base
         self.git = git or (lambda *a: subprocess.run(["git", *a], check=True, capture_output=True, text=True).stdout)
 
     def for_task(self, task_id: str | None) -> Path:
         if not task_id:
             return self.repo  # bước của flow dự án: đọc code nhánh gốc
-        path = self.root / task_id
+        path, branch = self.root / task_id, f"task/{task_id}"
         if not path.exists():
             self.root.mkdir(parents=True, exist_ok=True)
             self.git("-C", str(self.repo), "fetch", "origin", self.base)
-            self.git("-C", str(self.repo), "worktree", "add", "-B", f"task/{task_id}", str(path), f"origin/{self.base}")
+            try:
+                self.git("-C", str(self.repo), "fetch", "origin", f"{branch}:refs/remotes/origin/{branch}")
+                remote = True
+            except subprocess.CalledProcessError:
+                remote = False
+            start = f"origin/{branch}" if remote else f"origin/{self.base}"
+            self.git("-C", str(self.repo), "worktree", "add", "-B", branch, str(path), start)
+            if not remote:
+                self.git("-C", str(path), "push", "-u", "origin", branch)
         return path
 
 
