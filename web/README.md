@@ -7,11 +7,30 @@ Giao diện cho AI Delivery Squad. Agent và sub-agent làm việc chính, ngư�
 
 ## Chạy
 
+Có hai bản:
+
+| Bản | Lệnh | Đăng nhập | Dữ liệu |
+|---|---|---|---|
+| **Thật** | `npm run dev` / `npm run build` | Bắt buộc đăng nhập GitHub, rồi hiện các repo bạn có quyền | Server `server/` (cần chạy `uvicorn server.app:app --port 8080`) |
+| **Demo** | `npm run dev:demo` / `npm run build:demo` (ra `dist-demo/`) | Không, chọn người ở thanh trên | Mock trong trình duyệt, không cần server |
+
 ```bash
 cd web
 npm install
-npm run dev          # http://localhost:5173, dùng mock API + dữ liệu mẫu
+npm run dev:demo     # bản demo: http://localhost:5173, mock API + dữ liệu mẫu
+npm run dev          # bản thật: cần server và OAuth App GitHub (xem dưới)
 ```
+
+### Đăng nhập GitHub (bản thật)
+
+1. Tạo OAuth App trên GitHub (Settings → Developer settings → OAuth Apps). Callback URL: `http://localhost:5173/api/auth/github/callback` (hoặc `<ADS_PUBLIC_URL>/api/auth/github/callback`).
+2. Chạy server với `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, và `ADS_PUBLIC_URL` (mặc định `http://localhost:5173`).
+3. Mở web: chưa đăng nhập thì chỉ thấy trang đăng nhập. Đăng nhập xong thấy danh sách repo như tab Repositories của GitHub; repo đã bật workspace có nút **Mở workspace**.
+4. Role trong workspace lấy theo `members` trong file dự án (`ADS_PROJECT_FILE`), viết bằng GitHub login. Người thao tác ở mọi cổng luôn là người đang đăng nhập.
+
+Server chưa có `GITHUB_CLIENT_ID` thì chạy chế độ thử không đăng nhập (UI hiện thanh cảnh báo).
+
+### Bản demo
 
 Dùng ô **Đăng nhập với** trên thanh trên để đổi người và role (Dev, Tester, Lead, PM). Nút **Reset dữ liệu mẫu** đưa mọi thứ về ban đầu.
 
@@ -19,10 +38,10 @@ Workspace không tạo bằng tay: PM kết nối git một lần (GitHub App ho
 
 Thử nhanh một vòng trong workspace Tính thuế: đăng nhập `An` → mở #113 → **Run Dev Agent** → **Accept code** → đổi sang `Bình` → **Approve PR** → đổi sang `Dũng · Tester` → **Run QA Runner** → **Pass hết** hoặc **Xác nhận bug** (tạo Bug issue mới, issue gốc chờ bug Done).
 
-## Nối backend thật
+## Nối backend ở địa chỉ khác
 
 ```bash
-VITE_API_MODE=http API_TARGET=http://localhost:8080 npm run dev
+API_TARGET=http://localhost:8080 npm run dev
 ```
 
 Hợp đồng API: [`docs/workspace-api.md`](../docs/workspace-api.md). Kiểu dữ liệu: `src/api/types.ts`.

@@ -3,10 +3,16 @@ import { Link, useNavigate } from 'react-router-dom'
 import { registry, type GitConnection, type Member, type RepoEntry, type Role, type Workspace } from '../api'
 import { ago } from '../state/hooks'
 import { ROLE_LABEL, useSession } from '../state/session'
+import { RepoList } from './RepoList'
 
 const ROLES: Role[] = ['pm', 'ba', 'lead', 'dev', 'tester']
 
 export function Workspaces() {
+  const { user } = useSession()
+  return user ? <RepoList /> : <DemoWorkspaces />
+}
+
+function DemoWorkspaces() {
   const { login, people, has } = useSession()
   const isPm = has('pm')
   const [conn, setConn] = useState<GitConnection | null>()

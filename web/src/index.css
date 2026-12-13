@@ -312,3 +312,33 @@ label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 1
 .project-gate { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
 .project-gate textarea { width: 100%; font: inherit; padding: 8px; border-radius: 6px; border: 1px solid var(--border, #d0d7de); }
 .json-view { max-height: 320px; overflow: auto; font-size: 12px; background: var(--code-bg, #f6f8fa); padding: 8px; border-radius: 6px; }
+
+/* ---------- đăng nhập GitHub */
+.login-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login-card { max-width: 420px; width: 100%; display: flex; flex-direction: column; gap: 14px; padding: 32px; }
+.login-brand { font-size: 18px; }
+.login-error { background: color-mix(in srgb, var(--danger, #d1242f) 12%, transparent); color: var(--danger, #d1242f); padding: 8px 12px; border-radius: 6px; }
+.gh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #24292f; color: #fff; border-color: #24292f; padding: 10px 16px; font-weight: 600; text-decoration: none; }
+.gh-btn:hover { background: #32383f; }
+.avatar-img { border-radius: 50%; }
+.me { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- danh sách repo kiểu GitHub */
+.gh-profile { gap: 16px; align-items: center; }
+.gh-profile h1 { margin: 0; }
+.gh-avatar { border-radius: 50%; border: 1px solid var(--border, #d0d7de); }
+.gh-tabs { border-bottom: 1px solid var(--border, #d0d7de); }
+.gh-tab { display: inline-block; padding: 8px 12px; font-weight: 600; }
+.gh-tab.active { border-bottom: 2px solid #fd8c73; }
+.gh-tab .count { background: color-mix(in srgb, currentColor 12%, transparent); border-radius: 10px; padding: 0 7px; font-size: 12px; margin-left: 4px; }
+.gh-filter { gap: 8px; }
+.gh-search { flex: 1; min-width: 220px; }
+.gh-repos { list-style: none; margin: 0; padding: 0; }
+.gh-repo { display: flex; justify-content: space-between; gap: 16px; padding: 20px 0; border-bottom: 1px solid var(--border, #d0d7de); }
+.gh-repo-main { min-width: 0; }
+.gh-name { font-size: 18px; font-weight: 600; color: var(--accent, #0969da); text-decoration: none; word-break: break-all; }
+.gh-name:hover { text-decoration: underline; }
+.gh-vis { border: 1px solid var(--border, #d0d7de); border-radius: 2em; padding: 0 7px; font-size: 12px; font-weight: 500; color: var(--muted, #59636e); }
+.gh-desc { margin: 6px 0 0; color: var(--muted, #59636e); }
+.gh-meta { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; color: var(--muted, #59636e); }
+.lang-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; }

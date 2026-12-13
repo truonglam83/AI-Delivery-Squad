@@ -7,8 +7,20 @@ Workspace (`web/`) nói chuyện với backend qua `WorkspaceRegistry` và `Work
 
 | Chế độ | Bật bằng | Ghi chú |
 |---|---|---|
-| `mock` (mặc định) | không cần gì | Engine giả lập LangGraph trong trình duyệt, 2 workspace mẫu, lưu localStorage |
-| `http` | `VITE_API_MODE=http` | Gọi FastAPI ở `/api` (Vite proxy sang `API_TARGET`, mặc định `http://localhost:8080`) |
+| `http` (mặc định, bản thật) | `npm run dev` / `npm run build` | Gọi FastAPI ở `/api` (Vite proxy sang `API_TARGET`, mặc định `http://localhost:8080`). Bắt buộc đăng nhập GitHub khi server có OAuth |
+| `mock` (bản demo) | `npm run dev:demo` / `npm run build:demo` | Engine giả lập LangGraph trong trình duyệt, 2 workspace mẫu, lưu localStorage |
+
+## Đăng nhập
+
+| Endpoint | Ý nghĩa |
+|---|---|
+| `GET /api/auth/config` | `{mode: "github" \| "demo"}` |
+| `GET /api/auth/me` | Người đang đăng nhập `{login, name, avatarUrl}`, 401 nếu chưa |
+| `GET /api/auth/github/login` | Chuyển sang GitHub OAuth (scope `read:user repo`) |
+| `GET /api/auth/github/callback` | GitHub gọi lại; server đổi code lấy token, tạo phiên (cookie httpOnly `ads_sid`, 7 ngày) |
+| `POST /api/auth/logout` | Xoá phiên |
+
+Chế độ `github`: mọi `/api/*` khác cần phiên (401 nếu không), `GET /api/git/repos` trả repo thật của người dùng, và `actor` trong body bị bỏ qua, server dùng người đang đăng nhập. Token GitHub chỉ nằm ở server.
 
 ## Kết nối git và workspace
 

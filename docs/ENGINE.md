@@ -155,7 +155,7 @@ Run project duyệt xong H1 và H2 sẽ tự mở một run `task` cho mỗi iss
 ```bash
 pip install -r requirements.txt
 uvicorn server.app:app --port 8080                 # lần đầu tự chạy flow dự án, tạo issue #12, #13
-cd web && npm ci && VITE_API_MODE=http npm run dev  # mở http://localhost:5173
+cd web && npm ci && npm run dev  # mở http://localhost:5173
 ```
 
 Chọn "Đăng nhập với: An", mở issue #12, bấm **Run Dev Agent**: engine Python chạy A5 rồi dừng ở H4. Đổi sang Lan để duyệt, sang Chi để duyệt MR, sang Bình để test. Chạy lại từ đầu: xoá `.runs/server.sqlite`.
@@ -254,8 +254,13 @@ export ADS_RUNNER=claude ADS_AUTO_APPROVE_PROJECT=0
 python -m src.engine estimate --docs ${ADS_DOCS//,/ }   # xem trước chi phí
 python -m src.engine preflight --online                 # phải ra "Sẵn sàng chạy thật."
 uvicorn server.app:app --port 8080                      # server từ chối chạy nếu thiếu trần chi phí
-cd web && VITE_API_MODE=http npm run dev                # mở http://localhost:5173
+cd web && npm run dev                # mở http://localhost:5173
 ```
+
+Muốn đăng nhập GitHub thật: tạo OAuth App (callback `http://localhost:5173/api/auth/github/callback`), đặt thêm `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` cho server, và viết `members` trong file dự án bằng GitHub login. Chi tiết ở `web/README.md`.
+
+![Đăng nhập GitHub](img/login-github.png)
+![Repo sau khi đăng nhập](img/repos-github.png)
 
 Trên Workspace: đăng nhập Mai (PM) để duyệt H1, Lan (Lead) duyệt H2, rồi engine tạo issue và giao task. Mỗi task, dev bấm Run Dev Agent. Mọi bước dừng ở cổng chờ người, và dừng ở `budget_limit` nếu chạm trần.
 

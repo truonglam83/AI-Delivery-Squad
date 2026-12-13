@@ -14,16 +14,18 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import secrets
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 
 from server import mapping
+from server.auth import COOKIE, STATE_COOKIE, AuthConfig, GitHubOAuth, Sessions, repo_entry
 from src.engine.core import ROOT, Engine
 from src.registry.export import export_workflow
 
@@ -40,18 +42,18 @@ NAMES = {"mai": "Mai (PM)", "ha": "Hà (BA)", "lan": "Lan (Lead)", "an": "An", "
 
 
 class RunBody(BaseModel):
-    actor: str
+    actor: str | None = None
 
 
 class ProjectGateBody(BaseModel):
     decision: str
-    actor: str
+    actor: str | None = None
     comment: str | None = None
 
 
 class GateBody(BaseModel):
     decision: str
-    actor: str
+    actor: str | None = None
     comment: str | None = None
 
 
@@ -177,7 +179,7 @@ class Workspace:
             p = self.project_run(rid)
             if p["gate"] != gate:
                 raise HTTPException(409, f"Run đang chờ {p['gate']}, không phải {gate}")
-            roles = next((m["roles"] for m in self.members() if m["login"] == actor), [])
+            roles = next((m["roles"] for m in self.members() if m["login"].lower() == actor.lower()), [])
             if p["waitingRole"] and p["waitingRole"] not in roles:
                 raise HTTPException(403, f"Cổng {gate} cần role {p['waitingRole']}, {actor} không có")
             if decision == "reject" and "reject" not in p["options"]:
@@ -219,10 +221,80 @@ class Workspace:
             self.version += 1
 
 
-def create_app(db: str | Path | None = None, **kw) -> FastAPI:
-    ws = Workspace(db or os.environ.get("ADS_DB", ROOT / ".runs" / "server.sqlite"), **kw)
+def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, oauth: GitHubOAuth | None = None,
+               **kw) -> FastAPI:
+    db = db or os.environ.get("ADS_DB", ROOT / ".runs" / "server.sqlite")
+    ws = Workspace(db, **kw)
+    auth = auth or AuthConfig.from_env()
+    oauth = oauth or GitHubOAuth(auth)
+    sessions = Sessions(db)
     app = FastAPI(title="AI Delivery Squad API")
-    app.state.ws = ws
+    app.state.ws, app.state.auth, app.state.sessions = ws, auth, sessions
+    real = auth.mode == "github"
+
+    # ---------------- đăng nhập
+    @app.middleware("http")
+    async def require_login(request: Request, call_next):
+        p = request.url.path
+        if real and p.startswith("/api/") and not p.startswith("/api/auth/"):
+            user = sessions.get(request.cookies.get(COOKIE))
+            if not user:
+                return JSONResponse({"detail": "Chưa đăng nhập"}, status_code=401)
+            request.state.user = user
+        return await call_next(request)
+
+    def who(request: Request, given: str | None) -> str:
+        """Chế độ GitHub: người thao tác luôn là người đang đăng nhập, bỏ qua actor client gửi."""
+        if real:
+            return request.state.user["login"]
+        if not given:
+            raise HTTPException(400, "Thiếu actor")
+        return given
+
+    @app.get("/api/auth/config")
+    def auth_config():
+        return {"mode": auth.mode}
+
+    @app.get("/api/auth/me")
+    def me(request: Request):
+        if not real:
+            raise HTTPException(404, "Chế độ demo không có đăng nhập")
+        u = sessions.get(request.cookies.get(COOKIE))
+        if not u:
+            raise HTTPException(401, "Chưa đăng nhập")
+        return {k: u[k] for k in ("login", "name", "avatarUrl")}
+
+    @app.get("/api/auth/github/login")
+    def gh_login():
+        if not real:
+            raise HTTPException(404, "Chưa bật đăng nhập GitHub")
+        state = secrets.token_urlsafe(16)
+        r = RedirectResponse(oauth.authorize_url(state), status_code=302)
+        r.set_cookie(STATE_COOKIE, state, max_age=600, httponly=True, samesite="lax", secure=auth.secure_cookie)
+        return r
+
+    @app.get("/api/auth/github/callback")
+    def gh_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+        back = f"{auth.public_url}/"
+        if error or not code or not state or state != request.cookies.get(STATE_COOKIE):
+            return RedirectResponse(back + "?login_error=" + (error or "state"), status_code=302)
+        try:
+            token = oauth.exchange(code)
+            user = oauth.user(token)
+        except Exception:  # noqa: BLE001
+            return RedirectResponse(back + "?login_error=exchange", status_code=302)
+        sid = sessions.create(user, token)
+        r = RedirectResponse(back, status_code=302)
+        r.delete_cookie(STATE_COOKIE)
+        r.set_cookie(COOKIE, sid, max_age=7 * 24 * 3600, httponly=True, samesite="lax", secure=auth.secure_cookie)
+        return r
+
+    @app.post("/api/auth/logout", status_code=204)
+    def logout(request: Request):
+        sessions.delete(request.cookies.get(COOKIE))
+        r = JSONResponse(None, status_code=204)
+        r.delete_cookie(COOKIE)
+        return r
 
     def _ws(wid: str) -> Workspace:
         if wid != WS_ID:
@@ -237,14 +309,25 @@ def create_app(db: str | Path | None = None, **kw) -> FastAPI:
 
     @app.get("/api/git/repos")
     @app.post("/api/git/repos/sync")
-    def repos(user: str | None = None):
+    def repos(request: Request, user: str | None = None):
         repo = ws.project["repo"]
+        if real:
+            try:
+                out = [repo_entry(r) for r in oauth.repos(request.state.user["token"])]
+            except Exception as e:  # noqa: BLE001
+                raise HTTPException(502, f"Không đọc được repo từ GitHub: {e}") from e
+            for e in out:
+                if e["fullName"].lower() == repo.lower():
+                    e.update(workspaceId=WS_ID, sshAccess=True, collaborators=[m["login"] for m in ws.members()])
+            return out
         return [{"fullName": repo, "sshUrl": f"git@github.com:{repo}.git", "webUrl": f"https://github.com/{repo}",
                  "defaultBranch": "develop", "private": True, "sshAccess": True, "canWrite": True,
                  "collaborators": [m["login"] for m in ws.members()], "workspaceId": WS_ID}]
 
     @app.get("/api/workspaces")
-    def workspaces(user: str | None = None):
+    def workspaces(request: Request, user: str | None = None):
+        if real:
+            user = request.state.user["login"]
         info = ws.info()
         return [info] if not user or any(m["login"] == user for m in info["members"]) else []
 
@@ -253,8 +336,16 @@ def create_app(db: str | Path | None = None, **kw) -> FastAPI:
         return _ws(wid).info()
 
     @app.get("/api/people")
-    def people():
-        return ws.members()
+    def people(request: Request):
+        ms = ws.members()
+        if real:
+            u = request.state.user
+            m = next((x for x in ms if x["login"].lower() == u["login"].lower()), None)
+            if m:
+                m["name"] = u["name"]
+            else:
+                ms.append({"login": u["login"], "name": u["name"], "roles": []})
+        return ms
 
     # ---------------- trong workspace
     @app.get("/api/workspaces/{wid}/issues")
@@ -309,16 +400,16 @@ def create_app(db: str | Path | None = None, **kw) -> FastAPI:
         return val
 
     @app.post("/api/workspaces/{wid}/project-runs/{rid}/gates/{gate}", status_code=204)
-    def decide_project(wid: str, rid: str, gate: str, body: ProjectGateBody):
-        _ws(wid).decide_project(rid, gate, body.decision, body.actor, body.comment or "")
+    def decide_project(wid: str, rid: str, gate: str, body: ProjectGateBody, request: Request):
+        _ws(wid).decide_project(rid, gate, body.decision, who(request, body.actor), body.comment or "")
 
     @app.post("/api/workspaces/{wid}/issues/{n}/run", status_code=204)
-    def start_run(wid: str, n: int, body: RunBody):
-        _ws(wid).start_run(n, body.actor)
+    def start_run(wid: str, n: int, body: RunBody, request: Request):
+        _ws(wid).start_run(n, who(request, body.actor))
 
     @app.post("/api/workspaces/{wid}/issues/{n}/gates/{node_id}", status_code=204)
-    def decide(wid: str, n: int, node_id: str, body: GateBody):
-        _ws(wid).decide(n, node_id, body.decision, body.actor, body.comment or "")
+    def decide(wid: str, n: int, node_id: str, body: GateBody, request: Request):
+        _ws(wid).decide(n, node_id, body.decision, who(request, body.actor), body.comment or "")
 
     @app.get("/api/workspaces/{wid}/issues/{n}/run/events")
     async def run_events(wid: str, n: int):

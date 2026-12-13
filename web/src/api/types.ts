@@ -291,6 +291,13 @@ export interface RepoEntry {
   collaborators: string[]
   /** Có giá trị khi repo đã được bật thành workspace */
   workspaceId?: string
+  /** Thêm khi đọc từ GitHub của người đăng nhập (hiển thị giống trang repo GitHub). */
+  language?: string | null
+  stars?: number
+  updatedAt?: string
+  ownerAvatar?: string
+  fork?: boolean
+  archived?: boolean
 }
 
 export interface EnableRepoInput {
