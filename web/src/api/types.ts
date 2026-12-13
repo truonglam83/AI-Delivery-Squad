@@ -147,6 +147,8 @@ export interface LogLine {
 }
 
 export interface RunState {
+  /** Bản thật: lỗi của lần agent chạy nền trước đó (run giữ nguyên chỗ cũ, bấm lại được). */
+  error?: string | null
   issueNumber: number
   workflowId: string
   status: RunStatus

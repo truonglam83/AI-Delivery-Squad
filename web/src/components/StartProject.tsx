@@ -1,3 +1,4 @@
+import { Spinner } from './common'
 import { useState } from 'react'
 import type { WorkspaceApi } from '../api'
 
@@ -30,7 +31,7 @@ export function StartProject({ api, login, onDone }: { api: WorkspaceApi; login:
       <div className="row wrap">
         <input key={inputKey} type="file" multiple accept=".docx,.xlsx,.md,.txt,.pdf,.csv" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} aria-label="Chọn tài liệu" />
         <button className="btn primary" onClick={start} disabled={busy || files.length === 0}>
-          {busy ? 'Đang gửi…' : `▶ Chạy flow dự án${files.length ? ` (${files.length} file)` : ''}`}
+          {busy ? <Spinner label="Đang tải lên và khởi động agent…" /> : `▶ Chạy flow dự án${files.length ? ` (${files.length} file)` : ''}`}
         </button>
       </div>
       {err && <p className="danger small">{err}</p>}

@@ -5,6 +5,16 @@ import { useWs } from '../state/workspace'
 import { TASK_WORKFLOW } from '../api/workflow'
 import { useSession } from '../state/session'
 
+/** Vòng xoay nhỏ khi chờ agent hoặc server. */
+export function Spinner({ label }: { label?: string }) {
+  return (
+    <span className="spin-wrap" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      {label && <span>{label}</span>}
+    </span>
+  )
+}
+
 export const STATUS_CLASS: Record<Status, string> = {
   Todo: 'st-todo',
   'In progress': 'st-progress',
@@ -40,7 +50,7 @@ export function StepCell({ run }: { run?: RunState }) {
   if (run.status === 'running')
     return (
       <span className="step running">
-        <span className="pulse" /> {nodeLabel(run.currentNode)} đang chạy
+        <Spinner /> {nodeLabel(run.currentNode)} đang chạy
       </span>
     )
   if (run.status === 'waiting')
@@ -62,14 +72,14 @@ export function StepCell({ run }: { run?: RunState }) {
 export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: RunState; compact?: boolean }) {
   const { me } = useSession()
   const { api, ws } = useWs()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<string>() // nút đang gửi: run | approve | reject
   const [err, setErr] = useState<string>()
   const [rejecting, setRejecting] = useState(false)
   const [comment, setComment] = useState('')
   if (!me || !run) return null
 
-  const act = async (f: () => Promise<void>) => {
-    setBusy(true)
+  const act = async (key: string, f: () => Promise<void>) => {
+    setBusy(key)
     setErr(undefined)
     try {
       await f()
@@ -78,7 +88,7 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
     } catch (e) {
       setErr((e as Error).message)
     } finally {
-      setBusy(false)
+      setBusy(undefined)
     }
   }
 
@@ -86,8 +96,9 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
   const node = run.currentNode
   const gate = TASK_WORKFLOW.nodes.find((n) => n.id === node && n.kind === 'gate')
 
-  if (run.status === 'running') return compact ? null : <span className="muted small">Agent đang chạy…</span>
+  if (run.status === 'running') return <span className="muted small"><Spinner label={compact ? 'Agent đang chạy' : `${nodeLabel(run.currentNode)} đang chạy… trang tự cập nhật khi xong`} /></span>
   if (!isMine || run.status !== 'waiting' || !gate) return null
+  const lastErr = !compact && run.error ? <span className="error small">Lần chạy trước lỗi: {run.error}</span> : null
 
   if (gate.gateMode === 'trigger') {
     const label = gate.gateRole === 'tester' ? '▶ Run QA Runner' : '▶ Run Dev Agent'
@@ -95,9 +106,10 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
     if (blocked) return compact ? null : <span className="muted small">{run.waitingNote}</span>
     return (
       <span className="actions">
-        <button className="btn primary" disabled={busy} onClick={() => act(() => api.startRun(issue.number, me.login))}>
-          {label}
+        <button className="btn primary" disabled={!!busy} onClick={() => act('run', () => api.startRun(issue.number, me.login))}>
+          {busy === 'run' ? <Spinner label="Đang khởi động agent…" /> : label}
         </button>
+        {lastErr}
         {err && <span className="error small">{err}</span>}
       </span>
     )
@@ -121,11 +133,11 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
 
   return (
     <span className="actions">
-      <button className="btn primary" disabled={busy} onClick={() => act(() => api.decideGate(issue.number, gate.id, 'approve', me.login))}>
-        {ok}
+      <button className="btn primary" disabled={!!busy} onClick={() => act('approve', () => api.decideGate(issue.number, gate.id, 'approve', me.login))}>
+        {busy === 'approve' ? <Spinner label="Đang gửi…" /> : ok}
       </button>
       {!rejecting ? (
-        <button className="btn" disabled={busy} onClick={() => setRejecting(true)}>
+        <button className="btn" disabled={!!busy} onClick={() => setRejecting(true)}>
           {no}
         </button>
       ) : (
@@ -133,10 +145,10 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
           <input autoFocus placeholder={ph} value={comment} onChange={(e) => setComment(e.target.value)} />
           <button
             className="btn danger"
-            disabled={busy || !comment.trim()}
-            onClick={() => act(() => api.decideGate(issue.number, gate.id, 'reject', me.login, comment.trim()))}
+            disabled={!!busy || !comment.trim()}
+            onClick={() => act('reject', () => api.decideGate(issue.number, gate.id, 'reject', me.login, comment.trim()))}
           >
-            Gửi
+            {busy === 'reject' ? <Spinner label="Đang gửi…" /> : 'Gửi'}
           </button>
           <button className="btn ghost" onClick={() => setRejecting(false)}>
             Huỷ

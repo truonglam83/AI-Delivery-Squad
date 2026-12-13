@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import type { Issue, ProjectRun, RunState } from '../api'
 import { ProjectGate } from '../components/ProjectGate'
 import { StartProject } from '../components/StartProject'
+import { Spinner } from '../components/common'
 import { TaskTable } from '../components/TaskTable'
 import { ago, useIssues, useTick } from '../state/hooks'
 import { ROLE_LABEL, useSession } from '../state/session'
@@ -78,7 +79,7 @@ export function MyTasks() {
                   <tr key={p.id} className={mine ? 'need-me' : ''}>
                     <td>📄 {p.document}</td>
                     <td>
-                      {p.running ? <span className="accent">● Agent đang chạy…</span> : p.gate && !STAGE_LABEL[p.stage] ? p.gate : STAGE_LABEL[p.stage]}
+                      {p.running ? <Spinner label="Agent đang chạy… trang tự cập nhật khi xong" /> : p.gate && !STAGE_LABEL[p.stage] ? p.gate : STAGE_LABEL[p.stage]}
                       {p.error && <div className="danger small">Lỗi: {p.error}</div>}
                     </td>
                     <td className="muted">{p.debateRound} vòng</td>

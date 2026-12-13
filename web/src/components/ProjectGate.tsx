@@ -1,3 +1,4 @@
+import { Spinner } from './common'
 import { useState } from 'react'
 import type { ProjectRun } from '../api'
 import { useSession } from '../state/session'
@@ -17,7 +18,7 @@ export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => vo
   const [text, setText] = useState(run.draft ?? '')
   const [open, setOpen] = useState<string>()
   const [data, setData] = useState<unknown>()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<string>()
   const [err, setErr] = useState<string>()
   if (!run.gate || !api.decideProjectGate || !me) return null
   const canAct = !run.waitingRole || me.roles.includes(run.waitingRole)
@@ -28,7 +29,7 @@ export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => vo
     setData(await api.getProjectData!(run.id, key))
   }
   const submit = async (decision: 'approve' | 'change_request' | 'reject') => {
-    setBusy(true)
+    setBusy(decision)
     setErr(undefined)
     try {
       await api.decideProjectGate!(run.id, run.gate!, decision, me.login, text)
@@ -36,7 +37,7 @@ export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => vo
     } catch (e) {
       setErr((e as Error).message)
     } finally {
-      setBusy(false)
+      setBusy(undefined)
     }
   }
 
@@ -59,12 +60,12 @@ export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => vo
       <textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} disabled={!canAct} />
       {canAct ? (
         <span className="actions">
-          <button className="btn primary" disabled={busy} onClick={() => submit('approve')}>✓ Approve</button>
+          <button className="btn primary" disabled={!!busy} onClick={() => submit('approve')}>{busy === 'approve' ? <Spinner label="Đang gửi, agent chạy tiếp…" /> : '✓ Approve'}</button>
           {run.options?.includes('change_request') && (
-            <button className="btn" disabled={busy || !text.trim()} onClick={() => submit('change_request')}>↩ Change request</button>
+            <button className="btn" disabled={!!busy || !text.trim()} onClick={() => submit('change_request')}>{busy === 'change_request' ? <Spinner label="Đang gửi…" /> : '↩ Change request'}</button>
           )}
           {run.options?.includes('reject') && (
-            <button className="btn danger" disabled={busy} onClick={() => submit('reject')}>■ Dừng</button>
+            <button className="btn danger" disabled={!!busy} onClick={() => submit('reject')}>{busy === 'reject' ? <Spinner label="Đang dừng…" /> : '■ Dừng'}</button>
           )}
           {err && <span className="error small">{err}</span>}
         </span>
