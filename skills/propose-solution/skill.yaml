@@ -1,25 +1,30 @@
 id: propose-solution
-version: 1.0.0
+version: 1.2.0
 name: Đề xuất hướng xử lý task (chỉ đọc)
 description: Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module sẽ đụng tới, thay đổi DB hoặc API, rủi ro. Lead duyệt đề xuất ở H4 trước khi viết test và code.
 kind: llm
 inputs:
   - {name: task, contract: Task, description: "Task cần làm"}
+  - {name: project, contract: ProjectConfig, description: "Tên thành viên để ký thư"}
+  - {name: assignment, contract: Assignment, description: "Lead phụ trách task (được mention) và dev của task (ký tên cuối thư)"}
   - {name: spec, contract: TechSpec, description: "Thiết kế kỹ thuật"}
   - {name: test_suite, contract: TestSuite, description: "Test case cần làm cho pass"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug cần sửa nếu quay lại từ test"}
+  - {name: root_causes, contract: RootCauseReport, required: false, description: "Nguyên nhân gốc của bug do A5 analyze-root-cause tìm"}
   - {name: lead_feedback, contract: GateDecision, required: false, description: "Góp ý của Lead ở H4"}
 output: {contract: SolutionProposal, description: "Đề xuất hướng xử lý"}
 steps:
   - {id: 1, action: "Đọc code liên quan tới task (và bug nếu có), tìm chỗ cần làm"}
   - {id: 2, action: "Liệt kê từng file add, modify, delete kèm lý do"}
   - {id: 3, action: "Đánh giá mức ảnh hưởng và rủi ro để Lead tập trung đọc chỗ quan trọng"}
+  - {id: 4, action: "Viết message gửi Lead như email nội bộ văn phong IT: Dear @lead, tóm tắt hướng làm, các điểm cần confirm đánh số, Thanks và tên dev"}
 rules: [coding_standards, database_standards]
 knowledge: [architecture]
 tools: [repo.read]
 checks:
   - {id: SK-SOL-01, method: schema, severity: blocker, description: "SolutionProposal hợp lệ; trên 10 file thì impact phải high"}
   - {id: SK-SOL-02, method: script, script: "src.checks.code:solution_matches_task", severity: blocker, description: "Đề xuất đúng task"}
+  - {id: SK-SOL-04, method: llm, severity: major, evidence_required: true, description: "message viết bằng câu đầy đủ, văn phong IT, nêu rõ điều Lead cần confirm"}
   - {id: SK-SOL-03, method: llm, severity: blocker, evidence_required: true, description: "impact=high nếu đụng schema DB, API công khai hoặc module dùng chung; ghi trung thực để Lead biết chỗ cần đọc kỹ"}
 definition_of_done:
   - "Lead đọc đề xuất là biết cách làm, MR sẽ đụng file nào và rủi ro ở đâu"

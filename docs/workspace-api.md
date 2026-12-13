@@ -7,8 +7,20 @@ Workspace (`web/`) nói chuyện với backend qua `WorkspaceRegistry` và `Work
 
 | Chế độ | Bật bằng | Ghi chú |
 |---|---|---|
-| `mock` (mặc định) | không cần gì | Engine giả lập LangGraph trong trình duyệt, 2 workspace mẫu, lưu localStorage |
-| `http` | `VITE_API_MODE=http` | Gọi FastAPI ở `/api` (Vite proxy sang `API_TARGET`, mặc định `http://localhost:8080`) |
+| `http` (mặc định, bản thật) | `npm run dev` / `npm run build` | Gọi FastAPI ở `/api` (Vite proxy sang `API_TARGET`, mặc định `http://localhost:8080`). Bắt buộc đăng nhập GitHub khi server có OAuth |
+| `mock` (bản demo) | `npm run dev:demo` / `npm run build:demo` | Engine giả lập LangGraph trong trình duyệt, 2 workspace mẫu, lưu localStorage |
+
+## Đăng nhập
+
+| Endpoint | Ý nghĩa |
+|---|---|
+| `GET /api/auth/config` | `{mode: "github" \| "demo"}` |
+| `GET /api/auth/me` | Người đang đăng nhập `{login, name, avatarUrl}`, 401 nếu chưa |
+| `GET /api/auth/github/login` | Chuyển sang GitHub OAuth (scope `read:user repo`) |
+| `GET /api/auth/github/callback` | GitHub gọi lại; server đổi code lấy token, tạo phiên (cookie httpOnly `ads_sid`, 7 ngày) |
+| `POST /api/auth/logout` | Xoá phiên |
+
+Chế độ `github`: mọi `/api/*` khác cần phiên (401 nếu không), `GET /api/git/repos` trả repo thật của người dùng, và `actor` trong body bị bỏ qua, server dùng người đang đăng nhập. Token GitHub chỉ nằm ở server.
 
 ## Kết nối git và workspace
 
@@ -57,7 +69,7 @@ Mọi path dưới đây có tiền tố `/api/workspaces/:id`.
 
 ## Khớp với engine (thread agent/skill)
 
-- Node id theo `workflows/task.yaml`: `design_tests`, `dev_run`, `propose_solution`, `g_solution_review`, `write_tests`, `implement`, `open_pr`, `g2_dev_accept`, `review_ai`, `request_review`, `g3_peer_review`, `merge`, `tester_run`, `run_tests`, `g4_test_signoff`, `log_bugs`, `close`, `escalate`, `done`, `blocked`.
+- Node id theo `workflows/task.yaml`: `design_tests`, `dev_run`, `propose_solution`, `g_solution_review`, `write_tests`, `implement`, `review_ai`, `open_pr`, `g3_peer_review`, `dev_fix`, `merge`, `tester_run`, `run_tests`, `g4_test_signoff`, `export_report`, `log_bugs`, `close`, `escalate`, `done`, `blocked`.
 - Luồng: Solution Agent đề xuất hướng xử lý, Lead duyệt ở H4 (mọi task); mở MR thì assign dev, dev duyệt ở H5; AI review xong mới add reviewer, reviewer duyệt và merge ở H6; merge xong status `Need test` và assign tester.
 - Gate có 3 mode: `trigger` (người bấm Run), `approval` (người duyệt), `checkpoint` (tự qua theo `auto_when`, không thì chờ người). UI chọn nút theo mode.
 - `sets_status` (`todo`, `in_progress`, ...) được đổi sang nhãn hiển thị (`Todo`, `In progress`, ...).

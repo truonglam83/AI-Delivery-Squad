@@ -6,5 +6,5 @@ model: reasoning
 access: read
 temperature: 0.1
 triggered_by: system
-skills: [propose-solution]
-tools_allowed: [repo.read]
+skills: [propose-solution, analyze-root-cause, assess-version-impact]
+tools_allowed: [repo.read, repo.run_tests]

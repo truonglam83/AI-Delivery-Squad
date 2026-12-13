@@ -1,5 +1,8 @@
 import { Link } from 'react-router-dom'
 import type { Issue, ProjectRun, RunState } from '../api'
+import { ProjectGate } from '../components/ProjectGate'
+import { StartProject } from '../components/StartProject'
+import { Spinner } from '../components/common'
 import { TaskTable } from '../components/TaskTable'
 import { ago, useIssues, useTick } from '../state/hooks'
 import { ROLE_LABEL, useSession } from '../state/session'
@@ -30,11 +33,18 @@ function Section({ title, hint, issues, runs, empty }: { title: string; hint?: s
 
 export function MyTasks() {
   useTick()
-  const { me, has, login } = useSession()
-  const { ws } = useWs()
+  const { me, has, login, user } = useSession()
+  const { ws, api } = useWs()
   const base = useBase()
-  const { issues, runs, projectRuns } = useIssues()
-  if (!me) return <p className="muted">Bạn ({login}) không phải thành viên workspace {ws.name}. Đổi người ở thanh trên hoặc thêm thành viên trong cài đặt workspace.</p>
+  const { issues, runs, projectRuns, reload } = useIssues()
+  if (!me || me.roles.length === 0)
+    return (
+      <p className="muted">
+        {user
+          ? `Bạn là collaborator của repo ${ws.repo} nhưng chưa có role trong workspace ${ws.name}. Nhờ người tạo workspace (@${ws.createdBy}) gán role ở trang Repo & thành viên.`
+          : `Bạn (${login}) không phải thành viên workspace ${ws.name}. Đổi người ở thanh trên hoặc thêm thành viên trong cài đặt workspace.`}
+      </p>
+    )
   const open = issues.filter((i) => i.status !== 'Done')
   const waitingMe = open.filter((i) => runs[i.number]?.status === 'waiting' && runs[i.number]?.waitingFor === me.login)
   const mineAny = (i: Issue) => [i.assignee, i.reviewer, i.tester].includes(me.login)
@@ -51,30 +61,42 @@ export function MyTasks() {
         <p className="principle small">Agent và sub-agent làm việc chính (phân tích, viết code, review, test). Người chỉ bấm Run, duyệt ở các cổng và bắt lỗi cơ bản mà người kiểm tra được.</p>
       </div>
 
-      {has('pm', 'ba', 'lead') && projectRuns.length > 0 && (
+      {has('pm', 'ba', 'lead') && (projectRuns.length > 0 || (has('pm') && !!api.startProject)) && (
         <section className="card">
           <div className="card-head">
             <h2>Tài liệu và yêu cầu</h2>
             <span className="muted small">Tầng Dự án: tài liệu → debate → G1 → Tech Lead → issue</span>
           </div>
-          <table className="tasks">
+          {has('pm') && <StartProject api={api} login={me.login} onDone={reload} />}
+          {projectRuns.length > 0 && <table className="tasks">
             <thead>
               <tr><th>Tài liệu</th><th>Giai đoạn</th><th>Debate</th><th>Cập nhật</th><th></th></tr>
             </thead>
             <tbody>
-              {projectRuns.map((p) => (
-                <tr key={p.id} className={p.waitingFor === me.login ? 'need-me' : ''}>
-                  <td>📄 {p.document}</td>
-                  <td>{STAGE_LABEL[p.stage]}</td>
-                  <td className="muted">{p.debateRound} vòng</td>
-                  <td className="muted small">{ago(p.updatedAt)}</td>
-                  <td>
-                    {p.waitingFor === me.login && <span className="muted small">Duyệt ở graph Dự án (đang làm ở luồng agent/skill)</span>}
-                  </td>
-                </tr>
-              ))}
+              {projectRuns.map((p) => {
+                const mine = p.waitingFor === me.login || (!!p.waitingRole && me.roles.includes(p.waitingRole))
+                return [
+                  <tr key={p.id} className={mine ? 'need-me' : ''}>
+                    <td>📄 {p.document}</td>
+                    <td>
+                      {p.running ? <Spinner label="Agent đang chạy… trang tự cập nhật khi xong" /> : p.gate && !STAGE_LABEL[p.stage] ? p.gate : STAGE_LABEL[p.stage]}
+                      {p.error && <div className="danger small">Lỗi: {p.error}</div>}
+                    </td>
+                    <td className="muted">{p.debateRound} vòng</td>
+                    <td className="muted small">{ago(p.updatedAt)}</td>
+                    <td>{p.gate && !p.draft && mine && <span className="muted small">Đang chờ bạn duyệt</span>}</td>
+                  </tr>,
+                  p.gate && !p.running && p.draft !== undefined ? (
+                    <tr key={`${p.id}-gate`}>
+                      <td colSpan={5}>
+                        <ProjectGate run={p} onDone={reload} />
+                      </td>
+                    </tr>
+                  ) : null,
+                ]
+              })}
             </tbody>
-          </table>
+          </table>}
         </section>
       )}
 

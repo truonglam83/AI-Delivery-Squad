@@ -1,0 +1,49 @@
+id: review-security
+version: 1.0.0
+name: Soát bảo mật của diff
+description: 'Sub-agent của A8 chạy trước review-pull-request: soát diff theo OWASP Top 10, tìm secret trong code và log lộ dữ liệu cá nhân, mỗi lỗi chỉ tới file và dòng.'
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task
+- name: implementation
+  contract: ImplementationResult
+  description: Branch và file đã đổi
+output:
+  contract: SecurityReview
+  description: Vùng nhạy cảm diff đụng tới và lỗi bảo mật
+steps:
+- id: 1
+  action: Đọc diff branch so với develop, đánh dấu chỗ đụng xác thực, phân quyền, thanh toán, dữ liệu cá nhân
+- id: 2
+  action: 'Soát theo OWASP Top 10: phân quyền, injection, cấu hình, xác thực, SSRF'
+- id: 3
+  action: Tìm secret, token, mật khẩu trong code và config
+- id: 4
+  action: Tìm log in dữ liệu cá nhân
+rules:
+- review_checklist
+tools:
+- repo.read
+checks:
+- id: SK-SEC-01
+  method: schema
+  severity: blocker
+  description: SecurityReview hợp lệ, mỗi lỗi có file và dòng
+- id: SK-SEC-02
+  method: script
+  severity: blocker
+  description: Lỗi nằm trong file đã đổi của task
+  script: src.checks.coach:security_findings_in_diff
+- id: SK-SEC-03
+  method: llm
+  severity: major
+  description: Mỗi lỗi trích đúng đoạn code và nêu cách khai thác
+  evidence_required: true
+definition_of_done:
+- Dev biết sửa lỗi bảo mật ở đâu, sửa thế nào
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead

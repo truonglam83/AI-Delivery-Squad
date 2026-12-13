@@ -1,4 +1,4 @@
-"""CLI: python -m src.registry [validate | export <workflow> | mermaid <workflow> | prompt <agent> <skill>]."""
+"""CLI: python -m src.registry [validate | export <workflow> | mermaid <workflow> | prompt <agent> <skill> | catalog]."""
 
 from __future__ import annotations
 
@@ -30,6 +30,9 @@ def main(argv: list[str]) -> int:
         print(json.dumps(export_workflow(reg, argv[1]), ensure_ascii=False, indent=2))
     elif cmd == "mermaid":
         print(to_mermaid(reg, argv[1]))
+    elif cmd == "catalog":
+        from src.registry.catalog import build_catalog
+        print(build_catalog(reg), end="")
     elif cmd == "prompt":
         print(build_prompt(reg, argv[1], argv[2]))
     else:

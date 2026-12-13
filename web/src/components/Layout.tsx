@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom'
 import { API_MODE, registry, type Workspace } from '../api'
+import { logout } from '../api/auth'
 import { ROLE_LABEL, useSession } from '../state/session'
 import { WorkspaceProvider } from '../state/workspace'
 import { useTheme } from '../state/theme'
 
 /** Khung chung: logo, chọn workspace, chọn người. */
 export function Shell() {
-  const { login, people, setLogin } = useSession()
+  const { login, people, setLogin, user } = useSession()
   const { theme, toggle } = useTheme()
   const [list, setList] = useState<Workspace[]>([])
   const { wsId } = useParams()
@@ -33,17 +34,30 @@ export function Shell() {
         <button className="btn theme-btn" onClick={toggle} aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'} title={theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'}>
           {theme === 'dark' ? '☀︎ Sáng' : '☾ Tối'}
         </button>
-        <div className="me">
-          <label className="small muted" htmlFor="login">Đăng nhập với</label>
-          <select id="login" value={login} onChange={(e) => setLogin(e.target.value)}>
-            {people.map((m) => (
-              <option key={m.login} value={m.login}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {user ? (
+          <div className="me">
+            <img className="avatar-img" src={user.avatarUrl} alt="" width={24} height={24} />
+            <span className="small"><strong>{user.name}</strong> <span className="muted">@{user.login}</span></span>
+            <button className="btn ghost small" onClick={logout}>Đăng xuất</button>
+          </div>
+        ) : (
+          <div className="me">
+            <label className="small muted" htmlFor="login">Bản demo · đăng nhập với</label>
+            <select id="login" value={login} onChange={(e) => setLogin(e.target.value)}>
+              {people.map((m) => (
+                <option key={m.login} value={m.login}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </header>
+      {API_MODE === 'http' && !user && (
+        <div className="mockbar small">
+          Server chưa bật đăng nhập GitHub (thiếu <code>GITHUB_CLIENT_ID</code>, <code>GITHUB_CLIENT_SECRET</code>): đang chạy chế độ thử, chọn người ở thanh trên.
+        </div>
+      )}
       {API_MODE === 'mock' && (
         <div className="mockbar small">
           Đang dùng <strong>dữ liệu mẫu</strong> (mock API, chưa nối backend). Agent và kết nối repo được mô phỏng.

@@ -4,15 +4,96 @@ Hệ thống agent tự động hoá việc giao phần mềm, từ tài liệu 
 
 Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt flow và agent](https://claude.ai/artifact/NHa2XVfTsVPmwCL1n3MRtg). README này tóm tắt bản chốt đó và trỏ vào code.
 
+**Đọc tiếp:**
+- [docs/DECISIONS.md](docs/DECISIONS.md): mọi quyết định đã chốt, theo thứ tự. Đọc trước khi làm tiếp.
+- [docs/AGENTS_AND_SKILLS.md](docs/AGENTS_AND_SKILLS.md): mô tả từng agent và skill, sinh từ YAML bằng `python -m src.registry catalog > docs/AGENTS_AND_SKILLS.md`.
+- [docs/ENGINE.md](docs/ENGINE.md): engine là gì, cách chạy, thao tác git khi chạy thật.
+- [docs/SKILL_SYSTEM.md](docs/SKILL_SYSTEM.md): cách khai báo agent, skill, workflow.
+
 ---
 
 > **Quy tắc branch:** mọi task tách từ `develop`, PR về `develop`; mỗi ngày CI tự release `develop` vào `main`. Chi tiết: [docs/BRANCHING.md](docs/BRANCHING.md).
+
+## Chạy
+
+Có hai cách chạy. **Demo** để xem giao diện và flow, không cần token, không tốn tiền. **Thật** thì đăng nhập GitHub, bật repo thành workspace, agent Claude làm việc và ghi issue, branch, PR lên repo.
+
+Cài một lần:
+
+```bash
+pip install -r requirements.txt
+cd web && npm install && cd ..
+cp .env.example .env
+```
+
+### A. Demo
+
+**A1. Chỉ giao diện** (mock trong trình duyệt, không cần server):
+
+```bash
+cd web && npm run dev:demo          # http://localhost:5173
+```
+
+Chọn người ở ô "Bản demo · đăng nhập với" trên thanh trên để thử từng role. `npm run build:demo` ra bản tĩnh ở `web/dist-demo/`.
+
+**A2. Giao diện + engine Python với agent giả** (không đăng nhập, không ghi repo thật):
+
+```bash
+uvicorn server.app:app --port 8080   # terminal 1, để .env trống phần GitHub, ADS_RUNNER=fake-happy
+cd web && npm run dev                # terminal 2, http://localhost:5173
+```
+
+Server tự tạo workspace mẫu "Tinh thue TNCN (demo)" và chạy sẵn flow dự án. Thử: chọn `An` → bấm **Run Dev Agent** ở #12 → chọn `Lan` → duyệt hướng xử lý → … Lệnh không cần UI: `python -m src.engine demo`.
+
+### B. Chạy thật
+
+**B1. Chuẩn bị (một lần):**
+
+1. **OAuth App GitHub** (để mọi người đăng nhập): GitHub → Settings → Developer settings → OAuth Apps → New. Homepage `http://localhost:5173`, Callback `http://localhost:5173/api/auth/github/callback`. Lấy Client ID, tạo Client secret.
+2. **Claude:** `ant auth login` (hoặc đặt `ANTHROPIC_API_KEY`).
+3. Điền `.env`:
+
+```bash
+GITHUB_CLIENT_ID="..."
+GITHUB_CLIENT_SECRET="..."
+ADS_PUBLIC_URL="http://localhost:5173"
+ADS_RUNNER="claude"
+ADS_BUDGET_USD="15"        # trần chi phí mỗi run
+```
+
+4. Kiểm tra trước, không tốn token: `python -m src.engine preflight`. Ước tính chi phí: `python -m src.engine estimate --docs <tài liệu...>`.
+
+**B2. Chạy:**
+
+```bash
+uvicorn server.app:app --port 8080   # terminal 1
+cd web && npm run dev                # terminal 2, mở http://localhost:5173
+```
+
+**B3. Dùng:**
+
+1. Mở web → **Đăng nhập bằng GitHub**.
+2. Trang Workspace: chưa có thì bấm **Bật workspace** ở repo bạn có quyền ghi, gán role (PM, BA, Lead, Dev, Tester) cho collaborator. Bạn thành PM của workspace. Mỗi repo chỉ bật một lần. Server tạo label hệ thống, branch `develop` nếu chưa có, và clone repo bằng token của bạn.
+3. Người khác là collaborator của repo đăng nhập GitHub của họ là thấy workspace.
+4. PM vào workspace → **Tài liệu và yêu cầu** → chọn file → **Chạy flow dự án**. Agent debate yêu cầu → PM duyệt H1 → Tech Lead chia task → Lead duyệt H2 → issue được tạo trên GitHub, giao dev.
+5. Dev bấm **Run Dev Agent**: branch `task/TASK-xxx` được tạo và push, agent đề xuất hướng xử lý (Lead duyệt), viết test, code, mở PR vào `develop`. Reviewer duyệt và merge, tester bấm **Run QA Runner**, có bug thì tạo issue bug, pass thì đóng issue.
+
+Mỗi bước gọi agent hiện vòng xoay, agent chạy nền nên đóng trang cũng không sao. Thao tác git chi tiết ở mục 6d của [docs/ENGINE.md](docs/ENGINE.md).
+
+| Biến | Demo | Thật |
+|---|---|---|
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | trống | bắt buộc |
+| `ADS_RUNNER` | `fake-happy` | `claude` |
+| `ADS_BUDGET_USD` | trống | bắt buộc |
+| web | `npm run dev:demo` (A1) hoặc `npm run dev` (A2) | `npm run dev` |
+
+---
 
 ## 1. Nguyên tắc nền
 
 - **Agent làm việc chính.** Phân tích, viết yêu cầu, thiết kế, chia task, viết test, code, review, chạy test và log bug đều do agent làm.
 - **Con người chỉ duyệt và bắt lỗi cơ bản.** Người xem kết quả agent đưa ra rồi bấm Duyệt hoặc ghi góp ý ngắn. Người không tự viết tài liệu, code hay test. Có 9 điểm người tham gia, mã H1 đến H9.
-- **Agent có thể chia việc cho sub-agent.** Ví dụ Dev Agent tách theo tầng FE, BE, DB; QA Runner chạy song song từng test case. Quyền của sub-agent không được rộng hơn agent cha.
+- **Agent có thể chia việc cho sub-agent.** Ví dụ QA Runner chạy song song từng test case. Quyền của sub-agent không được rộng hơn agent cha.
 - **Kiểm tra độc lập.** Agent kiểm tra (A8 Review, A9 QA Runner) chỉ được đọc và chạy model khác với Dev Agent. Người review luôn khác người code.
 - **Done do tool chốt.** Issue chỉ đóng khi lần chạy test gần nhất pass hết, không dựa vào lời agent.
 - **Agent chỉ thao tác qua MCP.** Agent AI đọc rules, skills và gọi tool (repo, git, GitHub) qua MCP server `mcp/`. Server chỉ mở đúng tool trong `tools_allowed` của agent, chặn push lên `main`/`develop` và ghi log mọi lần gọi. Workflow không đổi: MCP là cách agent làm việc *bên trong* mỗi bước, không phải một bước mới. Chi tiết: [mcp/README.md](mcp/README.md).
@@ -40,21 +121,27 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 | 1 | Viết test case từ AC | A4 QA Designer | Todo |
 | 2 | **H3 · Nhận task trên Workspace, bấm Run** ● kiểm version | Dev được assign issue | |
 | 3 | Đề xuất hướng xử lý: cách làm, file đụng tới, rủi ro (chỉ đọc code) | A5 Solution Agent | In progress |
-| 4 | **H4 · Lead duyệt hướng xử lý** (mọi task) ● kiểm version | Lead | |
+| 4 | **H4 · Lead duyệt hướng xử lý và test case dạng spec** (mọi task) ● kiểm version | Lead | |
 | 5 | Viết test tự động từ test case. Test phải fail vì chưa có code | A6 Test Writer | |
 | 6 | Code đến khi mọi test tự động pass, không được sửa test | A7 Dev Agent | |
-| 7 | Mở MR (ghi `Refs #issue`, không `Closes`), assign dev của task vào MR | W2 GitHub Sync | In review |
-| 8 | **H5 · Cổng G2: dev được assign trên MR duyệt code** | Dev của task | |
-| 9 | AI review MR độc lập, kết quả đạt hoặc không đạt kèm danh sách lỗi | A8 Review Agent | |
-| 10 | Add reviewer vào MR (gợi ý người khác người code, dev xác nhận) | W3 Assigner | |
-| 11 | **H6 · Cổng G3: reviewer review, approve, merge** ● kiểm version | Reviewer được add vào MR | |
+| 7 | Sub-agent review tự check diff trước khi tạo MR; chưa đạt thì A7 sửa tiếp | A8 Review Agent | |
+| 8 | Mở MR (ghi `Refs #issue`, không `Closes`), assign dev đã code, add reviewer là dev khác người code | W2 GitHub Sync | In review |
+| 9 | **H6 · Reviewer bấm Check, A8 soạn review; Submit Approve hoặc Change request** ● kiểm version | Reviewer được add vào MR | |
+| 10 | Change request: ping dev đã code, dev bấm Run, A7 sửa theo Nội dung review, push lên cùng MR, quay lại bước 7 | Dev đã code, A7 Dev Agent | |
+| 11 | Approve: reviewer merge vào `develop` | W2 GitHub Sync | |
 | 12 | Chuyển issue sang Need test, assign tester | W2 GitHub Sync | Need test |
-| 13 | **H7 · Tester bấm Run**, chạy test case trên bản đã merge | Tester, A9 QA Runner | Testing |
+| 13 | **H7 · Tester bấm Run**, chạy test case trên bản đã merge; mỗi case chụp màn hình và khoanh chỗ được test | Tester, A9 QA Runner | Testing |
 | 14 | **H8 · Cổng G4: tester xác nhận** | Tester được assign | |
-| 15 | Chốt Done: tool kiểm test pass hết, đóng bug và issue gốc ● kiểm version | W2 GitHub Sync | Done |
+| 15 | Chốt: xuất file xlsx test case, cột Evidence nhúng ảnh đã khoanh | W4 Test Report | |
+| 16 | Chốt Done: tool kiểm test pass hết, đóng bug và issue gốc ● kiểm version | W2 GitHub Sync | Done |
+
+**Cách duyệt ở mỗi cổng (H1, H2, H4, H6, H8, H9):** người duyệt bấm **Check**, A8 soạn sẵn nội dung review vào ô lớn trên Workspace. Người đọc, sửa nếu cần rồi bấm **Submit**. Mọi cổng dùng chung format: dòng `Kết quả: Approve | Change request | Reject` (Approve đi tiếp, Change request quay lại, Reject chỉ ở H9 để dừng task), sau đó `Nội dung:` ghi góp ý. Phần Nội dung được lưu vào quyết định của cổng để agent ở bước sau làm theo.
+
+**GitHub là nguồn sự thật:** hướng xử lý, kết quả sub-agent review, nhận xét ở mọi cổng sau khi Submit, kết quả test và file xlsx đều được post thành comment lên issue hoặc MR (khai báo `post_to` trên node, code ở `src/workers/github_comments.py`). Workspace chỉ hiện tóm tắt 2-3 dòng, link tới comment và nút Check/Submit.
 
 **Vòng sửa:**
-- Dev góp ý ở H5, AI review thấy lỗi chặn, hoặc reviewer request changes ở H6: quay về A7 code lại.
+- Sub-agent review thấy lỗi chặn trước khi tạo MR: A7 sửa tiếp. Reviewer chọn Change request ở H6: ping dev đã code, A7 sửa và push lên cùng MR.
+- Không còn cổng H5 riêng: việc duyệt code gộp vào H6 do dev khác người code làm.
 - Lead góp ý ở H4: quay về A5 đề xuất lại.
 - Tester thấy bug ở H8: W2 log bug link issue gốc, quay về A5 đề xuất hướng sửa theo root cause, rồi đi lại toàn bộ.
 - **H9:** vòng code hoặc vòng bug quá 4 lần thì Lead quyết tiếp tục hay dừng (blocked).
@@ -96,11 +183,14 @@ Task có cờ xử lý theo trạng thái, task khác chạy tiếp:
 | A5 | Solution Agent | `agents/solution.yaml` | Đề xuất hướng xử lý task cho Lead duyệt | Đọc | Suy luận |
 | A6 | Test Writer | `agents/test_writer.yaml` | Test tự động trước khi code, test tái hiện bug | Ghi | Thực thi |
 | A7 | Dev Agent | `agents/dev.yaml` | Code cho mọi test pass, sửa bug theo root cause | Ghi | Thực thi |
-| A8 | Review Agent | `agents/reviewer.yaml` | AI review MR độc lập | Đọc | Verifier |
-| A9 | QA Runner | `agents/qa_runner.yaml` | Chạy test case, ghi bằng chứng, bug nháp | Đọc | Verifier |
+| A8 | Review Agent | `agents/reviewer.yaml` | Sub-agent review trước khi tạo MR (kèm soát bảo mật và chất lượng test); soạn sẵn review ở mọi cổng người duyệt | Đọc | Verifier |
+| A9 | QA Runner | `agents/qa_runner.yaml` | Chạy test case, chụp màn hình khoanh chỗ được test, viết bug, kiểm lại bug đã sửa | Đọc | Verifier |
+| A10 | Skill Coach | `agents/skill_coach.yaml` | Gom lỗi lặp lại sau các lần chạy, đề xuất sửa skill cho H10 duyệt | Đọc | Suy luận |
 | W1 | Ingestor | `agents/ingestor.yaml` | Đọc tài liệu thành Markdown | | Không dùng LLM |
 | W2 | GitHub Sync | `agents/github_sync.yaml` | Issue, MR, merge, label trạng thái, bug, đóng issue | Ghi | Không dùng LLM |
-| W3 | Assigner | `agents/assigner.yaml` | Chia đều task, gợi ý và add reviewer | Ghi | Không dùng LLM |
+| W3 | Assigner | `agents/assigner.yaml` | Chia đều task, chọn sẵn reviewer và tester | Ghi | Không dùng LLM |
+| W4 | Test Report | `agents/test_reporter.yaml` | Xuất file xlsx test case kèm ảnh ở bước chốt | Ghi | Không dùng LLM |
+| W5 | Skill Regression | `agents/skill_regression.yaml` | Chạy skill cũ và mới trên ví dụ đã lưu trước H10 | Đọc | Không dùng LLM |
 
 Model: Suy luận là Claude Opus; Thực thi là Claude Sonnet hoặc Gemini Flash; Verifier là model khác họ với Thực thi (ví dụ Gemini Pro). Đổi trong YAML của từng agent và `config/llm_router.py`.
 
@@ -115,7 +205,7 @@ Mọi agent, skill và workflow là file khai báo, có validator kiểm tra ch�
 | Contract | `src/contracts/artifacts.py` | Pydantic model cho mọi thứ trao tay giữa các bước, cấm field lạ |
 | Skill | `skills/<id>/skill.yaml` + `SKILL.md` | Một việc cụ thể: input, output, các bước, check bắt buộc |
 | Agent | `agents/*.yaml` | Ai làm: quyền đọc/ghi, model, skill và tool được dùng |
-| Workflow | `workflows/project.yaml`, `workflows/task.yaml` | Thứ tự node, cổng người duyệt, vòng lặp có giới hạn |
+| Workflow | `workflows/project.yaml`, `workflows/task.yaml`, `workflows/change_request.yaml`, `workflows/task_doc_change.yaml`, `workflows/skill_coach.yaml` | Thứ tự node, cổng người duyệt, vòng lặp có giới hạn |
 | Trạng thái | `workflows/statuses.yaml` | Todo, In progress, In review, Need test, Testing, Done và chuyển trạng thái hợp lệ |
 | Tool | `config/tools.yaml` | Tool và loại tác động (đọc/ghi) |
 | MCP | `mcp/server.py`, `src/mcp_gateway/` | Cổng agent gọi tool: cấp quyền theo `tools_allowed`, chặn đường dẫn và nhánh cấm, ghi log `logs/mcp_audit.jsonl` |
@@ -138,9 +228,9 @@ python -m pytest tests/test_registry.py tests/test_contracts.py tests/test_inges
 
 ```
 AI-Delivery-Squad/
-├── agents/            # 9 agent AI + 3 worker (YAML)
-├── skills/            # 21 skill, mỗi skill có skill.yaml + SKILL.md
-├── workflows/         # project.yaml, task.yaml, statuses.yaml
+├── agents/            # 10 agent AI + 5 worker (YAML)
+├── skills/            # 50 skill, mỗi skill có skill.yaml + SKILL.md
+├── workflows/         # project, task, task_doc_change, change_request, skill_coach, statuses
 ├── config/            # tools.yaml, project.example.yaml, llm_router.py, settings.py
 ├── rules/             # quy chuẩn PM, tech lead, code, test, DB, review
 ├── knowledge/         # kiến trúc tham chiếu, lỗi thường gặp
@@ -149,13 +239,15 @@ AI-Delivery-Squad/
 │   ├── contracts/     # Pydantic contract
 │   ├── registry/      # loader, validator, export, prompt builder, CLI
 │   ├── checks/        # script kiểm output skill
-│   ├── workers/       # ingest, assign, github_ops
+│   ├── workers/       # ingest, assign, github_ops, github_comments, skill_regression
+│   ├── engine/        # chạy workflow bằng LangGraph, runner Claude, Agent SDK, preflight; xem docs/ENGINE.md
 │   ├── mcp_gateway/   # lõi MCP: quyền, log, thực thi tool, cấu hình Agent SDK
 │   ├── ingestor.py    # đọc text, docx, xlsx
 │   └── utils/         # rules_loader
-├── docs/              # SKILL_SYSTEM.md
+├── docs/              # DECISIONS, AGENTS_AND_SKILLS, ENGINE, SKILL_SYSTEM, workspace-api
 ├── samples/           # tài liệu mẫu docx, xlsx
-├── web/               # Workspace UI theo role (mock API)
+├── server/            # FastAPI: đăng nhập GitHub, workspace, gọi engine
+├── web/               # Workspace UI theo role (bản thật gọi server, bản demo dùng mock)
 └── tests/
 ```
 
@@ -163,7 +255,7 @@ AI-Delivery-Squad/
 
 ## 6. Cấu hình (`.env`)
 
-Xem `.env.example`. Các biến chính: `ORCHESTRATOR_PROVIDER`, `WORKER_PROVIDER`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, tên model, `TARGET_LANGUAGES`, `DATABASE_ENGINE`, `MIGRATION_TOOL`, `ENABLE_FALLBACK`. Thành viên dự án và role khai trong `config/project.example.yaml`.
+Xem `.env.example` và mục **Chạy** ở đầu README. Biến cho server và chạy thật: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `ADS_PUBLIC_URL`, `ADS_RUNNER`, `ADS_BUDGET_USD`, `ADS_BASE_BRANCH`. Biến của router cũ: `ORCHESTRATOR_PROVIDER`, `WORKER_PROVIDER`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, tên model, `TARGET_LANGUAGES`, `DATABASE_ENGINE`, `MIGRATION_TOOL`, `ENABLE_FALLBACK`. Thành viên dự án và role khai trong `config/project.example.yaml`.
 
 ---
 
@@ -171,12 +263,15 @@ Xem `.env.example`. Các biến chính: `ORCHESTRATOR_PROVIDER`, `WORKER_PROVIDE
 
 - [x] Đọc tài liệu (text, docx, xlsx), LLM router có fallback, rules loader.
 - [x] Hệ thống khai báo agent, skill, workflow, contract và validator kiểm tra chéo.
-- [x] Flow dự án và flow task theo bản chốt: H1 đến H9, Need test, Lead duyệt hướng xử lý, MR assign dev, add reviewer sau AI review.
-- [ ] Quản lý version tài liệu và change request (đã chốt thiết kế ở mục 2.3, chưa có code).
-- [ ] Chi tiết từng workflow: rule AI review, tiêu chí test, prompt từng skill.
-- [ ] Engine chạy workflow (LangGraph) và kết nối GitHub thật.
+- [x] Flow dự án và flow task theo bản chốt: H1 đến H9, Need test, Lead duyệt hướng xử lý, sub-agent review trước khi tạo MR, MR có sẵn reviewer khác người code, bỏ H5.
+- [x] Khai báo version tài liệu và change request (workflow `change_request`, `task_doc_change`, worker gắn cờ issue).
+- [x] Bộ skill đầy đủ cho mọi agent (50 skill) kèm check, và vòng cải thiện skill A10, W5, H10.
+- [x] **Engine bước 1**: LangGraph chạy workflow YAML với agent giả, dừng ở cổng, duyệt bằng lệnh. Thử: `python -m src.engine demo`. Xem [docs/ENGINE.md](docs/ENGINE.md).
+- [x] **Server nối Workspace với engine** (agent giả): `uvicorn server.app:app --port 8080` và `npm run dev`. Xem mục 6c của [docs/ENGINE.md](docs/ENGINE.md).
+- [x] Chuẩn bị chạy thật: runner Claude, trần chi phí, lệnh `estimate` và `preflight`, GitHub thật, Agent SDK + MCP cho agent viết code, duyệt H1, H2 trên UI. Xem mục 6d của [docs/ENGINE.md](docs/ENGINE.md).
+- [x] Đăng nhập GitHub, workspace thật (bật repo, role, collaborator thấy chung), thao tác git (label, branch, issue, PR, merge, bug), PM tải tài liệu chạy flow dự án, loading khi chờ agent.
+- [ ] Chạy thật lần đầu trên repo thử.
 - [x] Workspace theo role chạy trên mock API (xem mục 8).
-- [ ] Nối Workspace với engine và GitHub thật.
 
 ---
 

@@ -52,3 +52,53 @@ def solution_matches_task(output, inputs: dict) -> list[str]:
     if task is not None and output.task_id != task.id:
         return [f"task_id {output.task_id} không khớp {task.id}"]
     return []
+
+
+def root_cause_located(output, inputs: dict) -> list[str]:
+    """A5: mỗi bug có nguyên nhân gốc chỉ tới file, dòng và đã tái hiện."""
+    run = inputs.get("test_run")
+    bug_ids = {b.id for b in run.bug_drafts} if run is not None else set()
+    found = {c.bug_id for c in output.causes}
+    errors = [f"{b} chưa có nguyên nhân gốc" for b in sorted(bug_ids - found)]
+    errors += [f"{c.bug_id} chưa tái hiện được, không được đoán nguyên nhân" for c in output.causes if not c.reproduced]
+    return errors
+
+
+def version_impact_matches_task(output, inputs: dict) -> list[str]:
+    """A5: D-xxx trích ra có trong diff, AC bị chạm thuộc task."""
+    task, diff = inputs.get("task"), inputs.get("diff")
+    errors = []
+    if task is not None:
+        errors += [f"{a} không thuộc {task.id}" for a in output.touched_acs if a not in task.ac_ids]
+    if diff is not None:
+        refs = {c.ref for c in diff.changes}
+        errors += [f"{r} không có trong diff" for r in output.diff_refs if r not in refs]
+        if output.new_version != diff.new_version:
+            errors.append(f"new_version {output.new_version} khác diff v{diff.new_version}")
+    return errors
+
+
+def migration_in_place(output, inputs: dict) -> list[str]:
+    """A7: file migration nằm trong thư mục migrations và là file mới (không sửa migration đã merge)."""
+    solution = inputs.get("solution")
+    added = {f.path for f in solution.files if f.change == "add"} if solution is not None else None
+    errors = [f"{f} không nằm trong thư mục migrations" for f in output.files if "migration" not in f.lower()]
+    if added is not None:
+        errors += [f"{f} không phải file mới trong hướng xử lý: không sửa migration cũ" for f in output.files if f not in added]
+    return errors
+
+
+def self_review_clean(output, inputs: dict) -> list[str]:
+    errors = [f"Còn {x} trong diff" for x in output.leftovers]
+    if not output.tests_rerun_passed:
+        errors.append("Chạy lại test sau khi tự soát chưa pass")
+    return errors
+
+
+def implementation_follows_new_version(output, inputs: dict) -> list[str]:
+    """A7 update-implementation: test theo AC mới pass, mọi AC bị chạm có bằng chứng."""
+    impact = inputs.get("version_impact")
+    errors = [] if output.test_passed else ["Test theo AC mới chưa pass"]
+    if impact is not None:
+        errors += [f"{a} đổi theo v{impact.new_version} mà chưa có bằng chứng" for a in impact.touched_acs if a not in output.ac_evidence]
+    return errors

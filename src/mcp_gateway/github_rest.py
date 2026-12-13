@@ -39,8 +39,41 @@ class GitHubRestClient:
     def set_labels(self, number: int, labels: list[str]) -> None:
         self._r("PUT", f"/issues/{number}/labels", {"labels": labels})
 
+    def add_labels(self, number: int, labels: list[str]) -> None:
+        self._r("POST", f"/issues/{number}/labels", {"labels": labels})
+
     def assign(self, number: int, logins: list[str]) -> None:
         self._r("POST", f"/issues/{number}/assignees", {"assignees": logins})
+
+    # ---- chuẩn bị repo khi bật workspace / bắt đầu task
+    def ensure_labels(self, labels: dict[str, str]) -> list[str]:
+        """Tạo label còn thiếu (tên → màu hex không có #). Trả về các label vừa tạo."""
+        have = {l["name"].lower() for l in self._r("GET", "/labels?per_page=100") or []}
+        made = []
+        for name, color in labels.items():
+            if name.lower() not in have:
+                self._r("POST", "/labels", {"name": name, "color": color})
+                made.append(name)
+        return made
+
+    def branch_sha(self, branch: str) -> str | None:
+        try:
+            return self._r("GET", f"/git/ref/heads/{branch}")["object"]["sha"]
+        except Exception:  # noqa: BLE001  (404: chưa có branch)
+            return None
+
+    def create_branch(self, branch: str, base: str) -> bool:
+        """Tạo branch từ base trên GitHub. Đã có thì thôi (trả False)."""
+        if self.branch_sha(branch):
+            return False
+        sha = self.branch_sha(base)
+        if not sha:
+            raise RuntimeError(f"Repo {self.repo} chưa có branch {base}")
+        self._r("POST", "/git/refs", {"ref": f"refs/heads/{branch}", "sha": sha})
+        return True
+
+    def delete_branch(self, branch: str) -> None:
+        self._r("DELETE", f"/git/refs/heads/{branch}")
 
     def find_open_pr(self, head_branch: str) -> tuple[int, str] | None:
         owner = self.repo.split("/")[0]

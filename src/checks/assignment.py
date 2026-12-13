@@ -35,3 +35,18 @@ def assignment_balanced(output: AssignmentPlan, inputs: dict) -> list[str]:
     if loads and max(loads) - min(loads) > 8:
         return [f"tải dev lệch quá 8 point: {dict(zip(project.logins('dev'), loads))}"]
     return []
+
+
+def rebalance_valid(output, inputs) -> list[str]:
+    """W3: chỉ chuyển task Todo, người nhận không nghỉ và khác reviewer."""
+    snap = inputs["snapshot"]
+    reviewer = {a.task_id: a.reviewer for a in inputs["assignments"].assignments}
+    errors = []
+    for m in output.moves:
+        if snap.statuses.get(m.task_id, "todo") != "todo":
+            errors.append(f"{m.task_id} đang {snap.statuses[m.task_id]}, chỉ được chuyển task Todo")
+        if m.to_dev in snap.absent:
+            errors.append(f"{m.task_id} chuyển cho {m.to_dev} đang nghỉ")
+        if reviewer.get(m.task_id) == m.to_dev:
+            errors.append(f"{m.task_id} chuyển cho chính reviewer {m.to_dev}")
+    return errors

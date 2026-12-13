@@ -1,0 +1,47 @@
+id: extract-business-rules
+version: 1.0.0
+name: Rút quy tắc nghiệp vụ
+description: BA rút mọi quy tắc nghiệp vụ (điều kiện, công thức, giới hạn, phân quyền) trong tài liệu thành danh sách BR-xxx có trích nguồn, đánh dấu quy tắc mơ hồ.
+kind: llm
+inputs:
+- name: documents
+  contract: DocumentBundle
+  description: Tài liệu đã chuẩn hoá
+- name: scope
+  contract: ScopeAnalysis
+  description: Phạm vi để bỏ quy tắc ngoài phạm vi
+output:
+  contract: BusinessRuleSet
+  description: Quy tắc nghiệp vụ có trích nguồn
+steps:
+- id: 1
+  action: Đọc tài liệu theo module, tách mỗi câu 'phải, không được, nếu... thì' thành một quy tắc
+- id: 2
+  action: Ghi trích nguồn cho từng quy tắc, gộp quy tắc trùng
+- id: 3
+  action: Đánh dấu quy tắc mơ hồ để A1 hỏi khách
+rules:
+- pm_rules
+tools:
+- docs.read
+checks:
+- id: SK-BR-01
+  method: schema
+  severity: blocker
+  description: BusinessRuleSet hợp lệ, mã BR không trùng, mỗi quy tắc có source_ref
+- id: SK-BR-02
+  method: llm
+  severity: blocker
+  description: Mỗi quy tắc trích đúng câu trong tài liệu, không tự thêm
+  evidence_required: true
+- id: SK-BR-03
+  method: llm
+  severity: major
+  description: Quy tắc mơ hồ (thiếu số liệu, nhiều cách hiểu) có trong ambiguous_ids
+  evidence_required: true
+definition_of_done:
+- Mọi điều kiện, công thức, giới hạn trong tài liệu đều có BR
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: ba

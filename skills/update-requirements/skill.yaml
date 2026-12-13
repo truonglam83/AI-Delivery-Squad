@@ -1,0 +1,50 @@
+id: update-requirements
+version: 1.0.0
+name: Cập nhật yêu cầu theo change request
+description: Sau khi H1 duyệt change request, BA sửa story, AC, quy tắc theo tài liệu mới, tăng version gói yêu cầu và liệt kê story thêm, sửa, bỏ.
+kind: llm
+inputs:
+- name: change_request
+  contract: ChangeRequest
+  description: Change request đã duyệt
+- name: diff
+  contract: DocumentDiff
+  description: Các đoạn đổi
+- name: requirements
+  contract: RequirementsPackage
+  description: Gói yêu cầu hiện tại
+output:
+  contract: RequirementsUpdate
+  description: Gói yêu cầu version mới và story đổi
+steps:
+- id: 1
+  action: Chỉ sửa phần change request chạm tới, giữ mã cũ cho story sửa
+- id: 2
+  action: Thêm story mới, đánh dấu story bỏ, cập nhật AC và quy tắc
+- id: 3
+  action: Tăng version gói yêu cầu và liệt kê story thêm, sửa, bỏ
+rules:
+- pm_rules
+tools:
+- docs.read
+checks:
+- id: SK-UR-01
+  method: schema
+  severity: blocker
+  description: RequirementsUpdate hợp lệ
+- id: SK-UR-02
+  method: script
+  severity: blocker
+  description: Version tăng đúng một
+  script: src.checks.change:requirements_version_bumped
+- id: SK-UR-03
+  method: llm
+  severity: blocker
+  description: Mỗi REQ đổi trong change request có story tương ứng trong story_changes; không sửa story không liên quan
+  evidence_required: true
+definition_of_done:
+- A3 đọc story_changes là biết sửa task nào
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: ba

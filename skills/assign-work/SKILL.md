@@ -10,7 +10,7 @@ Chia đều việc cho số người có trong project mà không cần người
 
 ## Đầu ra mẫu
 ```json
-{"assignments": [{"task_id": "TASK-001", "issue_number": 12, "developer": "an", "tester": "binh", "reviewer": "chi"}],
+{"assignments": [{"task_id": "TASK-001", "issue_number": 12, "developer": "an", "tester": "binh", "reviewer": "chi", "lead": "lan"}],
  "load_points": {"an": 5, "chi": 3}}
 ```
 

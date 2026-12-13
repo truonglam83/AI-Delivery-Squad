@@ -6,5 +6,5 @@ model: reasoning
 access: read
 temperature: 0.2
 triggered_by: system
-skills: [design-solution, breakdown-tasks]
-tools_allowed: [repo.read]
+skills: [design-solution, design-data-model, design-api-contract, breakdown-tasks, update-design]
+tools_allowed: [repo.read, github.read_issue]

@@ -61,3 +61,50 @@ def done_verified(output, inputs: dict) -> list[str]:
         failed = [e.case_id for e in run.executions if e.result != "pass"]
         return [f"Lần test gần nhất còn case chưa pass: {failed}"]
     return []
+
+
+def regression_covers_shared_files(output, inputs: dict) -> list[str]:
+    """A4: giữ nguyên case cũ; hướng xử lý ảnh hưởng lớn thì phải có ít nhất một case hồi quy."""
+    old, solution = inputs.get("test_suite"), inputs.get("solution")
+    errors = []
+    if old is not None:
+        kept = {c.id for c in output.cases}
+        errors += [f"{c.id} bị bỏ khỏi bộ test" for c in old.cases if c.id not in kept]
+    if solution is not None and solution.impact == "high" and not any(c.technique == "regression" for c in output.cases):
+        errors.append("Hướng xử lý đụng phần dùng chung (impact high) mà chưa có case regression")
+    return errors
+
+
+def changed_acs_have_cases(output, inputs: dict) -> list[str]:
+    """A4 update-test-cases: AC mới hoặc sửa của task đều có case; case của AC không đổi giữ nguyên."""
+    task, upd, old = inputs.get("task"), inputs.get("requirements_update"), inputs.get("test_suite")
+    if task is None or upd is None:
+        return []
+    changed = {a for c in upd.story_changes if c.kind != "remove" and c.story_id in task.story_ids for a in c.ac_ids}
+    covered = {a for c in output.suite.cases for a in c.ac_ids}
+    errors = [f"{a} đổi mà chưa có test case" for a in sorted(changed & set(task.ac_ids) - covered)]
+    if old is not None:
+        before = {c.id: c for c in old.cases}
+        for cid in output.modified:
+            if cid in before and not set(before[cid].ac_ids) & changed:
+                errors.append(f"{cid} thuộc AC không đổi, không được sửa")
+    return errors
+
+
+def repro_tests_cover_bugs(output, inputs: dict) -> list[str]:
+    """A6 write-bug-repro-test: mỗi bug có một test tái hiện, đỏ trước khi sửa."""
+    errors = []
+    causes = inputs.get("root_causes")
+    if causes is not None:
+        errors += [f"{c.bug_id} chưa có test tái hiện" for c in causes.causes if c.bug_id not in output.case_map]
+    if not output.red_before_code:
+        errors.append("Test tái hiện không đỏ trước khi sửa: chưa tái hiện được bug")
+    return errors
+
+
+def e2e_covers_p0(output, inputs: dict) -> list[str]:
+    suite = inputs.get("test_suite")
+    errors = [f"{c.id} (p0) chưa có e2e" for c in (suite.cases if suite else []) if c.priority == "p0" and c.id not in output.case_map]
+    if output.uses_fixed_sleep:
+        errors.append("Còn sleep cố định, phải chờ phần tử")
+    return errors

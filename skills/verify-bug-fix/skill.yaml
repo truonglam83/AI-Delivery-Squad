@@ -1,0 +1,53 @@
+id: verify-bug-fix
+version: 1.0.0
+name: Kiểm lại bug đã sửa
+description: Khi task quay lại test sau khi sửa bug, chạy lại case của từng bug và case hồi quy liên quan, chụp và khoanh như execute-tests.
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task
+- name: test_suite
+  contract: TestSuite
+  description: Test case, có case regression
+- name: merge
+  contract: MergeResult
+  description: Bản code đã merge
+- name: bugs
+  contract: BugIssueSet
+  description: Bug vòng trước
+  required: false
+output:
+  contract: BugFixVerification
+  description: Từng bug đã sửa hay chưa, case hồi quy đã chạy
+steps:
+- id: 1
+  action: Không có bug vòng trước thì trả all_fixed true, không chạy gì
+- id: 2
+  action: Chạy lại case của từng bug trên bản đã merge, chụp và khoanh
+- id: 3
+  action: Chạy case regression liên quan
+- id: 4
+  action: Ghi kết quả từng bug
+rules:
+- testing_standards
+tools:
+- app.run
+- app.screenshot
+- github.read_issue
+checks:
+- id: SK-VBF-01
+  method: schema
+  severity: blocker
+  description: BugFixVerification hợp lệ; có bug thì có case hồi quy
+- id: SK-VBF-02
+  method: script
+  severity: blocker
+  description: Mọi bug vòng trước đều được kiểm lại
+  script: src.checks.coach:every_bug_rechecked
+definition_of_done:
+- Tester thấy ở H8 từng bug đã sửa thật
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: tester

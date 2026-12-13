@@ -189,6 +189,11 @@ class Validator:
             for s in n.shows:
                 if s not in wf.state:
                     self.err("WF-STATE", nw, f"shows '{s}' không có trong state")
+            if n.post_to and n.post_to not in wf.state:
+                self.err("WF-POST", nw, f"post_to '{n.post_to}' không có trong state")
+            if (n.type == "gate" and n.mode in ("approval", "checkpoint") and "issue" in wf.state
+                    and not n.post_to):
+                self.err("WF-POST", nw, "cổng duyệt của task phải post nhận xét lên GitHub (post_to)")
             if n.type == "skill":
                 self._check_skill_node(wf, n, nw)
             elif n.type == "gate" and n.mode in ("approval", "checkpoint"):
@@ -200,6 +205,7 @@ class Validator:
                         vals = route_values(wf.state[a.state], a.field)
                         if vals is None or not set(a.values) <= vals:
                             self.err("WF-AUTO", nw, f"auto_when: {wf.state[a.state]}.{a.field} không có giá trị {a.values}")
+                self._check_assist(n, nw)
                 if n.writes in wf.state and wf.state[n.writes] != "GateDecision":
                     self.err("WF-TYPE", nw, "cổng duyệt phải ghi vào state kiểu GateDecision")
                 if n.route.field != "decision":
@@ -221,6 +227,19 @@ class Validator:
         self._check_dataflow(wf, w)
         self._check_status_flow(wf, w)
 
+    def _check_assist(self, n, nw: str) -> None:
+        a = n.assist
+        ag, sk = self.reg.agents.get(a.agent), self.reg.skills.get(a.skill)
+        if ag is None or sk is None:
+            self.err("WF-ASSIST", nw, f"assist: agent '{a.agent}' hoặc skill '{a.skill}' không tồn tại")
+            return
+        if a.skill not in ag.skills:
+            self.err("WF-ASSIST", nw, f"assist: agent '{a.agent}' không có skill '{a.skill}'")
+        if ag.access != "read":
+            self.err("WF-ASSIST", nw, "assist: agent soạn review phải access=read")
+        if sk.output.contract != "GateReviewDraft":
+            self.err("WF-ASSIST", nw, "assist: skill phải trả GateReviewDraft")
+
     def _check_skill_node(self, wf: WorkflowSpec, n, nw: str) -> None:
         ag = self.reg.agents.get(n.agent)
         sk = self.reg.skills.get(n.skill)
@@ -236,10 +255,15 @@ class Validator:
             if name not in inputs:
                 self.err("WF-BIND", nw, f"skill '{sk.id}' không có input '{name}'")
                 continue
-            if key not in wf.state:
+            base, _, field = key.partition(".")  # cho phép đọc một field của state, ví dụ suite_update.suite
+            if base not in wf.state:
                 self.err("WF-STATE", nw, f"bind {name} → '{key}' không có trong state")
-            elif wf.state[key] != inputs[name].contract:
-                self.err("WF-TYPE", nw, f"input {name} cần {inputs[name].contract}, state '{key}' là {wf.state[key]}")
+                continue
+            got = _field_contract(wf.state[base], field) if field else wf.state[base]
+            if got is None:
+                self.err("WF-STATE", nw, f"bind {name} → '{key}': {wf.state[base]} không có field contract '{field}'")
+            elif got != inputs[name].contract:
+                self.err("WF-TYPE", nw, f"input {name} cần {inputs[name].contract}, state '{key}' là {got}")
         for name, inp in inputs.items():
             if inp.required and name not in n.bind:
                 self.err("WF-BIND", nw, f"input bắt buộc '{name}' chưa được bind")
@@ -350,6 +374,7 @@ class Validator:
                 continue
             required = {i.name for i in self.reg.skills[n.skill].inputs if i.required}
             for name, key in n.bind.items():
+                key = key.partition(".")[0]
                 if name in required and key not in avail_in[n.id]:
                     self.err("WF-DATAFLOW", f"{w}#{n.id}",
                              f"input bắt buộc '{name}' đọc state '{key}' nhưng có đường đi tới đây mà '{key}' chưa được ghi")
@@ -421,3 +446,12 @@ def _sccs(edges: dict[str, list[str]]) -> list[list[str]]:
 def validate(root: Path | None = None) -> tuple[Registry, list[Issue]]:
     reg, issues = load_registry(root)
     return reg, issues + Validator(reg).run()
+
+
+def _field_contract(contract: str, field: str) -> str | None:
+    """Tên contract của một field trong contract khác, None nếu field không phải contract."""
+    from src.contracts.artifacts import CONTRACTS
+    cls = CONTRACTS.get(contract)
+    f = cls.model_fields.get(field) if cls else None
+    ann = getattr(f, "annotation", None)
+    return ann.__name__ if isinstance(ann, type) else None

@@ -1,0 +1,55 @@
+id: write-migration
+version: 1.0.0
+name: Viết migration DB
+description: Khi hướng xử lý có đổi DB, viết migration theo DataModel, có up và down, chạy up, down, up trên DB test.
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task
+- name: solution
+  contract: SolutionProposal
+  description: Hướng xử lý, có file migration mới
+- name: data_model
+  contract: DataModel
+  description: Thiết kế DB
+output:
+  contract: MigrationResult
+  description: File migration và kết quả chạy up, down, up
+steps:
+- id: 1
+  action: Viết migration mới theo bảng và cột trong DataModel
+- id: 2
+  action: Viết down đảo ngược up
+- id: 3
+  action: Chạy up, down, up trên DB test
+- id: 4
+  action: Commit
+rules:
+- database_standards
+tools:
+- repo.read
+- repo.write
+- repo.run_tests
+- git.commit
+checks:
+- id: SK-MIG-01
+  method: schema
+  severity: blocker
+  description: 'MigrationResult hợp lệ: up, down, up chạy được và giữ dữ liệu cũ'
+- id: SK-MIG-02
+  method: script
+  severity: blocker
+  description: Là file mới trong thư mục migrations, không sửa migration cũ
+  script: src.checks.code:migration_in_place
+- id: SK-MIG-03
+  method: llm
+  severity: blocker
+  description: 'Không mất dữ liệu cũ: cột mới có default hoặc nullable, đổi kiểu có bước chuyển dữ liệu'
+  evidence_required: true
+definition_of_done:
+- Migration chạy được hai chiều
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead

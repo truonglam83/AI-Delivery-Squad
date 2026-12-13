@@ -6,5 +6,5 @@ model: worker
 access: write
 temperature: 0.1
 triggered_by: system
-skills: [write-tests]
-tools_allowed: [repo.read, repo.write, repo.run_tests, git.commit, git.push]
+skills: [write-tests, write-bug-repro-test, write-e2e-tests]
+tools_allowed: [repo.read, repo.write, repo.run_tests, git.commit, git.push, app.run, app.screenshot]

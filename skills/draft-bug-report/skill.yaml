@@ -1,0 +1,55 @@
+id: draft-bug-report
+version: 1.0.0
+name: Viết bug tái hiện được
+description: 'Khi tester chọn có bug ở H8, viết lại từng bug: bước tối thiểu để tái hiện, mong đợi, thực tế, mức độ theo ảnh hưởng, đính ảnh đã khoanh, mỗi bug một lỗi.'
+kind: llm
+inputs:
+- name: issue
+  contract: PublishedIssue
+  description: Issue gốc
+- name: test_suite
+  contract: TestSuite
+  description: Test case
+- name: test_run
+  contract: TestRunResult
+  description: Lần chạy có case fail, log, ảnh
+output:
+  contract: BugReportSet
+  description: Bug đã viết lại, W2 log lên GitHub
+preconditions:
+- 'H8: tester chọn có bug'
+steps:
+- id: 1
+  action: Mỗi case fail hoặc blocked một bug; một case có hai lỗi thì tách hai bug
+- id: 2
+  action: Rút gọn bước tới mức tối thiểu vẫn ra lỗi
+- id: 3
+  action: Đính ảnh đã khoanh và log
+- id: 4
+  action: 'Chọn mức độ: critical chặn luồng chính, major sai kết quả, minor hiển thị, trivial chính tả'
+rules:
+- testing_standards
+tools:
+- app.run
+- app.screenshot
+checks:
+- id: SK-DBR-01
+  method: schema
+  severity: blocker
+  description: BugReportSet hợp lệ, mỗi bug có ảnh
+- id: SK-DBR-02
+  method: script
+  severity: major
+  description: Mọi case fail có bug, bug link issue gốc
+  script: src.checks.coach:bug_reports_match_failures
+- id: SK-DBR-03
+  method: llm
+  severity: major
+  description: Mỗi bug một lỗi, bước tái hiện chạy lại ra đúng lỗi
+  evidence_required: true
+definition_of_done:
+- Dev đọc bug là tái hiện được
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: tester

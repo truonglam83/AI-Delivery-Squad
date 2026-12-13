@@ -1,0 +1,51 @@
+id: draft-client-questions
+version: 1.0.0
+name: Soạn câu hỏi gửi khách
+description: PM gom câu hỏi mở của phạm vi và điểm còn bất đồng sau debate thành danh sách câu hỏi gửi khách, mỗi câu có bối cảnh, phương án gợi ý và REQ bị chặn.
+kind: llm
+inputs:
+- name: scope
+  contract: ScopeAnalysis
+  description: Phạm vi có câu hỏi mở
+- name: documents
+  contract: DocumentBundle
+  description: Tài liệu gốc để trích bối cảnh
+- name: debate_log
+  contract: DebateLog
+  description: Điểm còn bất đồng sau debate
+  required: false
+output:
+  contract: ClientQuestionList
+  description: Danh sách câu hỏi Q-xx
+steps:
+- id: 1
+  action: Gom câu hỏi mở và điểm bất đồng mức blocker, bỏ câu trùng
+- id: 2
+  action: Mỗi câu ghi bối cảnh trích tài liệu, 2 đến 3 phương án gợi ý và REQ bị chặn
+- id: 3
+  action: Xếp câu chặn REQ must lên đầu, viết bằng ngôn ngữ nghiệp vụ
+rules:
+- pm_rules
+tools:
+- docs.read
+checks:
+- id: SK-CQ-01
+  method: schema
+  severity: blocker
+  description: ClientQuestionList hợp lệ, mã Q-xx không trùng, mỗi câu có 2 đến 3 phương án
+- id: SK-CQ-02
+  method: script
+  severity: blocker
+  description: Mọi câu hỏi mở và điểm bất đồng blocker đều có câu hỏi
+  script: src.checks.change:questions_cover_open_items
+- id: SK-CQ-03
+  method: llm
+  severity: major
+  description: Mỗi câu khách trả lời được bằng một ý, không dùng thuật ngữ kỹ thuật
+  evidence_required: true
+definition_of_done:
+- PM gửi được danh sách cho khách mà không phải sửa
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: pm

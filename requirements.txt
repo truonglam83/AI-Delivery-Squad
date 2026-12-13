@@ -1,16 +1,18 @@
 # Core LangChain & LangGraph
 langgraph>=0.2.0
+langgraph-checkpoint-sqlite>=2.0.0
 langchain-core>=0.3.0
 langchain-anthropic>=0.3.0
 langchain-google-genai>=2.0.0
 
 # Direct Model SDKs
-anthropic>=0.39.0
+anthropic>=2.20
 google-genai>=0.1.0
 
 # Ingestion Tools (Pure Python)
 python-docx>=1.1.0
 openpyxl>=3.1.2
+Pillow>=10  # openpyxl cần để nhúng ảnh chụp vào báo cáo test xlsx
 pandas>=2.2.0
 tabulate>=0.9.0
 
@@ -22,5 +24,12 @@ rich>=13.7.0
 # Testing
 pytest>=8.0.0
 
+# Server API cho Workspace
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27
 # MCP server (mcp/server.py) - bản 2.x, API MCPServer
 mcp>=2.3,<3
+
+# Agent viết code (A6, A7, A9): Claude Agent SDK, tool qua lớp MCP
+claude-agent-sdk>=0.2

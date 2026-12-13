@@ -1,27 +1,28 @@
 id: implement-task
-version: 1.0.0
+version: 1.1.0
 name: Code task
-description: Dev Agent code task trong git worktree riêng, viết unit test, chạy test, commit. Cũng dùng cho vòng sửa theo review, theo góp ý của dev, hoặc sửa bug.
+description: Dev Agent code task trong git worktree riêng, viết unit test, chạy test, commit. Cũng dùng cho vòng sửa khi reviewer Change request ở H6 (dev bấm Run ở dev_fix), hoặc sửa bug.
 kind: llm
 inputs:
   - {name: task, contract: Task, description: "Task cần làm"}
+  - {name: assignment, contract: Assignment, description: "Reviewer được mention trong thư, dev ký tên"}
   - {name: spec, contract: TechSpec, description: "Thiết kế kỹ thuật"}
   - {name: test_suite, contract: TestSuite, description: "Test case QA đã viết"}
   - {name: solution, contract: SolutionProposal, description: "Hướng xử lý đã được Lead duyệt ở H4"}
   - {name: test_code, contract: TestCodeResult, description: "Test tự động do agent viết test tạo, không được sửa"}
-  - {name: review, contract: ReviewResult, required: false, description: "Kết quả Review Agent nếu vòng trước FAILED"}
-  - {name: peer_review, contract: GateDecision, required: false, description: "Request changes của reviewer người"}
-  - {name: dev_feedback, contract: GateDecision, required: false, description: "Góp ý của chính dev ở cổng G2"}
+  - {name: review, contract: ReviewResult, required: false, description: "Kết quả sub-agent Review (A8) trước khi mở MR, nếu FAILED"}
+  - {name: peer_review, contract: GateDecision, required: false, description: "Change request của reviewer ở H6; comment là phần Nội dung"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug tester đã log"}
 output: {contract: ImplementationResult, description: "Branch, commit, file đổi, kết quả test"}
 preconditions:
   - Dev được giao đã bấm Run
 steps:
-  - {id: 1, action: "Xác định chế độ chạy (lần đầu, sửa review, sửa theo dev, sửa bug) và danh sách việc phải làm"}
+  - {id: 1, action: "Xác định chế độ chạy (lần đầu, sửa theo review H6, sửa bug) và danh sách việc phải làm"}
   - {id: 2, action: "Đọc kế hoạch và code liên quan, chỉ đổi file trong kế hoạch"}
   - {id: 3, action: "Code cho test của agent viết test xanh, sửa bug theo nguyên nhân gốc"}
   - {id: 4, action: "Chạy toàn bộ test của project, sửa đến khi xanh"}
   - {id: 5, action: "Commit theo Conventional Commits, điền ac_evidence, fixed_bugs, root_causes"}
+  - {id: 6, action: "Viết message gửi reviewer (post lên MR): Dear @reviewer, MR làm gì hoặc đã sửa gì theo từng nhận xét (đánh số), Thanks và tên dev"}
 rules: [coding_standards, testing_standards, database_standards]
 knowledge: [architecture, common_errors]
 tools: [repo.read, repo.write, repo.run_tests, git.commit, git.push]

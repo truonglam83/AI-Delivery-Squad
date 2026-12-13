@@ -1,0 +1,51 @@
+id: write-bug-repro-test
+version: 1.0.0
+name: Viết test tái hiện bug
+description: Sau khi Lead duyệt hướng sửa bug, viết test theo bước tái hiện và nguyên nhân gốc, chạy để thấy fail đúng như bug.
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task
+- name: root_causes
+  contract: RootCauseReport
+  description: Nguyên nhân gốc của từng bug
+- name: bugs
+  contract: BugIssueSet
+  description: Bug trên GitHub
+output:
+  contract: TestCodeResult
+  description: Test tái hiện, case_map theo BUG id
+preconditions:
+- H4 duyệt hướng sửa bug
+steps:
+- id: 1
+  action: Mỗi bug một test theo bước tái hiện, đặt tên theo BUG id
+- id: 2
+  action: Chạy test, xác nhận fail đúng thông báo của bug
+- id: 3
+  action: Commit lên branch của task
+rules:
+- testing_standards
+tools:
+- repo.read
+- repo.write
+- repo.run_tests
+- git.commit
+- git.push
+checks:
+- id: SK-BRT-01
+  method: schema
+  severity: blocker
+  description: TestCodeResult hợp lệ
+- id: SK-BRT-02
+  method: script
+  severity: blocker
+  description: Mỗi bug có test tái hiện, đỏ trước khi sửa
+  script: src.checks.testing:repro_tests_cover_bugs
+definition_of_done:
+- Test đỏ đúng lý do của bug
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead

@@ -6,7 +6,7 @@ Một task có đúng một PR suốt vòng đời, kể cả qua nhiều vòng 
 ## Cách làm
 - **Bước 1.** Tìm PR mở theo `implementation.branch`. Có thì `created: false`.
 - **Bước 2.** Chưa có thì mở PR, tiêu đề `[TASK-002] …`, body có `Refs #<issue>` để link issue. Không dùng `Closes`, vì GitHub sẽ tự đóng issue ngay khi merge trong khi issue còn phải qua Need test.
-- **Bước 3.** Assign `assignment.developer` vào MR để dev duyệt code ở H5. Chưa add reviewer: reviewer chỉ được add sau khi AI review đạt.
+- **Bước 3.** MR mới: assign `assignment.developer` (dev đã code, được ping khi có Change request) và add `assignment.reviewer` (dev khác người code) để review ở H6. MR đã có: không đổi assignee và reviewer.
 
 ## Đầu ra mẫu
 ```json

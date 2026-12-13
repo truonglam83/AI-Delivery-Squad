@@ -7,13 +7,18 @@ state:
   source: DocumentSource
   documents: DocumentBundle
   scope: ScopeAnalysis
+  rules: BusinessRuleSet
   backlog: StoryBacklog
   debate_log: DebateLog
   requirements: RequirementsPackage
   g1_decision: GateDecision
+  data_dictionary: DataDictionary
   spec: TechSpec
+  data_model: DataModel
+  api_contract: ApiContract
   tasks: TaskPlan
   g1b_decision: GateDecision
+  release_plan: ReleasePlan
   issues: IssueSet
   assignments: AssignmentPlan
 inputs: [project, source]
@@ -33,6 +38,14 @@ nodes:
     skill: analyze-scope
     bind: {documents: documents, project: project}
     writes: scope
+    next: extract_rules
+
+  - id: extract_rules
+    type: skill
+    agent: ba
+    skill: extract-business-rules
+    bind: {documents: documents, scope: scope}
+    writes: rules
     next: write_stories
 
   - id: write_stories
@@ -78,11 +91,20 @@ nodes:
     role: pm
     actor: any
     shows: [requirements]
-    options: [approved, changes_requested]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Bộ yêu cầu đã đủ, đúng phạm vi, AC kiểm chứng được để chuyển sang thiết kế chưa?"}
+    options: [approve, change_request]
     writes: g1_decision
     route:
       field: decision
-      cases: {approved: design, changes_requested: ba_revise}
+      cases: {approve: build_dictionary, change_request: ba_revise}
+
+  - id: build_dictionary
+    type: skill
+    agent: ba
+    skill: build-data-dictionary
+    bind: {backlog: backlog, rules: rules}
+    writes: data_dictionary
+    next: design
 
   - id: design
     type: skill
@@ -90,6 +112,22 @@ nodes:
     skill: design-solution
     bind: {requirements: requirements, project: project}
     writes: spec
+    next: design_data_model
+
+  - id: design_data_model
+    type: skill
+    agent: tech_lead
+    skill: design-data-model
+    bind: {data_dictionary: data_dictionary, spec: spec}
+    writes: data_model
+    next: design_api
+
+  - id: design_api
+    type: skill
+    agent: tech_lead
+    skill: design-api-contract
+    bind: {requirements: requirements, data_model: data_model}
+    writes: api_contract
     next: breakdown
 
   - id: breakdown
@@ -106,14 +144,23 @@ nodes:
     role: lead
     actor: any
     optional_flag: plan_review_gate
-    shows: [spec, tasks]
-    options: [approved, changes_requested]
+    shows: [spec, data_model, api_contract, tasks]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Danh sách task đã phủ mọi AC, chia đủ nhỏ, phụ thuộc hợp lý để tạo issue chưa?"}
+    options: [approve, change_request]
     writes: g1b_decision
     route:
       field: decision
-      cases: {approved: publish, changes_requested: breakdown}
+      cases: {approve: plan_release, change_request: breakdown}
     max_visits: 3
     on_max_visits: blocked
+
+  - id: plan_release
+    type: skill
+    agent: pm
+    skill: plan-release
+    bind: {tasks: tasks, requirements: requirements, project: project}
+    writes: release_plan
+    next: publish
 
   - id: publish
     type: skill

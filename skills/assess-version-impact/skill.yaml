@@ -1,0 +1,55 @@
+id: assess-version-impact
+version: 1.0.0
+name: Đánh giá ảnh hưởng khi tài liệu đổi giữa chừng
+description: Khi issue có label doc-changed, so diff tài liệu với AC và code đã viết của task, kết luận không ảnh hưởng, sửa nhỏ hoặc làm lại.
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task
+- name: diff
+  contract: DocumentDiff
+  description: Đoạn tài liệu đổi
+- name: requirements_update
+  contract: RequirementsUpdate
+  description: Story và AC đổi
+- name: solution
+  contract: SolutionProposal
+  description: Hướng xử lý đang làm
+- name: implementation
+  contract: ImplementationResult
+  description: Code đã viết, nếu có
+  required: false
+output:
+  contract: VersionImpact
+  description: Kết luận kèm D-xxx, AC bị chạm và phần code phải đổi
+steps:
+- id: 1
+  action: Đối chiếu từng đoạn diff với AC của task
+- id: 2
+  action: Đoạn chạm AC thì nêu file hoặc hàm phải đổi
+- id: 3
+  action: 'Kết luận: không ảnh hưởng, sửa nhỏ hoặc làm lại'
+tools:
+- repo.read
+checks:
+- id: SK-VIM-01
+  method: schema
+  severity: blocker
+  description: VersionImpact hợp lệ; có ảnh hưởng thì có D-xxx và AC
+- id: SK-VIM-02
+  method: script
+  severity: blocker
+  description: D-xxx có trong diff, AC thuộc task
+  script: src.checks.code:version_impact_matches_task
+- id: SK-VIM-03
+  method: llm
+  severity: blocker
+  description: Kết luận trích đúng đoạn diff
+  evidence_required: true
+definition_of_done:
+- Lead biết task chạy tiếp, sửa nhỏ hay làm lại
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead

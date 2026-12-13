@@ -180,6 +180,14 @@ class AutoWhen(Spec):
     values: list[str] = Field(min_length=1)
 
 
+class GateAssist(Spec):
+    """Agent soạn sẵn nội dung review khi người bấm Check ở cổng; người sửa rồi submit."""
+
+    agent: str
+    skill: str
+    question: str = Field(min_length=5, description="Cổng này duyệt điều gì, đưa cho agent soạn review")
+
+
 class Node(Spec):
     id: str = Field(pattern=SNAKE)
     type: Literal["skill", "gate", "end"]
@@ -191,12 +199,16 @@ class Node(Spec):
     # gate
     mode: Optional[Literal["trigger", "approval", "checkpoint"]] = None
     role: Optional[Role] = None
-    actor: Optional[Literal["assignee", "reviewer", "tester", "any"]] = None
+    actor: Optional[Literal["assignee", "reviewer", "tester", "lead", "any"]] = None  # lead = assignment.lead của task
     shows: list[str] = []
-    options: list[Literal["approved", "changes_requested", "rejected"]] = []
+    options: list[Literal["approve", "change_request", "reject"]] = []
+    assist: Optional[GateAssist] = Field(default=None, description="Bắt buộc cho cổng duyệt: agent soạn review")
     optional_flag: Optional[str] = Field(default=None, description="Tên field ProjectConfig bật/tắt cổng")
     auto_when: Optional[AutoWhen] = Field(default=None, description="Chỉ cho checkpoint: điều kiện agent tự quyết")
     independent_of: list[str] = Field(default=[], description="Node mà skill này kiểm tra độc lập (khác model, chỉ đọc)")
+    # GitHub là nguồn sự thật: sau khi node ghi kết quả, engine post nội dung thành comment lên issue hoặc MR
+    post_to: Optional[Literal["issue", "pull_request"]] = Field(
+        default=None, description="Tên state (issue hoặc pull_request) để engine post kết quả node thành comment")
     # end
     outcome: Optional[Literal["success", "blocked"]] = None
     spawns: Optional[str] = Field(default=None, description="workflow con chạy cho từng issue")
@@ -217,7 +229,7 @@ class Node(Spec):
         if self.type == "skill":
             if not (self.agent and self.skill and self.writes):
                 raise ValueError(f"node {self.id}: skill cần agent, skill, writes")
-            forbid("mode", "role", "actor", "options", "outcome", "spawns", "optional_flag", "auto_when")
+            forbid("mode", "role", "actor", "options", "outcome", "spawns", "optional_flag", "auto_when", "assist")
         elif self.type == "gate":
             if not (self.mode and self.role and self.actor):
                 raise ValueError(f"node {self.id}: gate cần mode, role, actor")
@@ -225,15 +237,17 @@ class Node(Spec):
             if self.mode in ("approval", "checkpoint"):
                 if not self.options or not self.writes or not self.route:
                     raise ValueError(f"node {self.id}: cổng duyệt cần options, writes, route theo decision")
+                if self.assist is None:
+                    raise ValueError(f"node {self.id}: cổng duyệt cần assist (agent soạn review khi bấm Check)")
                 if (self.mode == "checkpoint") != (self.auto_when is not None):
                     raise ValueError(f"node {self.id}: auto_when bắt buộc với checkpoint và chỉ dùng cho checkpoint")
             else:
-                forbid("options", "writes", "route", "optional_flag", "auto_when")
+                forbid("options", "writes", "route", "optional_flag", "auto_when", "assist", "post_to")
         else:
             if not self.outcome:
                 raise ValueError(f"node {self.id}: end cần outcome")
             forbid("agent", "skill", "bind", "writes", "mode", "role", "actor", "next", "route",
-                   "max_visits", "on_max_visits", "optional_flag", "auto_when", "independent_of")
+                   "max_visits", "on_max_visits", "optional_flag", "auto_when", "independent_of", "assist", "post_to")
         if self.type != "end" and bool(self.next) == bool(self.route):
             raise ValueError(f"node {self.id}: cần đúng một trong next hoặc route")
         if bool(self.max_visits) != bool(self.on_max_visits):

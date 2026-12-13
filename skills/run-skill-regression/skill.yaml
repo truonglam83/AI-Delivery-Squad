@@ -1,0 +1,40 @@
+id: run-skill-regression
+version: 1.0.0
+name: Chạy hồi quy cho skill đã sửa
+description: Chạy skill bản cũ và bản đề xuất trên cùng bộ ví dụ đã lưu của skill, chấm bằng các check blocker, đếm ví dụ tốt hơn, bằng, tệ hơn trước khi đưa H10.
+kind: deterministic
+implementation: src.workers.skill_regression:run
+inputs:
+- name: patch
+  contract: SkillPatch
+  description: Bản đề xuất sửa skill
+output:
+  contract: RegressionResult
+  description: Số ví dụ tốt hơn, bằng, tệ hơn
+steps:
+- id: 1
+  action: Đọc ví dụ trong skills/<id>/examples/
+- id: 2
+  action: Chạy bản cũ và bản mới trên từng ví dụ
+- id: 3
+  action: Chấm bằng schema và check script blocker của skill
+- id: 4
+  action: Đếm tốt hơn, bằng, tệ hơn
+tools:
+- repo.read
+checks:
+- id: SK-RSR-01
+  method: schema
+  severity: blocker
+  description: RegressionResult hợp lệ, số cộng lại khớp
+- id: SK-RSR-02
+  method: script
+  severity: blocker
+  description: Không ví dụ nào tệ hơn ở check blocker
+  script: src.checks.coach:regression_not_worse
+definition_of_done:
+- H10 thấy patch không làm skill tệ đi
+failure:
+  max_attempts: 1
+  on_exhausted: escalate
+  escalate_to: lead

@@ -6,5 +6,5 @@ model: reasoning
 access: read
 temperature: 0.2
 triggered_by: system
-skills: [write-user-stories, revise-user-stories]
+skills: [extract-business-rules, write-user-stories, build-data-dictionary, revise-user-stories, update-requirements]
 tools_allowed: [docs.read]

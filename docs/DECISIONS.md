@@ -1,0 +1,74 @@
+# Nhật ký quyết định
+
+Các điều đã chốt với Tom, theo thứ tự thời gian. Khi làm tiếp ở phiên sau, đọc file này trước để không bàn lại điều đã chốt. Quyết định sau thắng quyết định trước nếu mâu thuẫn.
+
+Tài liệu đi kèm:
+- [README.md](../README.md): flow, agent, cấu trúc, lộ trình.
+- [docs/AGENTS_AND_SKILLS.md](AGENTS_AND_SKILLS.md): mô tả mọi agent và skill (sinh tự động bằng `python -m src.registry catalog`).
+- [docs/ENGINE.md](ENGINE.md): engine là gì, còn thiếu gì, làm theo bước nào.
+- [docs/SKILL_SYSTEM.md](SKILL_SYSTEM.md): cách khai báo agent, skill, workflow.
+- Bản chốt flow có sơ đồ: https://claude.ai/artifact/NHa2XVfTsVPmwCL1n3MRtg
+- Skill theo agent (bản hoàn chỉnh): https://claude.ai/artifact/MbBvPsXrmJ7QsrKwGN3wgv
+- Cách src chạy và việc làm tiếp: https://claude.ai/artifact/G1JhUejArNVPBPg7vf8xYL
+
+---
+
+## 1. Nguyên tắc nền
+
+1. **Agent tự làm mọi việc, con người chỉ duyệt** và bắt lỗi cơ bản ở các cổng H1 đến H10.
+2. Agent được gọi **sub-agent** (ví dụ A8 review trước khi tạo MR). Sub-agent không có quyền rộng hơn agent cha.
+3. **Agent khai báo bằng YAML** (`agents/`, `skills/`, `workflows/`), phần chạy viết bằng Python. Validator kiểm chéo mọi khai báo trước khi chạy.
+4. **GitHub là nguồn sự thật.** Hướng xử lý, kết quả review, nhận xét ở mọi cổng, kết quả test, file xlsx đều được post thành comment lên issue hoặc MR. Workspace chỉ hiện tóm tắt, link và nút bấm.
+5. Giữ LangGraph làm phần điều phối (xem mục 6).
+
+## 2. Flow dự án (tài liệu tới issue)
+
+1. Tài liệu → W1 đọc thành Markdown → A1 PM và A2 BA tranh luận → yêu cầu đã chốt → **H1 PM/BA duyệt** → A3 thiết kế, chia task → **H2 duyệt** → W2 tạo issue → W3 chia việc.
+2. **Dev mặc định fullstack.** A3 chia task theo story, mỗi task một dev làm từ DB tới FE, không chia FE/BE, không có label `layer:`.
+3. W3 chia đều theo điểm; mỗi task có sẵn reviewer và tester; **Lead chia theo task** (theo điểm), không cố định một người.
+4. Label issue: `task` và `bug`. Nhánh gốc là `develop`.
+
+## 3. Flow task (mỗi issue một luồng)
+
+1. A4 viết test case dạng spec từ AC trước khi code.
+2. **H3** dev được assign bấm Run trên Workspace.
+3. A5 **đề xuất hướng xử lý** (cách làm, file đụng tới, rủi ro; chỉ đọc code). Không gọi là "lập kế hoạch đổi code".
+4. **H4 Lead duyệt hướng xử lý và test case cho mọi task** (đã chọn "Lead duyệt mọi task", không chỉ task lớn).
+5. A6 viết test tự động, test phải **fail** trước khi có code (ghi rõ đỏ/xanh, bỏ cách "chấm 100 điểm").
+6. A7 code tới khi mọi test pass, không được sửa test. A7 tự review (self-review), rồi A8 soát bảo mật và chất lượng test trước khi tạo MR.
+7. W2 mở MR ghi `Refs #issue`, **assign dev đã code**, **add reviewer là dev khác người code**.
+8. **Bỏ cổng H5.** Việc duyệt code gộp vào **H6** do dev reviewer làm.
+9. Approve → merge vào `develop` → issue sang **Need test**, assign tester → **H7** tester bấm Run → A9 chạy test case, chụp màn hình khoanh chỗ được test → **H8** tester xác nhận.
+10. Bug: A9 soạn bug report kèm ảnh, W2 log bug link issue gốc, A5 phân tích root cause rồi đề xuất lại, đi lại toàn bộ. Khi chạy lại, A9 kiểm từng bug đã sửa.
+11. Done: W4 xuất xlsx test case, **cột Evidence nhúng ảnh**; W2 kiểm test pass hết rồi đóng bug và issue gốc.
+12. **H9**: vòng code hoặc vòng bug quá 4 lần thì Lead quyết tiếp tục hay dừng (blocked).
+
+## 4. Cách duyệt ở cổng
+
+1. Người duyệt bấm **Check**, A8 soạn sẵn review; người đọc, sửa, bấm **Submit**.
+2. Format chung: dòng `Kết quả: Approve | Change request | Reject`, sau đó `Nội dung:` ghi góp ý. Reject chỉ dùng ở H9.
+3. Comment và đề xuất post lên GitHub viết theo văn phong công sở IT, mở đầu **"Dear @…"**, kể cả đề xuất ở Todo.
+
+## 5. Khi khách đổi tài liệu (version và change request)
+
+1. PM tải tài liệu mới lên Workspace; W1 đọc thành v2, v1 vẫn là baseline cho tới khi duyệt.
+2. A1, A2 so sánh, lập change request; **H1** duyệt hết, một phần, hoặc hoãn.
+3. A2 sửa story, A3 sửa thiết kế và task; W2 đặt baseline mới, ghi version lên issue.
+4. Theo trạng thái issue: Todo → cập nhật test case và comment; In progress tới Testing → gắn label `doc-changed`, chạy flow `task_doc_change` (đánh giá ảnh hưởng, đề xuất lại, Lead duyệt lại); Done → **không mở lại**, tạo issue `change-request` mới link issue cũ; story bị bỏ → đóng issue có lý do hoặc tạo task gỡ tính năng.
+5. Điểm kiểm version tự động ở H3, H4, H6 (trước merge) và Done.
+
+## 6. Skill và cách cải thiện
+
+1. Mỗi agent có bộ skill đầy đủ (50 skill, 15 agent). SKILL.md có 4 mục bắt buộc: Mục tiêu, Cách làm (Bước N), Đầu ra mẫu, Không được làm.
+2. Mỗi skill có check: `schema`, `script` hoặc `llm`. Mức blocker thì chạy lại, major/minor thì ghi cho người duyệt thấy.
+3. **Skill được cập nhật dần sau mỗi lần chạy thử**: A10 Skill Coach gom lỗi lặp lại, đề xuất bản sửa, W5 chạy regression trên ví dụ đã lưu, **H10** Lead duyệt. H10 nằm ngoài flow task nên không làm chậm task.
+
+## 7. Engine và cách chạy thử (13/12/2026)
+
+1. Cần **một project chạy thật** để kiểm và cải thiện skill, agent dần dần.
+2. Engine chưa có. Hướng đã chọn: **LangGraph** đọc YAML dựng đồ thị, lưu state SQLite, dừng ở cổng và chạy tiếp khi người duyệt; **Claude Agent SDK** cho agent cần tool (A5, A6, A7, A9); Claude API cho skill chỉ trả JSON; verifier khác họ model (Gemini) gọi API trực tiếp; worker là Python thường.
+3. **Agent team** của Claude Code đang thử nghiệm và chỉ chạy tương tác, nên "team" được mô phỏng bằng GitHub: issue là danh sách việc, comment là hộp thư. **Dynamic agent** là agent dựng lúc chạy từ YAML và được validator kiểm.
+4. Đã chọn **làm engine bước 1 ngay** (đã xong, `python -m src.engine demo`): chạy flow với agent giả (lấy "Đầu ra mẫu" trong SKILL.md) và GitHub giả, có lệnh run/approve/status. Chi tiết các bước ở [ENGINE.md](ENGINE.md).
+5. Chưa chốt: chạy thử đầu tiên ở đâu (đề xuất: repo private riêng với tài liệu mẫu trong `samples/`), model cụ thể cho từng vai, giới hạn chi phí mỗi task, engine chạy ở máy nào.
+6. Tom chọn **làm server nối UI với engine trước** (trước khi gọi Claude thật và trước MCP). Đã có `server/` chạy với agent giả.
+7. MCP: trước mắt chỉ GitHub. Đề xuất dùng MCP chính thức của GitHub cho issue/PR/code, cộng một MCP "project context" tự viết đọc wiki của repo (engine ghi kết quả đã duyệt lên wiki), gắn chung với `server/`. Chưa làm.

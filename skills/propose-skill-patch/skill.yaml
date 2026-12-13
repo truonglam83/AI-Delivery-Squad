@@ -1,0 +1,48 @@
+id: propose-skill-patch
+version: 1.0.0
+name: Đề xuất sửa skill
+description: 'Từ lỗi lặp lại, đề xuất sửa SKILL.md, check hoặc rule của một skill: thêm bước, cấm điều cụ thể, thêm check script nếu bắt được bằng code, tăng version. Không tự áp dụng.'
+kind: llm
+inputs:
+- name: feedback
+  contract: SkillFeedback
+  description: Lỗi lặp lại theo skill
+- name: owner_feedback
+  contract: GateDecision
+  description: Góp ý của người sở hữu skill ở H10 khi Change request
+  required: false
+output:
+  contract: SkillPatch
+  description: Diff, lý do, ví dụ và version mới
+steps:
+- id: 1
+  action: Chọn mẫu lỗi do skill gây ra có số lần cao nhất
+- id: 2
+  action: Đọc SKILL.md và skill.yaml hiện tại
+- id: 3
+  action: 'Viết thay đổi nhỏ nhất: thêm bước, thêm điều cấm hoặc thêm check script'
+- id: 4
+  action: 'Tăng version: sửa câu chữ tăng patch, thêm bước hoặc check tăng minor'
+tools:
+- repo.read
+checks:
+- id: SK-PSP-01
+  method: schema
+  severity: blocker
+  description: SkillPatch hợp lệ, version tăng
+- id: SK-PSP-02
+  method: script
+  severity: major
+  description: Diff nhỏ, chỉ chạm skill có lỗi do skill gây ra
+  script: src.checks.coach:patch_is_small
+- id: SK-PSP-03
+  method: llm
+  severity: blocker
+  description: Mỗi thay đổi trỏ tới ví dụ lỗi và chặn được ví dụ đó
+  evidence_required: true
+definition_of_done:
+- Người sở hữu skill đọc diff và duyệt được ở H10
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead

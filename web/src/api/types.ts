@@ -147,6 +147,8 @@ export interface LogLine {
 }
 
 export interface RunState {
+  /** Bản thật: lỗi của lần agent chạy nền trước đó (run giữ nguyên chỗ cũ, bấm lại được). */
+  error?: string | null
   issueNumber: number
   workflowId: string
   status: RunStatus
@@ -208,11 +210,25 @@ export interface PreviewSession {
 
 export interface ProjectRun {
   id: string
+  /** Bản thật: agent đang chạy bước này (Claude thật có thể mất vài phút), hoặc lỗi của lần chạy trước. */
+  running?: boolean
+  error?: string | null
   document: string
   stage: 'ingest' | 'debate' | 'g1' | 'tech_lead' | 'g1b' | 'issues_created'
   debateRound: number
   waitingFor?: string
   updatedAt: string
+  /** Các field dưới chỉ có khi chạy với server/ (engine thật). */
+  gate?: string
+  /** Role được duyệt cổng đang chờ (pm ở H1, lead ở H2). */
+  waitingRole?: Role
+  options?: ('approve' | 'change_request' | 'reject')[]
+  /** Bản review A8 soạn sẵn, người sửa rồi Submit. */
+  draft?: string
+  /** Tên kết quả cổng này cho xem, đọc bằng getProjectData. */
+  shows?: string[]
+  spent?: number
+  budget?: number
 }
 
 /* ---------- Workspace (mỗi workspace gắn đúng một repo git) ---------- */
@@ -280,6 +296,13 @@ export interface RepoEntry {
   collaborators: string[]
   /** Có giá trị khi repo đã được bật thành workspace */
   workspaceId?: string
+  /** Thêm khi đọc từ GitHub của người đăng nhập (hiển thị giống trang repo GitHub). */
+  language?: string | null
+  stars?: number
+  updatedAt?: string
+  ownerAvatar?: string
+  fork?: boolean
+  archived?: boolean
 }
 
 export interface EnableRepoInput {
@@ -347,6 +370,12 @@ export interface WorkspaceApi {
   getRun(n: number): Promise<RunState>
   listActiveRuns(): Promise<RunState[]>
   listProjectRuns(): Promise<ProjectRun[]>
+  /** Đọc một kết quả của run dự án (requirements, spec, tasks...). Chỉ có ở server thật. */
+  getProjectData?(runId: string, key: string): Promise<unknown>
+  /** PM tải tài liệu lên để chạy flow dự án (chỉ bản thật). */
+  startProject?(files: File[], actor: string): Promise<{ runId: string }>
+  /** PM duyệt H1, Lead duyệt H2 (và cổng chạm trần chi phí, skill lỗi). Chỉ có ở server thật. */
+  decideProjectGate?(runId: string, gate: string, decision: 'approve' | 'change_request' | 'reject', actor: string, comment?: string): Promise<void>
   /** Bấm Run: dev chạy Dev Agent (Todo/In progress), tester chạy QA Runner (Need test). */
   startRun(n: number, actor: string): Promise<void>
   decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string): Promise<void>

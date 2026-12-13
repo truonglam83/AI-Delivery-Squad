@@ -5,5 +5,5 @@ persona: Worker thực hiện mọi thao tác ghi lên GitHub, không dùng LLM.
 model: none
 access: write
 triggered_by: system
-skills: [publish-issues, open-pull-request, merge-pull-request, publish-bugs, close-issue]
-tools_allowed: [github.create_issue, github.open_pr, github.read_pr, github.assign, github.merge_pr, github.close_issue]
+skills: [publish-issues, open-pull-request, merge-pull-request, publish-bugs, close-issue, flag-affected-issues]
+tools_allowed: [github.create_issue, github.open_pr, github.read_pr, github.assign, github.merge_pr, github.close_issue, github.comment, github.update_labels]
