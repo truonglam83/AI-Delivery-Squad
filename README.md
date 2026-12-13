@@ -21,6 +21,7 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 - **Agent có thể chia việc cho sub-agent.** Ví dụ QA Runner chạy song song từng test case. Quyền của sub-agent không được rộng hơn agent cha.
 - **Kiểm tra độc lập.** Agent kiểm tra (A8 Review, A9 QA Runner) chỉ được đọc và chạy model khác với Dev Agent. Người review luôn khác người code.
 - **Done do tool chốt.** Issue chỉ đóng khi lần chạy test gần nhất pass hết, không dựa vào lời agent.
+- **Agent chỉ thao tác qua MCP.** Agent AI đọc rules, skills và gọi tool (repo, git, GitHub) qua MCP server `mcp/`. Server chỉ mở đúng tool trong `tools_allowed` của agent, chặn push lên `main`/`develop` và ghi log mọi lần gọi. Workflow không đổi: MCP là cách agent làm việc *bên trong* mỗi bước, không phải một bước mới. Chi tiết: [mcp/README.md](mcp/README.md).
 
 ---
 
@@ -132,6 +133,7 @@ Mọi agent, skill và workflow là file khai báo, có validator kiểm tra ch�
 | Workflow | `workflows/project.yaml`, `workflows/task.yaml`, `workflows/change_request.yaml`, `workflows/task_doc_change.yaml`, `workflows/skill_coach.yaml` | Thứ tự node, cổng người duyệt, vòng lặp có giới hạn |
 | Trạng thái | `workflows/statuses.yaml` | Todo, In progress, In review, Need test, Testing, Done và chuyển trạng thái hợp lệ |
 | Tool | `config/tools.yaml` | Tool và loại tác động (đọc/ghi) |
+| MCP | `mcp/server.py`, `src/mcp_gateway/` | Cổng agent gọi tool: cấp quyền theo `tools_allowed`, chặn đường dẫn và nhánh cấm, ghi log `logs/mcp_audit.jsonl` |
 | Check | `src/checks/` | Script kiểm output của skill |
 | Worker | `src/workers/` | Code thường cho W1, W2, W3 |
 | Rule, tri thức | `rules/`, `knowledge/` | Quy chuẩn và tri thức nạp vào prompt |
@@ -157,12 +159,14 @@ AI-Delivery-Squad/
 ├── config/            # tools.yaml, project.example.yaml, llm_router.py, settings.py
 ├── rules/             # quy chuẩn PM, tech lead, code, test, DB, review
 ├── knowledge/         # kiến trúc tham chiếu, lỗi thường gặp
+├── mcp/               # MCP server: agent đọc rules/skills và gọi tool qua đây
 ├── src/
 │   ├── contracts/     # Pydantic contract
 │   ├── registry/      # loader, validator, export, prompt builder, CLI
 │   ├── checks/        # script kiểm output skill
 │   ├── workers/       # ingest, assign, github_ops, github_comments, skill_regression
-│   ├── engine/        # chạy workflow bằng LangGraph (bước 1: agent giả), xem docs/ENGINE.md
+│   ├── engine/        # chạy workflow bằng LangGraph, runner Claude, Agent SDK, preflight; xem docs/ENGINE.md
+│   ├── mcp_gateway/   # lõi MCP: quyền, log, thực thi tool, cấu hình Agent SDK
 │   ├── ingestor.py    # đọc text, docx, xlsx
 │   └── utils/         # rules_loader
 ├── docs/              # DECISIONS, AGENTS_AND_SKILLS, ENGINE, SKILL_SYSTEM, workspace-api
