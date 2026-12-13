@@ -12,6 +12,7 @@ google-genai>=0.1.0
 # Ingestion Tools (Pure Python)
 python-docx>=1.1.0
 openpyxl>=3.1.2
+Pillow>=10  # openpyxl cần để nhúng ảnh chụp vào báo cáo test xlsx
 pandas>=2.2.0
 tabulate>=0.9.0
 
