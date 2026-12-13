@@ -4,6 +4,12 @@ Hệ thống agent tự động hoá việc giao phần mềm, từ tài liệu 
 
 Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt flow và agent](https://claude.ai/artifact/NHa2XVfTsVPmwCL1n3MRtg). README này tóm tắt bản chốt đó và trỏ vào code.
 
+**Đọc tiếp:**
+- [docs/DECISIONS.md](docs/DECISIONS.md): mọi quyết định đã chốt, theo thứ tự. Đọc trước khi làm tiếp.
+- [docs/AGENTS_AND_SKILLS.md](docs/AGENTS_AND_SKILLS.md): mô tả từng agent và skill, sinh từ YAML bằng `python -m src.registry catalog > docs/AGENTS_AND_SKILLS.md`.
+- [docs/ENGINE.md](docs/ENGINE.md): engine là gì, vì sao chưa chạy được end-to-end, kế hoạch từng bước.
+- [docs/SKILL_SYSTEM.md](docs/SKILL_SYSTEM.md): cách khai báo agent, skill, workflow.
+
 ---
 
 ## 1. Nguyên tắc nền
@@ -143,9 +149,9 @@ python -m pytest tests/test_registry.py tests/test_contracts.py tests/test_inges
 
 ```
 AI-Delivery-Squad/
-├── agents/            # 9 agent AI + 3 worker (YAML)
-├── skills/            # 21 skill, mỗi skill có skill.yaml + SKILL.md
-├── workflows/         # project.yaml, task.yaml, statuses.yaml
+├── agents/            # 10 agent AI + 5 worker (YAML)
+├── skills/            # 50 skill, mỗi skill có skill.yaml + SKILL.md
+├── workflows/         # project, task, task_doc_change, change_request, skill_coach, statuses
 ├── config/            # tools.yaml, project.example.yaml, llm_router.py, settings.py
 ├── rules/             # quy chuẩn PM, tech lead, code, test, DB, review
 ├── knowledge/         # kiến trúc tham chiếu, lỗi thường gặp
@@ -153,10 +159,11 @@ AI-Delivery-Squad/
 │   ├── contracts/     # Pydantic contract
 │   ├── registry/      # loader, validator, export, prompt builder, CLI
 │   ├── checks/        # script kiểm output skill
-│   ├── workers/       # ingest, assign, github_ops
+│   ├── workers/       # ingest, assign, github_ops, github_comments, skill_regression
+│   ├── engine/        # (chưa có) điều phối chạy workflow, xem docs/ENGINE.md
 │   ├── ingestor.py    # đọc text, docx, xlsx
 │   └── utils/         # rules_loader
-├── docs/              # SKILL_SYSTEM.md
+├── docs/              # DECISIONS, AGENTS_AND_SKILLS, ENGINE, SKILL_SYSTEM, workspace-api
 ├── samples/           # tài liệu mẫu docx, xlsx
 ├── web/               # Workspace UI theo role (mock API)
 └── tests/
@@ -175,9 +182,10 @@ Xem `.env.example`. Các biến chính: `ORCHESTRATOR_PROVIDER`, `WORKER_PROVIDE
 - [x] Đọc tài liệu (text, docx, xlsx), LLM router có fallback, rules loader.
 - [x] Hệ thống khai báo agent, skill, workflow, contract và validator kiểm tra chéo.
 - [x] Flow dự án và flow task theo bản chốt: H1 đến H9, Need test, Lead duyệt hướng xử lý, sub-agent review trước khi tạo MR, MR có sẵn reviewer khác người code, bỏ H5.
-- [ ] Quản lý version tài liệu và change request (đã chốt thiết kế ở mục 2.3, chưa có code).
-- [ ] Chi tiết từng workflow: rule AI review, tiêu chí test, prompt từng skill.
-- [ ] Engine chạy workflow (LangGraph) và kết nối GitHub thật.
+- [x] Khai báo version tài liệu và change request (workflow `change_request`, `task_doc_change`, worker gắn cờ issue).
+- [x] Bộ skill đầy đủ cho mọi agent (50 skill) kèm check, và vòng cải thiện skill A10, W5, H10.
+- [ ] **Engine bước 1** (đang làm): chạy flow với agent giả và GitHub giả, lệnh run/approve/status. Xem [docs/ENGINE.md](docs/ENGINE.md).
+- [ ] Engine bước 2 đến 5: gọi LLM thật, Agent SDK cho agent viết code, GitHub thật, chạy thử trên repo thử.
 - [x] Workspace theo role chạy trên mock API (xem mục 8).
 - [ ] Nối Workspace với engine và GitHub thật.
 

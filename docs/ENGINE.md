@@ -1,0 +1,132 @@
+# Engine: phần chạy workflow
+
+Tài liệu này ghi lại engine là gì, vì sao còn thiếu, thiết kế đã chốt và thứ tự làm. Đọc cùng [`SKILL_SYSTEM.md`](SKILL_SYSTEM.md) (cách khai báo agent, skill, workflow) và [`DECISIONS.md`](DECISIONS.md) (mọi quyết định đã chốt).
+
+Cập nhật: 2026-12-13.
+
+## 1. Engine là gì
+
+Anh em hay hỏi "đã có YAML, có Claude Agent SDK rồi thì thiếu gì?". So sánh với quay phim:
+
+| Vai | Trong hệ thống | Trạng thái |
+|---|---|---|
+| **Kịch bản**: cảnh nào ai diễn, diễn thế nào, cảnh nào sếp phải duyệt | `agents/`, `skills/`, `workflows/`, contract, check | Đã xong |
+| **Diễn viên**: được gọi ra thì diễn đúng một cảnh | Claude (qua API hoặc Agent SDK), worker Python | Có sẵn, chỉ cần gọi |
+| **Đạo diễn**: cầm kịch bản, gọi diễn viên, kiểm cảnh đạt chưa, chuyển cảnh, hô dừng chờ sếp duyệt | **Engine** (`src/engine/`) | **Chưa có** |
+
+Hôm nay với một file docx:
+
+1. Đọc docx ra Markdown: chạy được (`src/workers/ingest.py`).
+2. In prompt hoàn chỉnh cho A1: chạy được (`python -m src.registry prompt pm analyze-scope`).
+3. Gửi prompt cho Claude, nhận câu trả lời: chưa có code.
+4. Kiểm câu trả lời đúng contract và check: có hàm, chưa ai gọi.
+5. Đọc workflow biết bước tiếp theo, gọi agent kế tiếp: chưa có code.
+6. Tới cổng thì dừng, báo người, đợi bấm rồi chạy tiếp: chưa có code.
+
+Engine là đoạn nối các mảnh đó lại, chạy tự động từ đầu tới cuối.
+
+## 2. Engine chạy thế nào
+
+Một vòng lặp:
+
+```
+run = tạo_run("project", input={tài liệu, dự án})
+node = workflow.start
+while node không phải end:
+    if node là skill LLM:
+        prompt = ghép_prompt(agent, skill, state)
+        output = gọi_Claude(prompt)               # Claude API hoặc Agent SDK
+        kiểm_contract_và_check(output)            # sai thì chạy lại theo failure của skill
+    elif node là worker:
+        output = gọi_hàm_python(state)            # implementation trong skill.yaml
+    elif node là cổng:
+        A8 soạn sẵn nhận xét (assist)
+        lưu_state(); báo_người_duyệt(); DỪNG       # chờ bao lâu cũng được
+        # người bấm Approve / Change request / Reject thì chạy tiếp từ đây
+    lưu output vào state; post lên GitHub nếu node có post_to; đổi label theo sets_status
+    node = bước_tiếp_theo(node, output)           # next hoặc route, đếm max_visits
+node end có spawns: mỗi issue tạo một run workflow task
+```
+
+State của mỗi run được lưu sau từng node, nên run dừng ở cổng nhiều ngày rồi chạy tiếp đúng chỗ.
+
+## 3. Thiết kế đã đề xuất: hai tầng
+
+| Tầng | Lo việc gì | Dùng gì |
+|---|---|---|
+| Ngoài: điều phối | Đi theo YAML, lưu state, dừng ở cổng, đếm vòng, spawn run task, post GitHub | **LangGraph** (đã có trong `requirements.txt`): đồ thị trạng thái, checkpointer SQLite, `interrupt` để dừng ở cổng |
+| Trong: một bước của agent | Suy nghĩ, đọc và sửa code, chạy test, gọi sub-agent | **Claude API** cho skill chỉ cần JSON; **Claude Agent SDK** cho agent cần tool (A5, A6, A7, A9); Gemini cho verifier khác họ |
+
+Vì sao không để một agent SDK tự đọc YAML rồi điều phối hết: LLM có thể bỏ qua cổng duyệt, đi sai nhánh, và một phiên SDK không treo chờ người qua ngày được. Những thứ cần chắc chắn nhất (cổng, số vòng, GitHub) phải do code điều khiển.
+
+Agent SDK làm được: vòng tool, sub-agent song song, giới hạn độ sâu sub-agent, số chạy cùng lúc, ngân sách tiền. Không làm: đi theo workflow, chờ người nhiều ngày, lưu state nhiều run, kiểm contract, GitHub.
+
+## 4. Dynamic agent và agent team
+
+- **Dynamic agent:** engine tạo `AgentDefinition` lúc chạy từ `agents/*.yaml` và skill, không viết cứng. Mỗi workspace có thể đổi model, rule, thêm skill. Tech Lead có thể xin thêm agent chuyên môn từ danh mục mẫu. Mọi agent sinh ra lúc chạy đều qua validator: quyền không rộng hơn mẫu, model kiểm tra khác model code.
+- **Sub-agent:** A8 chạy song song soát bảo mật và chất lượng test; A7 chia task lớn theo AC; A9 mỗi test case một runner; A1 và A2 debate. Giới hạn đề xuất: 1 tầng sub-agent, 5 chạy cùng lúc, có ngân sách tiền mỗi task.
+- **Agent team:** [agent teams của Claude Code](https://code.claude.com/docs/en/agent-teams) đang là thử nghiệm và chỉ chạy trong phiên Claude Code tương tác, không chạy qua Agent SDK hay headless, nên không dùng làm engine trên server. Squad làm "team" theo cùng mô hình nhưng tự quản:
+
+| Agent team của Claude Code | Squad |
+|---|---|
+| Team lead | Engine và Lead của task |
+| Task list chung, tự nhận việc | GitHub issue, W3 chia việc, dev bấm Run |
+| Mailbox giữa agent | Comment trên issue và MR (`post_to`) |
+| Hook chặn khi xong việc | Check của skill và cổng người duyệt |
+
+Nguồn: [Agent SDK subagents](https://code.claude.com/docs/en/agent-sdk/subagents), [Agent teams](https://code.claude.com/docs/en/agent-teams).
+
+## 5. Ví dụ một task đi qua flow
+
+Issue #12 "[TASK-003] Tính thuế theo bậc". Dev An, reviewer Chi, Lead Lan, tester Bình. [LangGraph] = điều phối, [SDK] = agent Claude, [Worker] = code Python, [Người].
+
+**Thứ hai 9:00**
+1. [LangGraph] Tạo run cho #12, node đầu `design_tests`.
+2. [SDK] A4 viết 6 test case dạng spec. [Worker] kiểm `TestSuite`, comment bảng test case lên #12.
+3. [LangGraph] Tới `dev_run` (cổng trigger) thì dừng. Workspace hiện nút Run cho An.
+
+**Thứ hai 14:00**
+
+4. [Người] An bấm Run. [LangGraph] nạp state, chạy tiếp.
+5. [SDK] A5 chỉ đọc code, đề xuất sửa `app/tax/brackets.py` và thêm migration, viết thư "Dear @lan, …", comment lên #12.
+6. [LangGraph] Tới H4 thì dừng. [SDK] A8 soạn sẵn nhận xét cho Lan.
+
+**Thứ ba 10:00**
+
+7. [Người] Lan Approve. [SDK] A4 thêm case hồi quy; A6 viết test trong worktree `task/TASK-003`, test đỏ; A7 code tới khi xanh, tự soát diff.
+8. [SDK] A8 chạy song song soát bảo mật và chất lượng test, rồi chấm 100 điểm: 88, PASSED.
+9. [Worker] W2 mở MR vào `develop`, assign An, add Chi làm reviewer, label "In review". [LangGraph] dừng ở H6.
+
+**Thứ ba 15:00**
+
+10. [Người] Chi bấm Check, sửa nhận xét A8 soạn, Submit "Kết quả: Change request". Comment lên MR, ping An.
+11. [Người] An bấm Run. [SDK] A7 sửa, push cùng MR, A8 review lại. Quay lại H6, Chi Approve. [Worker] W2 merge, assign Bình, label "Need test".
+
+**Thứ tư**
+
+12. [Người] Bình bấm Run. [SDK] A9 chạy app, 7 case, chụp ảnh khoanh chỗ kiểm. 1 case fail.
+13. [Người] H8 Change request. [SDK] A9 viết bug kèm ảnh, [Worker] W2 tạo bug #31, [SDK] A5 tìm nguyên nhân gốc. Quay lại H4 rồi đi lại.
+14. Lần test sau pass hết, Bình Approve. [Worker] W4 xuất xlsx có ảnh, W2 đóng #31 và #12. Run kết thúc.
+
+## 6. Thứ tự làm
+
+Mỗi bước xong đều chạy thử được.
+
+| # | Bước | Làm gì | Xong thì thấy gì |
+|---|---|---|---|
+| 1 | Đạo diễn tập dượt | Dựng đồ thị LangGraph từ YAML; agent giả trả dữ liệu mẫu trong `SKILL.md`; lưu state SQLite; lệnh CLI `run`, `approve`, `status` | `python -m src.engine run task` in từng bước, dừng ở cổng, duyệt bằng lệnh rồi chạy tiếp tới Done |
+| 2 | Diễn viên thật cho bước suy nghĩ | A1 tới A5, A8 gọi Claude thật; check sai thì chạy lại, hết lượt thì escalate | Đưa tài liệu mẫu trong `samples/` vào, nhận story, task, test case thật, dừng ở H1 |
+| 3 | GitHub thật | Client REST theo `GitHubClient`: issue, label, comment, MR, merge; `post_to`, `sets_status` | Issue và comment "Dear @…" trên repo thử |
+| 4 | Agent viết và chạy code | Worktree mỗi task; A6, A7, A9 chạy Agent SDK trong đó, tool theo `tools_allowed` | MR có code và test thật, file xlsx có ảnh |
+| 5 | Log cho vòng học | Mỗi node ghi `RunEvent`; output được duyệt lưu vào `skills/<id>/examples/` | A10, W5, H10 chạy được |
+| 6 | Nối Workspace | `server/` FastAPI theo [`workspace-api.md`](workspace-api.md); `web/` chuyển mock sang http | Bấm Run và duyệt trên giao diện |
+
+Sau đó chạy thử một project thật nhỏ (repo riêng, tài liệu tính thuế, 3 đến 5 task) để lấy dữ liệu sửa skill.
+
+## 7. Điểm còn chờ quyết
+
+- Chỗ chạy thử: repo thử mới với tài liệu mẫu (đề xuất) hay hệ thống thật.
+- Dùng Claude Agent SDK cho agent cần tool, thay LangChain hiện có (đề xuất có).
+- Verifier dùng Gemini như đã chốt, hay Claude bản khác cho đơn giản giai đoạn đầu.
+- Ngân sách tiền LLM mỗi task khi chạy thử.
+- Engine chạy ở đâu khi chạy thật: máy cá nhân, server riêng hay container cloud.

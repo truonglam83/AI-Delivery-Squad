@@ -1,3 +1,5 @@
+> **Lưu ý (13/12/2026):** file này là kế hoạch ban đầu và đã cũ. Xem [README.md](README.md), [docs/DECISIONS.md](docs/DECISIONS.md) và [docs/ENGINE.md](docs/ENGINE.md) cho thiết kế hiện tại.
+
 # Cấu trúc Dự án & Quy trình Thực thi: AI Delivery Squad
 
 Tài liệu này mô tả chi tiết toàn bộ cấu trúc thư mục, chức năng từng module, quy trình luân chuyển dữ liệu (State Workflow) và hướng dẫn các bước chạy hệ thống.
