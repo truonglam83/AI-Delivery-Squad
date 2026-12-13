@@ -26,6 +26,21 @@ cd web && npm install && cd ..
 cp .env.example .env
 ```
 
+### Chạy nhanh bằng một file
+
+Trên Mac, double-click **`run.command`** trong Finder. Lần đầu nếu macOS chặn, chuột phải → Open. Hoặc mở terminal và gõ `./run.sh`.
+
+File này tự cài thư viện Python (`.venv`) và web nếu còn thiếu, bật server và web cùng lúc, rồi mở trình duyệt. Muốn tắt thì bấm Ctrl+C hoặc đóng cửa sổ terminal.
+
+| Lệnh | Chạy gì |
+|---|---|
+| `./run.sh` (hoặc `run.command`) | Tự chọn: `.env` có `GITHUB_CLIENT_ID` thì chạy **real**, không có thì chạy **local** |
+| `./run.sh demo` (hoặc `run-demo.command`) | Như A1: chỉ web, dữ liệu giả |
+| `./run.sh local` | Như A2: server và web, agent giả, không cần GitHub, kể cả khi `.env` đã điền |
+| `./run.sh real` | Như B: chạy `preflight` trước, rồi bật server và web theo `.env` |
+
+Cần cài sẵn Node.js, Python 3.11 trở lên và git (`brew install node python@3.12`).
+
 ### A. Demo
 
 **A1. Chỉ giao diện** (mock trong trình duyệt, không cần server):
