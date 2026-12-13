@@ -160,7 +160,7 @@ AI-Delivery-Squad/
 │   ├── registry/      # loader, validator, export, prompt builder, CLI
 │   ├── checks/        # script kiểm output skill
 │   ├── workers/       # ingest, assign, github_ops, github_comments, skill_regression
-│   ├── engine/        # (chưa có) điều phối chạy workflow, xem docs/ENGINE.md
+│   ├── engine/        # chạy workflow bằng LangGraph (bước 1: agent giả), xem docs/ENGINE.md
 │   ├── ingestor.py    # đọc text, docx, xlsx
 │   └── utils/         # rules_loader
 ├── docs/              # DECISIONS, AGENTS_AND_SKILLS, ENGINE, SKILL_SYSTEM, workspace-api
@@ -184,7 +184,7 @@ Xem `.env.example`. Các biến chính: `ORCHESTRATOR_PROVIDER`, `WORKER_PROVIDE
 - [x] Flow dự án và flow task theo bản chốt: H1 đến H9, Need test, Lead duyệt hướng xử lý, sub-agent review trước khi tạo MR, MR có sẵn reviewer khác người code, bỏ H5.
 - [x] Khai báo version tài liệu và change request (workflow `change_request`, `task_doc_change`, worker gắn cờ issue).
 - [x] Bộ skill đầy đủ cho mọi agent (50 skill) kèm check, và vòng cải thiện skill A10, W5, H10.
-- [ ] **Engine bước 1** (đang làm): chạy flow với agent giả và GitHub giả, lệnh run/approve/status. Xem [docs/ENGINE.md](docs/ENGINE.md).
+- [x] **Engine bước 1**: LangGraph chạy workflow YAML với agent giả, dừng ở cổng, duyệt bằng lệnh. Thử: `python -m src.engine demo`. Xem [docs/ENGINE.md](docs/ENGINE.md).
 - [ ] Engine bước 2 đến 5: gọi LLM thật, Agent SDK cho agent viết code, GitHub thật, chạy thử trên repo thử.
 - [x] Workspace theo role chạy trên mock API (xem mục 8).
 - [ ] Nối Workspace với engine và GitHub thật.

@@ -21,3 +21,6 @@ output/
 # Web (Workspace)
 node_modules/
 web/dist/
+
+# Engine state
+.runs/

@@ -68,5 +68,5 @@ Tài liệu đi kèm:
 1. Cần **một project chạy thật** để kiểm và cải thiện skill, agent dần dần.
 2. Engine chưa có. Hướng đã chọn: **LangGraph** đọc YAML dựng đồ thị, lưu state SQLite, dừng ở cổng và chạy tiếp khi người duyệt; **Claude Agent SDK** cho agent cần tool (A5, A6, A7, A9); Claude API cho skill chỉ trả JSON; verifier khác họ model (Gemini) gọi API trực tiếp; worker là Python thường.
 3. **Agent team** của Claude Code đang thử nghiệm và chỉ chạy tương tác, nên "team" được mô phỏng bằng GitHub: issue là danh sách việc, comment là hộp thư. **Dynamic agent** là agent dựng lúc chạy từ YAML và được validator kiểm.
-4. Đã chọn **làm engine bước 1 ngay**: chạy flow với agent giả (lấy "Đầu ra mẫu" trong SKILL.md) và GitHub giả, có lệnh run/approve/status. Chi tiết các bước ở [ENGINE.md](ENGINE.md).
+4. Đã chọn **làm engine bước 1 ngay** (đã xong, `python -m src.engine demo`): chạy flow với agent giả (lấy "Đầu ra mẫu" trong SKILL.md) và GitHub giả, có lệnh run/approve/status. Chi tiết các bước ở [ENGINE.md](ENGINE.md).
 5. Chưa chốt: chạy thử đầu tiên ở đâu (đề xuất: repo private riêng với tài liệu mẫu trong `samples/`), model cụ thể cho từng vai, giới hạn chi phí mỗi task, engine chạy ở máy nào.

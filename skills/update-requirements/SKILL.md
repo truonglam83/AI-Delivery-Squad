@@ -10,7 +10,7 @@
 
 ## Đầu ra mẫu
 ```json
-{"package": {"version": 2, "summary": "...", "scope": "...", "backlog": "..."}, "story_changes": [{"story_id": "US-001", "kind": "modify", "ac_ids": ["AC-002"]}]}
+{"package": {"version": 2, "summary": "Tài liệu v2 đổi ngưỡng bậc 1 lên 10 triệu, sửa US-001.", "scope": "...", "backlog": "..."}, "story_changes": [{"story_id": "US-001", "kind": "modify", "ac_ids": ["AC-002"]}]}
 ```
 
 ## Không được làm

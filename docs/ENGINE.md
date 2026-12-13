@@ -12,7 +12,7 @@ Anh em hay hỏi "đã có YAML, có Claude Agent SDK rồi thì thiếu gì?". 
 |---|---|---|
 | **Kịch bản**: cảnh nào ai diễn, diễn thế nào, cảnh nào sếp phải duyệt | `agents/`, `skills/`, `workflows/`, contract, check | Đã xong |
 | **Diễn viên**: được gọi ra thì diễn đúng một cảnh | Claude (qua API hoặc Agent SDK), worker Python | Có sẵn, chỉ cần gọi |
-| **Đạo diễn**: cầm kịch bản, gọi diễn viên, kiểm cảnh đạt chưa, chuyển cảnh, hô dừng chờ sếp duyệt | **Engine** (`src/engine/`) | **Chưa có** |
+| **Đạo diễn**: cầm kịch bản, gọi diễn viên, kiểm cảnh đạt chưa, chuyển cảnh, hô dừng chờ sếp duyệt | **Engine** (`src/engine/`) | **Bước 1 xong** (tập dượt với agent giả), xem mục 6 |
 
 Hôm nay với một file docx:
 
@@ -114,7 +114,7 @@ Mỗi bước xong đều chạy thử được.
 
 | # | Bước | Làm gì | Xong thì thấy gì |
 |---|---|---|---|
-| 1 | Đạo diễn tập dượt | Dựng đồ thị LangGraph từ YAML; agent giả trả dữ liệu mẫu trong `SKILL.md`; lưu state SQLite; lệnh CLI `run`, `approve`, `status` | `python -m src.engine run task` in từng bước, dừng ở cổng, duyệt bằng lệnh rồi chạy tiếp tới Done |
+| 1 ✅ | Đạo diễn tập dượt | Dựng đồ thị LangGraph từ YAML; agent giả trả dữ liệu mẫu trong `SKILL.md`; lưu state SQLite; lệnh CLI | `python -m src.engine demo` in từng bước, dừng ở cổng, duyệt bằng lệnh rồi chạy tiếp tới Done |
 | 2 | Diễn viên thật cho bước suy nghĩ | A1 tới A5, A8 gọi Claude thật; check sai thì chạy lại, hết lượt thì escalate | Đưa tài liệu mẫu trong `samples/` vào, nhận story, task, test case thật, dừng ở H1 |
 | 3 | GitHub thật | Client REST theo `GitHubClient`: issue, label, comment, MR, merge; `post_to`, `sets_status` | Issue và comment "Dear @…" trên repo thử |
 | 4 | Agent viết và chạy code | Worktree mỗi task; A6, A7, A9 chạy Agent SDK trong đó, tool theo `tools_allowed` | MR có code và test thật, file xlsx có ảnh |
@@ -122,6 +122,31 @@ Mỗi bước xong đều chạy thử được.
 | 6 | Nối Workspace | `server/` FastAPI theo [`workspace-api.md`](workspace-api.md); `web/` chuyển mock sang http | Bấm Run và duyệt trên giao diện |
 
 Sau đó chạy thử một project thật nhỏ (repo riêng, tài liệu tính thuế, 3 đến 5 task) để lấy dữ liệu sửa skill.
+
+## 6b. Bước 1 đã có gì (chạy thử ngay)
+
+```bash
+pip install -r requirements.txt
+python -m src.engine demo                      # flow project trên tài liệu mẫu, dừng ở H1
+python -m src.engine runs                      # các run và trạng thái
+python -m src.engine decide <run_id> approve   # duyệt cổng, chạy tiếp tới cổng sau
+python -m src.engine decide <run_id> change_request --comment "Thiếu AC cho thu nhập âm"
+python -m src.engine decide <run_id> run       # cổng Run (dev, tester bấm nhận việc)
+python -m src.engine status <run_id> --all     # toàn bộ lịch sử của run
+python -m src.engine show <run_id> solution    # xem JSON một kết quả
+```
+
+Run project duyệt xong H1 và H2 sẽ tự mở một run `task` cho mỗi issue. State lưu ở `.runs/engine.sqlite`, tắt máy mở lại vẫn chạy tiếp được.
+
+| File | Việc |
+|---|---|
+| `src/engine/graph.py` | Mỗi node YAML thành một node LangGraph. Node skill: lấy input theo `bind`, gọi runner, kiểm contract và check script, ghi `writes`, đi theo `route`/`next`, đổi `sets_status`, ghi comment `post_to`. Node cổng: tắt theo `optional_flag`, tự duyệt theo `auto_when`, A8 soạn review (`assist`), rồi `interrupt` chờ người. `max_visits` quá thì chuyển `on_max_visits`; cổng H9 duyệt tiếp tục thì đếm lại vòng |
+| `src/engine/core.py` | Tạo run, chạy tới cổng, nhận quyết định, sinh run con, lưu SQLite |
+| `src/engine/runners.py` | `FakeSkillRunner` (agent giả). `fake-happy` chỉnh để PM/BA đồng thuận và AI review đạt, đi thẳng tới Done; `fake` dùng nguyên mẫu nên thấy vòng lặp và escalate |
+| `src/engine/samples.py` | Đọc "Đầu ra mẫu" trong `SKILL.md`, điền chỗ viết tắt "…" bằng mẫu của skill khác |
+| `tests/test_engine.py` | Đường suôn sẻ tới Done, Change request quay lại, vượt vòng, cổng tắt, state còn sau khi khởi động lại |
+
+**Giới hạn của bước 1:** agent giả trả dữ liệu mẫu viết rời cho từng skill nên các check vẫn báo lỗi (ví dụ test case tham chiếu AC không có trong task). Đó là check đang chạy đúng; dữ liệu sẽ khớp khi có LLM thật ở bước 2. Comment `post_to` chỉ ghi vào lịch sử run, chưa post lên GitHub (bước 3). Check có lỗi blocker chưa chạy lại skill (bước 2 thêm, vì agent giả chạy lại cũng ra như cũ).
 
 ## 7. Điểm còn chờ quyết
 

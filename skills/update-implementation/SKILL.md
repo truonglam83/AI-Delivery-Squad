@@ -11,7 +11,7 @@
 
 ## Đầu ra mẫu
 ```json
-{"task_id": "TASK-003", "branch": "task/TASK-003", "commits": ["d4e5f6a"], "files_changed": ["app/tax/brackets.py"], "tests_added": [], "test_command": "pytest tests/tax", "test_passed": true, "ac_evidence": {"AC-002": "tests/tax/test_brackets.py::test_bac_1_toi_10_trieu"}, "summary": "Đổi ngưỡng bậc 1 theo tài liệu v2", "message": "Dear @chi,\nMình đã đổi ngưỡng bậc 1 lên 10 triệu theo tài liệu v2.\nThanks,\nAn"}
+{"task_id": "TASK-003", "branch": "task/TASK-003", "commits": ["d4e5f6a"], "files_changed": ["app/tax/brackets.py"], "tests_added": ["tests/tax/test_brackets.py::test_bac_1_toi_10_trieu"], "test_command": "pytest tests/tax", "test_passed": true, "ac_evidence": {"AC-002": "tests/tax/test_brackets.py::test_bac_1_toi_10_trieu"}, "summary": "Đổi ngưỡng bậc 1 theo tài liệu v2", "message": "Dear @chi,\nMình đã đổi ngưỡng bậc 1 lên 10 triệu theo tài liệu v2.\nThanks,\nAn"}
 ```
 
 ## Không được làm

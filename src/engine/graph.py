@@ -1,0 +1,242 @@
+"""Dựng đồ thị LangGraph từ một workflow YAML.
+
+Mỗi node YAML thành một node LangGraph. Node tự ghi node kế tiếp vào state["next"],
+một cạnh điều kiện chung đọc giá trị đó. Cổng người duyệt dùng `interrupt`: đồ thị
+dừng, lưu state vào checkpointer, và chạy tiếp khi có quyết định (Command(resume=...)).
+"""
+
+from __future__ import annotations
+
+import importlib
+import operator
+from datetime import datetime, timezone
+from typing import Annotated, Any, TypedDict
+
+from langgraph.graph import END, StateGraph
+from langgraph.types import interrupt
+from pydantic import BaseModel
+
+from src.contracts.artifacts import GateContext, GateDecision
+from src.engine.runners import SkillRunner
+from src.engine.samples import contract
+from src.registry.loader import Registry
+from src.registry.specs import Node, WorkflowSpec
+
+
+def _merge(a: dict, b: dict) -> dict:
+    return {**(a or {}), **(b or {})}
+
+
+class RunState(TypedDict, total=False):
+    data: Annotated[dict, _merge]       # state key → JSON của contract
+    visits: Annotated[dict, _merge]     # node id → số lần đã vào
+    trace: Annotated[list, operator.add]
+    status: str                         # trạng thái issue (todo, in_progress, ...)
+    outcome: str                        # success | blocked khi tới node end
+    spawns: str
+    next: str
+
+
+class EngineError(RuntimeError):
+    pass
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _get(data: dict, path: str):
+    key, _, field = path.partition(".")
+    val = data.get(key)
+    if field and isinstance(val, dict):
+        val = val.get(field)
+    return val
+
+
+def _route_key(value: Any) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+class GraphBuilder:
+    def __init__(self, reg: Registry, wf: WorkflowSpec, runner: SkillRunner):
+        self.reg, self.wf, self.runner = reg, wf, runner
+        self.nodes = {n.id: n for n in wf.nodes}
+
+    # ------------------------------------------------------------ helpers
+    def _model(self, state_key: str, value) -> BaseModel | None:
+        if value is None:
+            return None
+        if "." in state_key:
+            return value  # field lẻ: truyền nguyên giá trị
+        return contract(self.wf.state[state_key]).model_validate(value)
+
+    def _inputs(self, node: Node, data: dict) -> dict:
+        skill = self.reg.skills[node.skill]
+        required = {i.name for i in skill.inputs if i.required}
+        out = {}
+        for name, path in node.bind.items():
+            val = _get(data, path)
+            if val is None:
+                if name in required:
+                    raise EngineError(f"{node.id}: thiếu input bắt buộc '{name}' (state {path} chưa có)")
+                continue
+            out[name] = self._model(path, val)
+        return out
+
+    def _checks(self, skill_id: str, output: BaseModel, inputs: dict) -> list[str]:
+        problems = []
+        for chk in self.reg.skills[skill_id].checks:
+            if chk.method != "script" or not chk.script:
+                continue
+            mod, fn = chk.script.split(":")
+            try:
+                found = getattr(importlib.import_module(mod), fn)(output, inputs)
+            except Exception as e:  # check lỗi thì ghi lại, không làm sập run
+                found = [f"check lỗi: {type(e).__name__}: {e}"]
+            problems += [f"{chk.id} ({chk.severity}): {p}" for p in found]
+        return problems
+
+    def _route(self, node: Node, value: Any) -> str:
+        key = _route_key(value)
+        if key not in node.route.cases:
+            raise EngineError(f"{node.id}: route {node.route.field}={key!r} không có trong {list(node.route.cases)}")
+        return node.route.cases[key]
+
+    def _visit(self, node: Node, state: RunState) -> tuple[int, str | None]:
+        """Trả (lần vào, node chuyển hướng nếu vượt max_visits)."""
+        n = (state.get("visits") or {}).get(node.id, 0) + 1
+        if node.max_visits and n > node.max_visits:
+            return n, node.on_max_visits
+        return n, None
+
+    def _actor(self, node: Node, data: dict) -> str | None:
+        a = data.get("assignment") or {}
+        return {"assignee": a.get("developer"), "reviewer": a.get("reviewer"),
+                "tester": a.get("tester"), "lead": a.get("lead")}.get(node.actor or "")
+
+    def _post(self, node: Node, value: BaseModel, data: dict) -> dict | None:
+        if not node.post_to:
+            return None
+        from src.workers.github_comments import format_comment
+
+        ref = data.get("pull_request") if node.post_to == "pull_request" else data.get("issue")
+        number = (ref or {}).get("number")
+        try:
+            body, summary = format_comment(value)
+        except Exception as e:
+            body, summary = f"(không định dạng được: {e})", type(value).__name__
+        return {"event": "comment", "node": node.id, "target": node.post_to, "number": number,
+                "title": summary.splitlines()[0][:100] if summary else type(value).__name__, "body": body}
+
+    # ------------------------------------------------------------ nodes
+    def _skill_node(self, node: Node):
+        def run(state: RunState) -> dict:
+            n, jump = self._visit(node, state)
+            if jump:
+                return {"visits": {node.id: n}, "next": jump,
+                        "trace": [{"event": "max_visits", "node": node.id, "to": jump, "at": _now()}]}
+            data = state.get("data") or {}
+            agent, skill = self.reg.agents[node.agent], self.reg.skills[node.skill]
+            inputs = self._inputs(node, data)
+            output = self.runner.run(agent, skill, inputs)
+            problems = self._checks(skill.id, output, inputs)
+            trace = [{"event": "skill", "node": node.id, "agent": agent.name, "skill": skill.id,
+                      "runner": self.runner.name, "writes": node.writes, "visit": n,
+                      "problems": problems, "at": _now()}]
+            posted = self._post(node, output, data)
+            if posted:
+                trace.append(posted)
+            nxt = self._route(node, getattr(output, node.route.field)) if node.route else node.next
+            upd: dict = {"data": {node.writes: output.model_dump(mode="json")}, "visits": {node.id: n},
+                         "trace": trace, "next": nxt}
+            if node.sets_status:
+                upd["status"] = node.sets_status
+                trace.append({"event": "status", "node": node.id, "status": node.sets_status})
+            return upd
+        return run
+
+    def _gate_node(self, node: Node):
+        def run(state: RunState) -> dict:
+            n, jump = self._visit(node, state)
+            if jump:
+                return {"visits": {node.id: n}, "next": jump,
+                        "trace": [{"event": "max_visits", "node": node.id, "to": jump, "at": _now()}]}
+            data = state.get("data") or {}
+            auto = None
+            if node.optional_flag and not (data.get("project") or {}).get(node.optional_flag, True):
+                auto = f"cổng tắt ({node.optional_flag}=false)"
+            if node.auto_when and _get(data, f"{node.auto_when.state}.{node.auto_when.field}") in node.auto_when.values:
+                auto = f"tự duyệt ({node.auto_when.state}.{node.auto_when.field})"
+
+            if auto:
+                resp = {"decision": "approve", "actor": "engine", "comment": auto}
+            else:
+                draft = None
+                if node.assist:
+                    a = node.assist
+                    ctx = GateContext(
+                        gate_id=node.id, question=a.question, options=node.options,
+                        artifacts={k: data[k] for k in node.shows if k in data},
+                        reviewer_name=self._actor(node, data) or node.role or "reviewer",
+                        addressee=(data.get("assignment") or {}).get("developer") or "team")
+                    try:
+                        draft = self.runner.run(self.reg.agents[a.agent], self.reg.skills[a.skill],
+                                                {"context": ctx}).model_dump(mode="json")
+                    except Exception as e:
+                        draft = {"error": str(e)}
+                resp = interrupt({
+                    "gate": node.id, "mode": node.mode, "role": node.role,
+                    "actor": self._actor(node, data), "options": node.options,
+                    "shows": [k for k in node.shows if k in data], "draft": draft,
+                })
+            resp = resp or {}
+            trace = [{"event": "gate", "node": node.id, "mode": node.mode, "visit": n,
+                      "decision": resp.get("decision", "run"), "actor": resp.get("actor"),
+                      "comment": resp.get("comment", ""), "at": _now()}]
+            upd: dict = {"visits": {node.id: n}, "trace": trace}
+            # Cổng xử lý vượt giới hạn (H9) quyết tiếp tục: đếm lại vòng của các node dẫn tới nó
+            reset = {o.id: 0 for o in self.wf.nodes if o.on_max_visits == node.id}
+            if reset and resp.get("decision") == "approve":
+                upd["visits"] = {**reset, node.id: n}
+            if node.mode == "trigger":
+                upd["next"] = node.next
+                return upd
+            decision = resp.get("decision")
+            if decision not in node.options:
+                raise EngineError(f"{node.id}: quyết định {decision!r} không hợp lệ, chọn một trong {node.options}")
+            gd = GateDecision(gate_id=node.id, decision=decision, actor=resp.get("actor") or "unknown",
+                              comment=resp.get("comment", ""), decided_at=datetime.now(timezone.utc))
+            if node.writes:
+                upd["data"] = {node.writes: gd.model_dump(mode="json")}
+            posted = self._post(node, gd, data)
+            if posted:
+                trace.append(posted)
+            upd["next"] = self._route(node, decision) if node.route else node.next
+            return upd
+        return run
+
+    def _end_node(self, node: Node):
+        def run(state: RunState) -> dict:
+            upd: dict = {"outcome": node.outcome or "success", "next": END,
+                         "trace": [{"event": "end", "node": node.id, "outcome": node.outcome, "spawns": node.spawns, "at": _now()}]}
+            if node.spawns:
+                upd["spawns"] = node.spawns
+            if node.sets_status:
+                upd["status"] = node.sets_status
+            return upd
+        return run
+
+    # ------------------------------------------------------------ build
+    def build(self, checkpointer=None):
+        g = StateGraph(RunState)
+        for node in self.wf.nodes:
+            make = {"skill": self._skill_node, "gate": self._gate_node, "end": self._end_node}[node.type]
+            g.add_node(node.id, make(node))
+        g.set_entry_point(self.wf.start)
+        targets = {nid: nid for nid in self.nodes} | {END: END}
+        for node in self.wf.nodes:
+            if node.type == "end":
+                g.add_edge(node.id, END)
+            else:
+                g.add_conditional_edges(node.id, lambda s: s.get("next") or END, targets)
+        return g.compile(checkpointer=checkpointer)
