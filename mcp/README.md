@@ -20,6 +20,7 @@ MCP **không phải nơi lưu dữ liệu**. Dữ liệu vẫn ở chỗ cũ:
 ```
 mcp/server.py            Lớp vỏ: tạo MCP server, gắn resource và tool
 src/mcp_gateway/
+  connect.py             Cấu hình Agent SDK cho engine (sdk_options)
   policy.py              Ai được dùng tool nào (đọc config/tools.yaml + agents/*.yaml)
   gateway.py             Cửa duy nhất: kiểm quyền -> chạy tool -> ghi log
   toolbox.py             Phần thực thi từng tool (đọc file, chạy test, git, GitHub)
@@ -46,6 +47,34 @@ Chặn thêm cho an toàn:
 - Không đọc/ghi ra ngoài worktree (`../`, đường dẫn tuyệt đối) và không đụng `.git/`.
 - `git_push` từ chối nhánh `main`, `master`, `develop` (xem `docs/BRANCHING.md`).
 - Log không chứa nội dung file hay body comment, chỉ ghi độ dài.
+
+## Engine dùng MCP thế nào
+
+Khi engine cho một agent viết code (Dev, Test Writer...) chạy bằng Claude Agent SDK, runner gọi:
+
+```python
+from claude_agent_sdk import ClaudeAgentOptions
+from src.mcp_gateway.connect import sdk_options
+
+opts = ClaudeAgentOptions(**sdk_options("dev", worktree_cua_task), system_prompt=..., max_budget_usd=...)
+```
+
+`sdk_options` làm 4 việc:
+1. Khai báo server MCP `squad` = `python mcp/server.py --agent dev --worktree <worktree>`.
+2. Tắt hết tool có sẵn của SDK (`tools=[]`: không Bash, không Edit). Agent **chỉ còn đường đi qua MCP**.
+3. Cho phép tự chạy đúng các tool agent có quyền, ví dụ `mcp__squad__repo_write`.
+4. Bỏ qua mọi cấu hình MCP khác trên máy (`strict_mcp_config`), chỉ chuyển `GITHUB_TOKEN`, `GITHUB_REPO` sang server.
+
+Agent nào cũng có thêm tool `squad_doc(kind, name)` để đọc rules, knowledge, skills (chỉ đọc).
+
+```
+Engine (node dev) ──sdk_options("dev")──► Agent SDK ──► Claude
+                                              │ chỉ gọi được mcp__squad__*
+                                              ▼
+                                     mcp/server.py --agent dev
+                                     kiểm quyền ─► repo / git / GitHub
+                                     ghi log    ─► logs/mcp_audit.jsonl
+```
 
 ## Chạy thử
 
