@@ -1,0 +1,56 @@
+id: analyze-root-cause
+version: 1.0.0
+name: Tìm nguyên nhân gốc của bug
+description: Khi task quay lại vì bug ở H8, tái hiện bug, khoanh vùng tới file, dòng, hàm, giải thích vì sao sai và tìm chỗ khác cùng lỗi.
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task
+- name: test_run
+  contract: TestRunResult
+  description: Lần test fail, có bug draft, log và ảnh chụp
+- name: bugs
+  contract: BugIssueSet
+  description: Bug đã log trên GitHub
+- name: solution
+  contract: SolutionProposal
+  description: Hướng xử lý đã làm
+output:
+  contract: RootCauseReport
+  description: Nguyên nhân gốc của từng bug
+steps:
+- id: 1
+  action: Chạy lại bước tái hiện của từng bug
+- id: 2
+  action: Khoanh vùng tới hàm và dòng gây sai
+- id: 3
+  action: Giải thích vì sao sai, khớp với bước tái hiện
+- id: 4
+  action: Tìm chỗ khác có cùng mẫu lỗi
+knowledge:
+- common_errors
+tools:
+- repo.read
+- repo.run_tests
+checks:
+- id: SK-RCA-01
+  method: schema
+  severity: blocker
+  description: RootCauseReport hợp lệ, có file, dòng, hàm
+- id: SK-RCA-02
+  method: script
+  severity: blocker
+  description: Mọi bug có nguyên nhân và đã tái hiện
+  script: src.checks.code:root_cause_located
+- id: SK-RCA-03
+  method: llm
+  severity: major
+  description: Giải thích khớp với bước tái hiện và log
+  evidence_required: true
+definition_of_done:
+- A5 propose-solution dùng được nguyên nhân để đề xuất sửa
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead

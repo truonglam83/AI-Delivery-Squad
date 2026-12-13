@@ -1,0 +1,48 @@
+id: self-review
+version: 1.0.0
+name: Tự soát diff trước khi review
+description: Cuối lượt code, Dev Agent đọc diff theo checklist review, bỏ log debug, code chết, code comment bỏ, đổi tên khó hiểu rồi chạy lại test.
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task
+- name: implementation
+  contract: ImplementationResult
+  description: Kết quả code vừa xong
+output:
+  contract: SelfReviewResult
+  description: Những gì đã tự sửa, phần còn sót phải trống
+steps:
+- id: 1
+  action: Đọc diff theo checklist review
+- id: 2
+  action: Bỏ log debug, code chết, code comment bỏ; đổi tên khó hiểu
+- id: 3
+  action: Chạy lại toàn bộ test
+- id: 4
+  action: Commit
+rules:
+- review_checklist
+- coding_standards
+tools:
+- repo.read
+- repo.write
+- repo.run_tests
+- git.commit
+checks:
+- id: SK-SRV-01
+  method: schema
+  severity: blocker
+  description: SelfReviewResult hợp lệ
+- id: SK-SRV-02
+  method: script
+  severity: minor
+  description: Không còn log debug hay code comment bỏ, test chạy lại pass
+  script: src.checks.code:self_review_clean
+definition_of_done:
+- Diff sạch trước khi sub-agent A8 review
+failure:
+  max_attempts: 1
+  on_exhausted: escalate
+  escalate_to: lead

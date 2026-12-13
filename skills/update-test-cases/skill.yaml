@@ -1,0 +1,47 @@
+id: update-test-cases
+version: 1.0.0
+name: Sửa test case khi AC đổi
+description: 'Khi tài liệu đổi làm AC của task thay đổi, sửa bộ test case: AC bỏ thì bỏ case, AC sửa thì sửa case, AC mới thì thêm case.'
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task sau khi cập nhật
+- name: test_suite
+  contract: TestSuite
+  description: Bộ test case hiện tại
+- name: requirements_update
+  contract: RequirementsUpdate
+  description: Story và AC bị đổi
+- name: version_impact
+  contract: VersionImpact
+  description: Đánh giá ảnh hưởng của A5
+output:
+  contract: TestSuiteUpdate
+  description: Bộ test mới và danh sách case thêm, sửa, bỏ
+steps:
+- id: 1
+  action: Lọc story và AC đổi thuộc task
+- id: 2
+  action: 'AC bỏ: bỏ case; AC sửa: sửa case; AC mới: thêm case kèm biên và negative'
+- id: 3
+  action: Ghi danh sách thêm, sửa, bỏ để H4 thấy
+rules:
+- testing_standards
+tools: []
+checks:
+- id: SK-UTC-01
+  method: schema
+  severity: blocker
+  description: TestSuiteUpdate hợp lệ, danh sách khớp suite
+- id: SK-UTC-02
+  method: script
+  severity: blocker
+  description: Mọi AC mới hoặc sửa có case; không sửa case của AC không đổi
+  script: src.checks.testing:changed_acs_have_cases
+definition_of_done:
+- Bộ test khớp AC của tài liệu bản mới
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead

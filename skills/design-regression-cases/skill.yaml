@@ -1,0 +1,56 @@
+id: design-regression-cases
+version: 1.0.0
+name: Thêm case hồi quy cho phần code cũ bị đụng
+description: Sau khi Lead duyệt hướng xử lý, thêm case regression cho tính năng khác dùng chung file hoặc module mà task sẽ sửa.
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task
+- name: solution
+  contract: SolutionProposal
+  description: Hướng xử lý đã duyệt ở H4, có danh sách file
+- name: test_suite
+  contract: TestSuite
+  description: Bộ test case hiện tại
+- name: spec
+  contract: TechSpec
+  description: Thiết kế, để biết module nào dùng chung
+output:
+  contract: TestSuite
+  description: Bộ test cũ cộng case regression
+preconditions:
+- H4 Approve
+steps:
+- id: 1
+  action: Đọc danh sách file sửa trong hướng xử lý, đối chiếu thành phần dùng chung trong TechSpec
+- id: 2
+  action: Với mỗi tính năng khác dùng chung phần đó, viết 1 đến 3 case regression
+- id: 3
+  action: Giữ nguyên mọi case cũ, chỉ thêm
+rules:
+- testing_standards
+knowledge:
+- architecture
+tools: []
+checks:
+- id: SK-REG-01
+  method: schema
+  severity: blocker
+  description: TestSuite hợp lệ, mã case không trùng
+- id: SK-REG-02
+  method: script
+  severity: major
+  description: Không bỏ case cũ; impact high thì có ít nhất một case regression
+  script: src.checks.testing:regression_covers_shared_files
+- id: SK-REG-03
+  method: llm
+  severity: major
+  description: Mỗi case regression chỉ rõ tính năng cũ nào được bảo vệ
+  evidence_required: true
+definition_of_done:
+- Mỗi module dùng chung bị đụng có case regression
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead

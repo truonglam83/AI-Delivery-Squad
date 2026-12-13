@@ -962,6 +962,112 @@ class RebalanceProposal(Contract):
     summary: str = Field(min_length=10)
 
 
+# ---------------------------------------------------------------- nhóm 3: A4, A5, A6, A7
+
+
+class TestSuiteUpdate(Contract):
+    """A4 update-test-cases: bộ test mới khi AC đổi, kèm danh sách case thêm, sửa, bỏ."""
+
+    __test__ = False
+    suite: TestSuite
+    added: list[str] = []
+    modified: list[str] = []
+    removed: list[str] = Field(default=[], description="Case của AC bị bỏ; không còn trong suite")
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "TestSuiteUpdate":
+        ids = {c.id for c in self.suite.cases}
+        if missing := set(self.added + self.modified) - ids:
+            raise ValueError(f"case thêm hoặc sửa không có trong suite: {sorted(missing)}")
+        if kept := set(self.removed) & ids:
+            raise ValueError(f"case đã bỏ vẫn còn trong suite: {sorted(kept)}")
+        return self
+
+
+class RootCause(Contract):
+    bug_id: str = Field(pattern=BUG_ID)
+    file: str = Field(min_length=3)
+    line: int = Field(ge=1)
+    function: str = Field(min_length=1)
+    why: str = Field(min_length=20, description="Vì sao sai, khớp với bước tái hiện")
+    reproduced: bool = Field(description="Đã tái hiện được theo bước trong bug")
+    same_pattern: list[str] = Field(default=[], description="Chỗ khác cùng lỗi, dạng file:dòng")
+
+
+class RootCauseReport(Contract):
+    """A5 analyze-root-cause: nguyên nhân gốc của từng bug, dùng cho đề xuất sửa ở H4."""
+
+    task_id: str = Field(pattern=TASK_ID)
+    causes: list[RootCause] = Field(min_length=1)
+
+
+class VersionImpact(Contract):
+    """A5 assess-version-impact: tài liệu đổi giữa chừng thì task đang làm bị ảnh hưởng tới đâu."""
+
+    task_id: str = Field(pattern=TASK_ID)
+    new_version: int = Field(ge=2)
+    verdict: Literal["none", "minor", "rework"]
+    diff_refs: list[str] = Field(default=[], description="D-xxx chạm tới AC của task")
+    touched_acs: list[str] = []
+    code_to_change: list[str] = Field(default=[], description="File hoặc hàm phải đổi")
+    reason: str = Field(min_length=10)
+
+    @model_validator(mode="after")
+    def _evidence(self) -> "VersionImpact":
+        if self.verdict != "none" and not (self.diff_refs and self.touched_acs):
+            raise ValueError("Kết luận có ảnh hưởng phải trích D-xxx và AC bị chạm")
+        if self.verdict == "rework" and not self.code_to_change:
+            raise ValueError("Làm lại thì phải nêu phần code phải đổi")
+        return self
+
+
+class E2ETestResult(Contract):
+    """A6 write-e2e-tests: test Playwright cho luồng UI, mỗi bước chụp và khoanh phần tử được kiểm."""
+
+    __test__ = False
+    task_id: str = Field(pattern=TASK_ID)
+    spec_files: list[str] = Field(min_length=1)
+    case_map: dict[str, str] = Field(description="TC id -> tên test e2e")
+    screenshot_dir: str = Field(min_length=3)
+    uses_fixed_sleep: bool = Field(description="true nếu còn sleep cố định thay vì chờ phần tử")
+    commit: str = Field(min_length=7)
+
+
+class MigrationResult(Contract):
+    """A7 write-migration: migration có up và down, đã chạy up, down, up trên DB test."""
+
+    task_id: str = Field(pattern=TASK_ID)
+    files: list[str] = Field(min_length=1)
+    tables: list[str] = Field(min_length=1)
+    up_down_up_passed: bool
+    keeps_existing_data: bool
+    notes: str = ""
+
+    @model_validator(mode="after")
+    def _safe(self) -> "MigrationResult":
+        if not self.up_down_up_passed:
+            raise ValueError("Migration phải chạy được up, down, up")
+        if not self.keeps_existing_data:
+            raise ValueError("Migration làm mất dữ liệu cũ, cần Lead quyết trước")
+        return self
+
+
+class SelfFix(Contract):
+    file: str
+    kind: Literal["debug_log", "dead_code", "naming", "duplicate", "commented_code", "other"]
+    note: str = Field(min_length=3)
+
+
+class SelfReviewResult(Contract):
+    """A7 self-review: dev tự soát diff trước khi sub-agent A8 review."""
+
+    task_id: str = Field(pattern=TASK_ID)
+    fixed: list[SelfFix] = []
+    leftovers: list[str] = Field(default=[], description="Log debug hoặc code comment bỏ còn trong diff, phải trống")
+    tests_rerun_passed: bool
+    commit: str = Field(min_length=7)
+
+
 CONTRACTS: dict[str, type[Contract]] = {
     cls.__name__: cls
     for cls in [
@@ -972,5 +1078,6 @@ CONTRACTS: dict[str, type[Contract]] = {
         RequirementsUpdate, DataModel, ApiContract, DesignUpdate, BugIssueSet, ImplementationResult,
         PullRequestRef, ReviewResult, MergeResult, CloseResult, SolutionProposal, TestCodeResult,
         IssueSyncResult, LoadSnapshot, RebalanceProposal,
+        TestSuiteUpdate, RootCauseReport, VersionImpact, E2ETestResult, MigrationResult, SelfReviewResult,
     ]
 }

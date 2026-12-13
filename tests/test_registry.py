@@ -40,7 +40,7 @@ def test_real_registry_is_clean():
     reg, issues = validate()
     assert [str(i) for i in issues if i.level == "error"] == []
     assert len(reg.skills) >= 20 and len(reg.agents) >= 12
-    assert set(reg.workflows) == {"project", "task", "change_request"}
+    assert set(reg.workflows) == {"project", "task", "change_request", "task_doc_change"}
 
 
 def test_every_llm_skill_builds_a_prompt():
@@ -150,3 +150,10 @@ def test_gate_assist_must_be_read_only_drafter(sandbox):
 def test_task_gates_must_post_to_github(sandbox):
     edit(sandbox / "workflows/task.yaml", lambda w: node(w, "g3_peer_review").pop("post_to"))
     assert "WF-POST" in codes(sandbox)
+
+
+def test_bind_can_read_a_field_of_state():
+    reg, issues = validate()
+    node = next(n for n in reg.workflows["task_doc_change"].nodes if n.id == "rewrite_tests")
+    assert node.bind["test_suite"] == "suite_update.suite"
+    assert not [i for i in issues if "task_doc_change" in str(i) and i.level == "error"]

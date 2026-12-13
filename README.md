@@ -119,7 +119,7 @@ Mọi agent, skill và workflow là file khai báo, có validator kiểm tra ch�
 | Contract | `src/contracts/artifacts.py` | Pydantic model cho mọi thứ trao tay giữa các bước, cấm field lạ |
 | Skill | `skills/<id>/skill.yaml` + `SKILL.md` | Một việc cụ thể: input, output, các bước, check bắt buộc |
 | Agent | `agents/*.yaml` | Ai làm: quyền đọc/ghi, model, skill và tool được dùng |
-| Workflow | `workflows/project.yaml`, `workflows/task.yaml`, `workflows/change_request.yaml` | Thứ tự node, cổng người duyệt, vòng lặp có giới hạn |
+| Workflow | `workflows/project.yaml`, `workflows/task.yaml`, `workflows/change_request.yaml`, `workflows/task_doc_change.yaml` | Thứ tự node, cổng người duyệt, vòng lặp có giới hạn |
 | Trạng thái | `workflows/statuses.yaml` | Todo, In progress, In review, Need test, Testing, Done và chuyển trạng thái hợp lệ |
 | Tool | `config/tools.yaml` | Tool và loại tác động (đọc/ghi) |
 | Check | `src/checks/` | Script kiểm output của skill |

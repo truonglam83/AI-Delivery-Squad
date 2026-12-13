@@ -23,6 +23,8 @@ state:
   bugs: BugIssueSet
   escalation: GateDecision
   closed: CloseResult
+  root_causes: RootCauseReport
+  self_review: SelfReviewResult
 inputs: [project, task, issue, assignment, spec]
 initial_status: todo
 start: design_tests
@@ -49,7 +51,7 @@ nodes:
     type: skill
     agent: solution
     skill: propose-solution
-    bind: {task: task, project: project, assignment: assignment, spec: spec, test_suite: test_suite, bugs: bugs, lead_feedback: solution_decision}
+    bind: {task: task, project: project, assignment: assignment, spec: spec, test_suite: test_suite, bugs: bugs, root_causes: root_causes, lead_feedback: solution_decision}
     writes: solution
     sets_status: in_progress
     next: g_solution_review
@@ -67,9 +69,18 @@ nodes:
     writes: solution_decision
     route:
       field: decision
-      cases: {approve: write_tests, change_request: propose_solution}
+      cases: {approve: design_regression, change_request: propose_solution}
     max_visits: 3
     on_max_visits: escalate
+
+  # A4 thêm case hồi quy cho tính năng cũ dùng chung phần code sẽ sửa
+  - id: design_regression
+    type: skill
+    agent: qa_designer
+    skill: design-regression-cases
+    bind: {task: task, solution: solution, test_suite: test_suite, spec: spec}
+    writes: test_suite
+    next: write_tests
 
   - id: write_tests
     type: skill
@@ -96,9 +107,18 @@ nodes:
       bugs: bugs
     writes: implementation
     sets_status: in_progress
-    next: review_ai
+    next: self_review
     max_visits: 4
     on_max_visits: escalate
+
+  # Dev Agent tự soát diff (bỏ log debug, code chết) trước khi sub-agent A8 review
+  - id: self_review
+    type: skill
+    agent: dev
+    skill: self-review
+    bind: {task: task, implementation: implementation}
+    writes: self_review
+    next: review_ai
 
   # Sub-agent A8 tự check trước khi tạo MR (độc lập với Dev Agent); chưa đạt thì Dev Agent sửa tiếp
   - id: review_ai
@@ -108,7 +128,7 @@ nodes:
     skill: review-pull-request
     bind: {task: task, spec: spec, test_suite: test_suite, implementation: implementation}
     writes: review
-    independent_of: [implement, write_tests]
+    independent_of: [implement, self_review, write_tests]
     route:
       field: status
       cases: {PASSED: open_pr, FAILED: implement}
@@ -200,6 +220,16 @@ nodes:
     bind: {test_run: test_run}
     writes: bugs
     sets_status: in_progress
+    next: analyze_root_cause
+
+  # A5 tái hiện bug và tìm nguyên nhân gốc trước khi đề xuất sửa cho Lead
+  - id: analyze_root_cause
+    post_to: issue
+    type: skill
+    agent: solution
+    skill: analyze-root-cause
+    bind: {task: task, test_run: test_run, bugs: bugs, solution: solution}
+    writes: root_causes
     next: propose_solution
 
   # Bước chốt: xuất file xlsx test case kèm ảnh bằng chứng rồi mới đóng issue

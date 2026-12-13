@@ -255,10 +255,15 @@ class Validator:
             if name not in inputs:
                 self.err("WF-BIND", nw, f"skill '{sk.id}' không có input '{name}'")
                 continue
-            if key not in wf.state:
+            base, _, field = key.partition(".")  # cho phép đọc một field của state, ví dụ suite_update.suite
+            if base not in wf.state:
                 self.err("WF-STATE", nw, f"bind {name} → '{key}' không có trong state")
-            elif wf.state[key] != inputs[name].contract:
-                self.err("WF-TYPE", nw, f"input {name} cần {inputs[name].contract}, state '{key}' là {wf.state[key]}")
+                continue
+            got = _field_contract(wf.state[base], field) if field else wf.state[base]
+            if got is None:
+                self.err("WF-STATE", nw, f"bind {name} → '{key}': {wf.state[base]} không có field contract '{field}'")
+            elif got != inputs[name].contract:
+                self.err("WF-TYPE", nw, f"input {name} cần {inputs[name].contract}, state '{key}' là {got}")
         for name, inp in inputs.items():
             if inp.required and name not in n.bind:
                 self.err("WF-BIND", nw, f"input bắt buộc '{name}' chưa được bind")
@@ -369,6 +374,7 @@ class Validator:
                 continue
             required = {i.name for i in self.reg.skills[n.skill].inputs if i.required}
             for name, key in n.bind.items():
+                key = key.partition(".")[0]
                 if name in required and key not in avail_in[n.id]:
                     self.err("WF-DATAFLOW", f"{w}#{n.id}",
                              f"input bắt buộc '{name}' đọc state '{key}' nhưng có đường đi tới đây mà '{key}' chưa được ghi")
@@ -440,3 +446,12 @@ def _sccs(edges: dict[str, list[str]]) -> list[list[str]]:
 def validate(root: Path | None = None) -> tuple[Registry, list[Issue]]:
     reg, issues = load_registry(root)
     return reg, issues + Validator(reg).run()
+
+
+def _field_contract(contract: str, field: str) -> str | None:
+    """Tên contract của một field trong contract khác, None nếu field không phải contract."""
+    from src.contracts.artifacts import CONTRACTS
+    cls = CONTRACTS.get(contract)
+    f = cls.model_fields.get(field) if cls else None
+    ann = getattr(f, "annotation", None)
+    return ann.__name__ if isinstance(ann, type) else None

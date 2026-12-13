@@ -1,5 +1,5 @@
 id: propose-solution
-version: 1.1.0
+version: 1.2.0
 name: Đề xuất hướng xử lý task (chỉ đọc)
 description: Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module sẽ đụng tới, thay đổi DB hoặc API, rủi ro. Lead duyệt đề xuất ở H4 trước khi viết test và code.
 kind: llm
@@ -10,6 +10,7 @@ inputs:
   - {name: spec, contract: TechSpec, description: "Thiết kế kỹ thuật"}
   - {name: test_suite, contract: TestSuite, description: "Test case cần làm cho pass"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug cần sửa nếu quay lại từ test"}
+  - {name: root_causes, contract: RootCauseReport, required: false, description: "Nguyên nhân gốc của bug do A5 analyze-root-cause tìm"}
   - {name: lead_feedback, contract: GateDecision, required: false, description: "Góp ý của Lead ở H4"}
 output: {contract: SolutionProposal, description: "Đề xuất hướng xử lý"}
 steps:

@@ -430,3 +430,54 @@ def test_rebalance_moves_only_todo_and_keeps_four_eyes():
     assert any("TASK-002" in x for x in out.needs_lead)
     assert out.load_before["an"] == 10 and out.load_after["an"] == 3
     assert rebalance_valid(out, {"snapshot": snap, "assignments": asg}) == []
+
+
+def test_group3_contracts_and_checks():
+    from src.checks import code as cc
+    from src.checks import testing as tc
+    from src.contracts.artifacts import (
+        DocumentDiff, MigrationResult, RequirementsUpdate, RootCauseReport, SelfReviewResult, SolutionProposal,
+        TestSuite, TestSuiteUpdate, VersionImpact,
+    )
+
+    case = lambda i, ac, tech="happy": {"id": f"TC-00{i}", "ac_ids": [ac], "title": "Case kiểm thử", "technique": tech,
+                                        "steps": ["làm"], "expected": "đúng", "priority": "p0"}
+    old = TestSuite(task_id="TASK-001", cases=[case(1, "AC-001"), case(2, "AC-002")])
+    sol = SolutionProposal.model_construct(task_id="TASK-001", impact="high", files=[])
+    assert tc.regression_covers_shared_files(TestSuite(task_id="TASK-001", cases=[case(1, "AC-001")]), {"test_suite": old, "solution": sol}) == [
+        "TC-002 bị bỏ khỏi bộ test", "Hướng xử lý đụng phần dùng chung (impact high) mà chưa có case regression"]
+
+    with pytest.raises(ValueError, match="vẫn còn"):
+        TestSuiteUpdate(suite=old, removed=["TC-002"])
+    t = task("TASK-001", 3)
+    upd = RequirementsUpdate.model_construct(story_changes=[type("C", (), {"story_id": t.story_ids[0], "kind": "modify", "ac_ids": t.ac_ids})()])
+    new = TestSuiteUpdate(suite=TestSuite(task_id="TASK-001", cases=[case(1, "AC-009")]), modified=["TC-001"], removed=["TC-002"])
+    assert any("chưa có test case" in e for e in tc.changed_acs_have_cases(new, {"task": t, "requirements_update": upd}))
+
+    with pytest.raises(ValueError, match="trích D-xxx"):
+        VersionImpact(task_id="TASK-001", new_version=2, verdict="minor", reason="Đổi ngưỡng bậc thuế")
+    diff = DocumentDiff.model_construct(new_version=2, changes=[type("D", (), {"ref": "D-001"})()])
+    vi = VersionImpact(task_id="TASK-001", new_version=2, verdict="minor", diff_refs=["D-002"], touched_acs=t.ac_ids, reason="Đổi ngưỡng bậc thuế")
+    assert cc.version_impact_matches_task(vi, {"task": t, "diff": diff}) == ["D-002 không có trong diff"]
+
+    rc = RootCauseReport(task_id="TASK-001", causes=[{"bug_id": "BUG-001", "file": "app/tax.py", "line": 42, "function": "rate_for",
+                                                      "why": "So sánh < thay vì <= ở biên 10 triệu", "reproduced": False}])
+    run = TestRunResult.model_construct(bug_drafts=[type("B", (), {"id": "BUG-001"})(), type("B", (), {"id": "BUG-002"})()])
+    assert cc.root_cause_located(rc, {"test_run": run}) == ["BUG-002 chưa có nguyên nhân gốc", "BUG-001 chưa tái hiện được, không được đoán nguyên nhân"]
+
+    with pytest.raises(ValueError, match="mất dữ liệu"):
+        MigrationResult(task_id="TASK-001", files=["migrations/001.py"], tables=["t"], up_down_up_passed=True, keeps_existing_data=False)
+    sr = SelfReviewResult(task_id="TASK-001", leftovers=["print(income)"], tests_rerun_passed=True, commit="abc1234")
+    assert cc.self_review_clean(sr, {}) == ["Còn print(income) trong diff"]
+
+
+def test_group3_comments_on_github():
+    from src.contracts.artifacts import RootCauseReport, VersionImpact
+    from src.workers.github_comments import format_comment
+
+    body, summary = format_comment(VersionImpact(task_id="TASK-001", new_version=2, verdict="rework", diff_refs=["D-001"],
+                                                 touched_acs=["AC-001"], code_to_change=["app/tax.py"], reason="Đổi cách tính thuế"))
+    assert summary == "Tài liệu v2: làm lại" and "`app/tax.py`" in body
+    body, summary = format_comment(RootCauseReport(task_id="TASK-001", causes=[{"bug_id": "BUG-001", "file": "app/tax.py", "line": 42,
+                                                   "function": "rate_for", "why": "So sánh < thay vì <= ở biên", "reproduced": True}]))
+    assert "app/tax.py:42" in body and summary == "Nguyên nhân gốc của 1 bug"

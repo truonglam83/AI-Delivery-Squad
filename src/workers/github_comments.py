@@ -9,7 +9,8 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from src.contracts.artifacts import (
-    GateDecision, PostedComment, ReviewResult, SolutionProposal, TestReport, TestRunResult, TestSuite,
+    GateDecision, PostedComment, ReviewResult, RootCauseReport, SolutionProposal, TestReport, TestRunResult, TestSuite,
+    VersionImpact,
 )
 from src.workers.context import WorkerContext
 
@@ -63,7 +64,23 @@ def _suite(v: TestSuite) -> tuple[str, str]:
     return body, f"Test case dạng spec: {len(v.cases)} case"
 
 
-FORMATTERS = {TestSuite: _suite, SolutionProposal: _solution, GateDecision: _decision, ReviewResult: _review,
+def _root_cause(v: RootCauseReport) -> tuple[str, str]:
+    rows = "\n".join(f"- **{c.bug_id}** `{c.file}:{c.line}` ({c.function}): {c.why}"
+                     + (f" Cùng lỗi: {', '.join(c.same_pattern)}." if c.same_pattern else "") for c in v.causes)
+    return f"**Nguyên nhân gốc**\n\n{rows}", f"Nguyên nhân gốc của {len(v.causes)} bug"
+
+
+VERDICT = {"none": "không ảnh hưởng", "minor": "sửa nhỏ", "rework": "làm lại"}
+
+
+def _impact(v: VersionImpact) -> tuple[str, str]:
+    body = (f"**Ảnh hưởng của tài liệu v{v.new_version}: {VERDICT[v.verdict]}**\n\n{v.reason}"
+            + (f"\n\nĐoạn đổi: {', '.join(v.diff_refs)} · AC: {', '.join(v.touched_acs)}" if v.diff_refs else "")
+            + (f"\n\nCode phải đổi: {', '.join(f'`{c}`' for c in v.code_to_change)}" if v.code_to_change else ""))
+    return body, f"Tài liệu v{v.new_version}: {VERDICT[v.verdict]}"
+
+
+FORMATTERS = {RootCauseReport: _root_cause, VersionImpact: _impact, TestSuite: _suite, SolutionProposal: _solution, GateDecision: _decision, ReviewResult: _review,
               TestRunResult: _test_run, TestReport: _report}
 
 

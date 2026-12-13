@@ -1,0 +1,64 @@
+id: update-implementation
+version: 1.0.0
+name: Sửa code khi tài liệu đổi giữa chừng
+description: Khi A5 báo sửa nhỏ hoặc làm lại và Lead đã duyệt hướng mới, sửa phần code bị chạm theo AC mới và chạy toàn bộ test.
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task sau khi cập nhật
+- name: assignment
+  contract: Assignment
+  description: Để viết thư cho reviewer
+- name: version_impact
+  contract: VersionImpact
+  description: Phần code phải đổi
+- name: solution
+  contract: SolutionProposal
+  description: Hướng xử lý mới đã duyệt ở H4
+- name: test_code
+  contract: TestCodeResult
+  description: Test đã cập nhật theo AC mới
+output:
+  contract: ImplementationResult
+  description: Code theo tài liệu bản mới, thư cho reviewer nêu đã đổi gì
+preconditions:
+- H4 duyệt hướng xử lý mới
+steps:
+- id: 1
+  action: Sửa phần code A5 nêu
+- id: 2
+  action: Chạy test theo AC mới và toàn bộ test
+- id: 3
+  action: Viết thư cho reviewer nêu đổi theo tài liệu bản nào
+- id: 4
+  action: Commit lên branch cũ
+rules:
+- coding_standards
+tools:
+- repo.read
+- repo.write
+- repo.run_tests
+- git.commit
+- git.push
+checks:
+- id: SK-UIM-01
+  method: schema
+  severity: blocker
+  description: ImplementationResult hợp lệ, thư đúng format
+- id: SK-UIM-02
+  method: script
+  severity: blocker
+  description: Test theo AC mới pass, AC bị chạm có bằng chứng
+  script: src.checks.code:implementation_follows_new_version
+- id: SK-UIM-03
+  method: script
+  severity: blocker
+  description: Không sửa file test của A6
+  script: src.checks.code:implementation_keeps_tests
+definition_of_done:
+- Code khớp tài liệu bản mới, test xanh
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead
