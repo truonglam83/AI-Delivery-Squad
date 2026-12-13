@@ -57,6 +57,23 @@ def build_server(agent: str, worktree: Path, docs_dir: Path | None = None, githu
             return read
         server.resource(f"squad://{kind}/{{name}}", name=kind, description=store.KINDS[kind][2])(make(kind))
 
+    # ---------------------------------------------------------------- tool đọc tài liệu, agent nào cũng có
+    # Engine tắt tool có sẵn của SDK, nên agent cần một tool để đọc resource squad://...
+    @server.tool(name="squad_doc")
+    def squad_doc(kind: str, name: str = "") -> str:
+        """Đọc tài liệu dự án. kind: rules | knowledge | skills | agents | workflows | index.
+        Để trống name (hoặc kind=index) để xem danh sách."""
+        if kind == "index":
+            return store.index()
+        if kind not in store.KINDS:
+            raise McpToolError(f"kind phải là index hoặc một trong: {', '.join(store.KINDS)}")
+        if not name:
+            return "\n".join(store.names(kind))
+        try:
+            return store.read(kind, name)
+        except ValueError as e:
+            raise McpToolError(str(e)) from e
+
     # ---------------------------------------------------------------- tools (chỉ những tool agent được phép)
     def docs_read(path: str) -> str:
         """Đọc tài liệu đầu vào (docx, xlsx, md, txt) và trả về Markdown."""
