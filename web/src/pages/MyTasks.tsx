@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { Issue, ProjectRun, RunState } from '../api'
+import { ProjectGate } from '../components/ProjectGate'
 import { TaskTable } from '../components/TaskTable'
 import { ago, useIssues, useTick } from '../state/hooks'
 import { ROLE_LABEL, useSession } from '../state/session'
@@ -33,7 +34,7 @@ export function MyTasks() {
   const { me, has, login } = useSession()
   const { ws } = useWs()
   const base = useBase()
-  const { issues, runs, projectRuns } = useIssues()
+  const { issues, runs, projectRuns, reload } = useIssues()
   if (!me) return <p className="muted">Bạn ({login}) không phải thành viên workspace {ws.name}. Đổi người ở thanh trên hoặc thêm thành viên trong cài đặt workspace.</p>
   const open = issues.filter((i) => i.status !== 'Done')
   const waitingMe = open.filter((i) => runs[i.number]?.status === 'waiting' && runs[i.number]?.waitingFor === me.login)
@@ -62,17 +63,25 @@ export function MyTasks() {
               <tr><th>Tài liệu</th><th>Giai đoạn</th><th>Debate</th><th>Cập nhật</th><th></th></tr>
             </thead>
             <tbody>
-              {projectRuns.map((p) => (
-                <tr key={p.id} className={p.waitingFor === me.login ? 'need-me' : ''}>
-                  <td>📄 {p.document}</td>
-                  <td>{STAGE_LABEL[p.stage]}</td>
-                  <td className="muted">{p.debateRound} vòng</td>
-                  <td className="muted small">{ago(p.updatedAt)}</td>
-                  <td>
-                    {p.waitingFor === me.login && <span className="muted small">Duyệt ở graph Dự án (đang làm ở luồng agent/skill)</span>}
-                  </td>
-                </tr>
-              ))}
+              {projectRuns.map((p) => {
+                const mine = p.waitingFor === me.login || (!!p.waitingRole && me.roles.includes(p.waitingRole))
+                return [
+                  <tr key={p.id} className={mine ? 'need-me' : ''}>
+                    <td>📄 {p.document}</td>
+                    <td>{p.gate && !STAGE_LABEL[p.stage] ? p.gate : STAGE_LABEL[p.stage]}</td>
+                    <td className="muted">{p.debateRound} vòng</td>
+                    <td className="muted small">{ago(p.updatedAt)}</td>
+                    <td>{p.gate && !p.draft && mine && <span className="muted small">Đang chờ bạn duyệt</span>}</td>
+                  </tr>,
+                  p.gate && p.draft !== undefined ? (
+                    <tr key={`${p.id}-gate`}>
+                      <td colSpan={5}>
+                        <ProjectGate run={p} onDone={reload} />
+                      </td>
+                    </tr>
+                  ) : null,
+                ]
+              })}
             </tbody>
           </table>
         </section>

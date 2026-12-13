@@ -33,6 +33,9 @@ function workspaceApi(id: string): WorkspaceApi {
     getRun: (n) => req(`${w}/issues/${n}/run`),
     listActiveRuns: () => req(`${w}/runs?active=1`),
     listProjectRuns: () => req(`${w}/project-runs`),
+    getProjectData: (id, key) => req(`${w}/project-runs/${encodeURIComponent(id)}/data/${encodeURIComponent(key)}`),
+    decideProjectGate: (id, gate, decision, actor, comment) =>
+      req(`${w}/project-runs/${encodeURIComponent(id)}/gates/${gate}`, { method: 'POST', body: JSON.stringify({ decision, actor, comment }) }),
     startRun: (n, actor) => req(`${w}/issues/${n}/run`, { method: 'POST', body: JSON.stringify({ actor }) }),
     decideGate: (n, nodeId, decision: GateDecision, actor, comment) =>
       req(`${w}/issues/${n}/gates/${nodeId}`, { method: 'POST', body: JSON.stringify({ decision, actor, comment }) }),

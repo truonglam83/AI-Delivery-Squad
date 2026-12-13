@@ -213,6 +213,17 @@ export interface ProjectRun {
   debateRound: number
   waitingFor?: string
   updatedAt: string
+  /** Các field dưới chỉ có khi chạy với server/ (engine thật). */
+  gate?: string
+  /** Role được duyệt cổng đang chờ (pm ở H1, lead ở H2). */
+  waitingRole?: Role
+  options?: ('approve' | 'change_request' | 'reject')[]
+  /** Bản review A8 soạn sẵn, người sửa rồi Submit. */
+  draft?: string
+  /** Tên kết quả cổng này cho xem, đọc bằng getProjectData. */
+  shows?: string[]
+  spent?: number
+  budget?: number
 }
 
 /* ---------- Workspace (mỗi workspace gắn đúng một repo git) ---------- */
@@ -347,6 +358,10 @@ export interface WorkspaceApi {
   getRun(n: number): Promise<RunState>
   listActiveRuns(): Promise<RunState[]>
   listProjectRuns(): Promise<ProjectRun[]>
+  /** Đọc một kết quả của run dự án (requirements, spec, tasks...). Chỉ có ở server thật. */
+  getProjectData?(runId: string, key: string): Promise<unknown>
+  /** PM duyệt H1, Lead duyệt H2 (và cổng chạm trần chi phí, skill lỗi). Chỉ có ở server thật. */
+  decideProjectGate?(runId: string, gate: string, decision: 'approve' | 'change_request' | 'reject', actor: string, comment?: string): Promise<void>
   /** Bấm Run: dev chạy Dev Agent (Todo/In progress), tester chạy QA Runner (Need test). */
   startRun(n: number, actor: string): Promise<void>
   decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string): Promise<void>

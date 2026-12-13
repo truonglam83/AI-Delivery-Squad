@@ -50,3 +50,22 @@ def test_full_task_through_api(c):
 def test_workflow_export_for_diagram(c):
     wf = c.get(f"{W}/workflows/task").json()
     assert {"dev_run", "g_solution_review", "done"} <= {n["id"] for n in wf["nodes"]}
+
+
+def test_project_gates_on_ui_when_not_auto_approved():
+    c = TestClient(create_app(":memory:", auto_approve_project=False))
+    runs = c.get(f"{W}/project-runs").json()
+    assert len(runs) == 1 and runs[0]["gate"] == "g1_requirements" and runs[0]["waitingRole"] == "pm"
+    assert runs[0]["draft"].startswith("Kết quả:") and "requirements" in runs[0]["shows"]
+    rid = runs[0]["id"]
+    assert c.get(f"{W}/project-runs/{rid}/data/requirements").status_code == 200
+    assert c.get(f"{W}/issues").json() == []
+    # Dev không được duyệt H1; PM gửi Change request quay lại BA sửa
+    assert c.post(f"{W}/project-runs/{rid}/gates/g1_requirements", json={"decision": "approve", "actor": "an"}).status_code == 403
+    assert c.post(f"{W}/project-runs/{rid}/gates/g1_requirements", json={"decision": "reject", "actor": "mai", "comment": "Thiếu AC"}).status_code == 204
+    assert c.get(f"{W}/project-runs").json()[0]["gate"] == "g1_requirements"
+    assert c.post(f"{W}/project-runs/{rid}/gates/g1_requirements", json={"decision": "approve", "actor": "mai"}).status_code == 204
+    assert c.get(f"{W}/project-runs").json()[0]["gate"] == "g1b_plan"
+    assert c.post(f"{W}/project-runs/{rid}/gates/g1b_plan", json={"decision": "approve", "actor": "lan"}).status_code == 204
+    assert c.get(f"{W}/project-runs").json()[0]["stage"] == "issues_created"
+    assert [i["number"] for i in c.get(f"{W}/issues").json()] == [12]

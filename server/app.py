@@ -28,12 +28,23 @@ from src.engine.core import ROOT, Engine
 from src.registry.export import export_workflow
 
 WS_ID = "demo"
-PROJECT_FILE = ROOT / "config" / "project.demo.yaml"
+# Cấu hình bằng biến môi trường (mặc định: demo với agent giả, tự duyệt H1/H2)
+PROJECT_FILE = Path(os.environ.get("ADS_PROJECT_FILE", ROOT / "config" / "project.demo.yaml"))
+RUNNER = os.environ.get("ADS_RUNNER", "fake-happy")            # fake-happy | fake-worker | claude
+AUTO_APPROVE_PROJECT = os.environ.get("ADS_AUTO_APPROVE_PROJECT", "1" if RUNNER.startswith("fake") else "0") == "1"
+DOCS = [p for p in os.environ.get("ADS_DOCS", "").split(",") if p]  # tài liệu đầu vào, mặc định samples/
+BUDGET = float(os.environ["ADS_BUDGET_USD"]) if os.environ.get("ADS_BUDGET_USD") else None
 NAMES = {"mai": "Mai (PM)", "ha": "Hà (BA)", "lan": "Lan (Lead)", "an": "An", "chi": "Chi", "binh": "Bình (Tester)"}
 
 
 class RunBody(BaseModel):
     actor: str
+
+
+class ProjectGateBody(BaseModel):
+    decision: str
+    actor: str
+    comment: str | None = None
 
 
 class GateBody(BaseModel):
@@ -49,8 +60,15 @@ def _now() -> str:
 class Workspace:
     """Workspace demo: giữ engine và map số issue → run task."""
 
-    def __init__(self, db: str | Path):
-        self.engine = Engine(db)
+    def __init__(self, db: str | Path, engine: Engine | None = None, runner: str = RUNNER,
+                 auto_approve_project: bool = AUTO_APPROVE_PROJECT):
+        github = None
+        if os.environ.get("GITHUB_REPO") and os.environ.get("GITHUB_TOKEN"):
+            from src.mcp_gateway.github_rest import GitHubRestClient
+
+            github = GitHubRestClient(os.environ["GITHUB_REPO"], os.environ["GITHUB_TOKEN"])
+        self.engine = engine or Engine(db, github=github, repo_dir=os.environ.get("ADS_REPO_DIR"), default_budget=BUDGET)
+        self.runner, self.auto_approve_project = runner, auto_approve_project
         self.lock = threading.Lock()
         self.project = yaml.safe_load(PROJECT_FILE.read_text(encoding="utf-8"))
         self.created = _now()
@@ -62,8 +80,12 @@ class Workspace:
     # ---------------------------------------------------------------- seed
     def _seed(self) -> None:
         eng = self.engine
-        source = {"paths": [str(p.relative_to(ROOT)) for p in sorted((ROOT / "samples").glob("*")) if p.is_file()]}
-        view = eng.start("project", {"project": self.project, "source": source}, label="Tài liệu tính thuế", runner="fake-happy")
+        paths = DOCS or [str(p.relative_to(ROOT)) for p in sorted((ROOT / "samples").glob("*")) if p.is_file()]
+        label = ", ".join(Path(p).name for p in paths)
+        view = eng.start("project", {"project": self.project, "source": {"paths": paths}}, label=label, runner=self.runner)
+        if not self.auto_approve_project:
+            self.version += 1
+            return  # PM, Lead duyệt H1, H2 trên UI; duyệt xong mới mở issue
         while view.state == "waiting":
             who = {"pm": "mai", "lead": "lan"}.get(view.waiting.get("role"), "mai")
             view = eng.decide(view.run_id, "approve", actor=who, comment="Tự duyệt khi khởi tạo demo")
@@ -82,7 +104,7 @@ class Workspace:
                      "labels": ["status: Todo", "type: task"]}
             assignment = {**base, "task_id": task["id"], "issue_number": number, "developer": dev, "reviewer": reviewer}
             kids.append(eng.start("task", {"project": d["project"], "task": task, "issue": issue, "assignment": assignment,
-                                           "spec": d["spec"]}, label=f"#{number} {task['id']}", parent=view.run_id, runner="fake-happy"))
+                                           "spec": d["spec"]}, label=f"#{number} {task['id']}", parent=view.run_id, runner=self.runner))
         self.version += 1
 
     # ---------------------------------------------------------------- lookup
@@ -132,6 +154,38 @@ class Workspace:
             "loopLimit": self.project.get("max_review_loops", 3),
         }
 
+    def project_run(self, rid: str) -> dict:
+        row = next((r for r in self.engine.runs() if r[0] == rid and r[1] == "project"), None)
+        if not row:
+            raise HTTPException(404, f"Không có run dự án {rid}")
+        v = self.engine.view(rid)
+        w = v.waiting or {}
+        gate = w.get("gate")
+        stage = {"g1_requirements": "g1", "g1b_plan": "g1b"}.get(gate, "issues_created" if v.state == "done" else "debate")
+        rounds = sum(1 for t in v.trace if t.get("node") == "pm_critique" and t.get("event") == "skill")
+        return {"id": rid, "document": row[3], "stage": stage, "debateRound": rounds,
+                "waitingFor": w.get("actor"), "updatedAt": row[5], "state": v.state,
+                "gate": gate, "waitingRole": w.get("role"), "options": w.get("options") or [],
+                "draft": (w.get("draft") or {}).get("text"), "shows": w.get("shows") or [],
+                "spent": round(v.spent, 3), "budget": v.budget,
+                "logs": [t for t in (mapping.run_state(v, self.engine.reg.workflows["project"], 0)["logs"])][-40:]}
+
+    def decide_project(self, rid: str, gate: str, decision: str, actor: str, comment: str) -> None:
+        with self.lock:
+            p = self.project_run(rid)
+            if p["gate"] != gate:
+                raise HTTPException(409, f"Run đang chờ {p['gate']}, không phải {gate}")
+            roles = next((m["roles"] for m in self.members() if m["login"] == actor), [])
+            if p["waitingRole"] and p["waitingRole"] not in roles:
+                raise HTTPException(403, f"Cổng {gate} cần role {p['waitingRole']}, {actor} không có")
+            if decision == "reject" and "reject" not in p["options"]:
+                decision = "change_request"
+            if decision not in p["options"]:
+                raise HTTPException(400, f"Cổng {gate} chỉ nhận {p['options']}")
+            view = self.engine.decide(rid, decision, actor=actor, comment=comment)
+            self.engine.spawn_children(view.run_id)
+            self.version += 1
+
     # ---------------------------------------------------------------- actions
     def _check_waiting(self, n: int, actor: str, gate: str | None = None) -> dict:
         w = self.engine.view(self.run_id(n)).waiting
@@ -163,8 +217,8 @@ class Workspace:
             self.version += 1
 
 
-def create_app(db: str | Path | None = None) -> FastAPI:
-    ws = Workspace(db or os.environ.get("ADS_DB", ROOT / ".runs" / "server.sqlite"))
+def create_app(db: str | Path | None = None, **kw) -> FastAPI:
+    ws = Workspace(db or os.environ.get("ADS_DB", ROOT / ".runs" / "server.sqlite"), **kw)
     app = FastAPI(title="AI Delivery Squad API")
     app.state.ws = ws
 
@@ -243,16 +297,18 @@ def create_app(db: str | Path | None = None) -> FastAPI:
     @app.get("/api/workspaces/{wid}/project-runs")
     def project_runs(wid: str):
         w = _ws(wid)
-        out = []
-        for rid, wf, parent, label, state, created, runner in w.engine.runs():
-            if wf != "project":
-                continue
-            v = w.engine.view(rid)
-            stage = {"g1_requirements": "g1", "g1b_plan": "g1b"}.get((v.waiting or {}).get("gate"), "issues_created" if state == "done" else "debate")
-            rounds = sum(1 for t in v.trace if t.get("node") == "pm_critique" and t.get("event") == "skill")
-            out.append({"id": rid, "document": label, "stage": stage, "debateRound": rounds,
-                        "waitingFor": (v.waiting or {}).get("actor"), "updatedAt": created})
-        return out
+        return [w.project_run(r[0]) for r in w.engine.runs() if r[1] == "project"]
+
+    @app.get("/api/workspaces/{wid}/project-runs/{rid}/data/{key}")
+    def project_data(wid: str, rid: str, key: str):
+        val = _ws(wid).engine.data(rid).get(key)
+        if val is None:
+            raise HTTPException(404, f"Run {rid} chưa có {key}")
+        return val
+
+    @app.post("/api/workspaces/{wid}/project-runs/{rid}/gates/{gate}", status_code=204)
+    def decide_project(wid: str, rid: str, gate: str, body: ProjectGateBody):
+        _ws(wid).decide_project(rid, gate, body.decision, body.actor, body.comment or "")
 
     @app.post("/api/workspaces/{wid}/issues/{n}/run", status_code=204)
     def start_run(wid: str, n: int, body: RunBody):
