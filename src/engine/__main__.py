@@ -20,36 +20,7 @@ from pathlib import Path
 import yaml
 
 from src.engine.core import DEFAULT_DB, ROOT, Engine, RunView
-
-ICON = {"skill": "▸", "gate": "■", "end": "●", "max_visits": "↺", "comment": "  ✉", "status": "  ◆", "start": "○"}
-
-
-def _line(t: dict) -> str | None:
-    ev = t.get("event")
-    if ev == "start":
-        return f"○ bắt đầu workflow {t['workflow']} (runner: {t['runner']})"
-    if ev == "skill":
-        s = f"▸ {t['node']:<20} {t['agent']} · {t['skill']} → {t['writes']}"
-        if t.get("visit", 1) > 1:
-            s += f"  (lần {t['visit']})"
-        for p in t.get("problems") or []:
-            s += f"\n      ⚠ {p}"
-        return s
-    if ev == "gate":
-        who = f" bởi {t['actor']}" if t.get("actor") else ""
-        note = f": {t['comment']}" if t.get("comment") else ""
-        return f"■ {t['node']:<20} {t['decision']}{who}{note}"
-    if ev == "max_visits":
-        return f"↺ {t['node']:<20} vượt số vòng, chuyển tới {t['to']}"
-    if ev == "comment":
-        return f"    ✉ post lên {t['target']} #{t.get('number')}: {t['title']}"
-    if ev == "status":
-        return f"    ◆ issue → {t['status']}"
-    if ev == "end":
-        sp = f", mở workflow {t['spawns']} cho từng issue" if t.get("spawns") else ""
-        return f"● {t['node']:<20} kết thúc: {t['outcome']}{sp}"
-    return None
-
+from src.engine.format import describe as _line
 
 def _print(view: RunView, since: int = 0) -> None:
     print(f"\n=== {view.run_id} · {view.label} · {view.state}" + (f" · issue: {view.status}" if view.status else ""))

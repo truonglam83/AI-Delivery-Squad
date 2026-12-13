@@ -70,3 +70,5 @@ Tài liệu đi kèm:
 3. **Agent team** của Claude Code đang thử nghiệm và chỉ chạy tương tác, nên "team" được mô phỏng bằng GitHub: issue là danh sách việc, comment là hộp thư. **Dynamic agent** là agent dựng lúc chạy từ YAML và được validator kiểm.
 4. Đã chọn **làm engine bước 1 ngay** (đã xong, `python -m src.engine demo`): chạy flow với agent giả (lấy "Đầu ra mẫu" trong SKILL.md) và GitHub giả, có lệnh run/approve/status. Chi tiết các bước ở [ENGINE.md](ENGINE.md).
 5. Chưa chốt: chạy thử đầu tiên ở đâu (đề xuất: repo private riêng với tài liệu mẫu trong `samples/`), model cụ thể cho từng vai, giới hạn chi phí mỗi task, engine chạy ở máy nào.
+6. Tom chọn **làm server nối UI với engine trước** (trước khi gọi Claude thật và trước MCP). Đã có `server/` chạy với agent giả.
+7. MCP: trước mắt chỉ GitHub. Đề xuất dùng MCP chính thức của GitHub cho issue/PR/code, cộng một MCP "project context" tự viết đọc wiki của repo (engine ghi kết quả đã duyệt lên wiki), gắn chung với `server/`. Chưa làm.

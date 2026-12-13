@@ -1,0 +1,14 @@
+# Dự án demo cho server/ với agent giả. Login khớp dữ liệu mẫu trong SKILL.md (an, chi, lan, binh).
+name: Tinh thue TNCN (demo)
+repo: demo-org/tinh-thue
+members:
+  - {login: mai, role: pm}
+  - {login: ha, role: ba}
+  - {login: lan, role: lead}
+  - {login: an, role: dev}
+  - {login: chi, role: dev}
+  - {login: binh, role: tester}
+debate_max_rounds: 3
+max_review_loops: 3
+max_bug_loops: 3
+plan_review_gate: true

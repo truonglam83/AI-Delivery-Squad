@@ -165,7 +165,8 @@ AI-Delivery-Squad/
 │   └── utils/         # rules_loader
 ├── docs/              # DECISIONS, AGENTS_AND_SKILLS, ENGINE, SKILL_SYSTEM, workspace-api
 ├── samples/           # tài liệu mẫu docx, xlsx
-├── web/               # Workspace UI theo role (mock API)
+├── server/            # FastAPI cho Workspace, gọi engine (bản demo, agent giả)
+├── web/               # Workspace UI theo role (mock hoặc http)
 └── tests/
 ```
 
@@ -185,6 +186,7 @@ Xem `.env.example`. Các biến chính: `ORCHESTRATOR_PROVIDER`, `WORKER_PROVIDE
 - [x] Khai báo version tài liệu và change request (workflow `change_request`, `task_doc_change`, worker gắn cờ issue).
 - [x] Bộ skill đầy đủ cho mọi agent (50 skill) kèm check, và vòng cải thiện skill A10, W5, H10.
 - [x] **Engine bước 1**: LangGraph chạy workflow YAML với agent giả, dừng ở cổng, duyệt bằng lệnh. Thử: `python -m src.engine demo`. Xem [docs/ENGINE.md](docs/ENGINE.md).
+- [x] **Server nối Workspace với engine** (agent giả): `uvicorn server.app:app --port 8080` và `VITE_API_MODE=http npm run dev`. Xem mục 6c của [docs/ENGINE.md](docs/ENGINE.md).
 - [ ] Engine bước 2 đến 5: gọi LLM thật, Agent SDK cho agent viết code, GitHub thật, chạy thử trên repo thử.
 - [x] Workspace theo role chạy trên mock API (xem mục 8).
 - [ ] Nối Workspace với engine và GitHub thật.

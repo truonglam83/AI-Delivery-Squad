@@ -148,9 +148,21 @@ Run project duyệt xong H1 và H2 sẽ tự mở một run `task` cho mỗi iss
 
 **Giới hạn của bước 1:** agent giả trả dữ liệu mẫu viết rời cho từng skill nên các check vẫn báo lỗi (ví dụ test case tham chiếu AC không có trong task). Đó là check đang chạy đúng; dữ liệu sẽ khớp khi có LLM thật ở bước 2. Comment `post_to` chỉ ghi vào lịch sử run, chưa post lên GitHub (bước 3). Check có lỗi blocker chưa chạy lại skill (bước 2 thêm, vì agent giả chạy lại cũng ra như cũ).
 
-## 6c. Từ màn hình tới kết quả (khi có `server/`)
+## 6c. Từ màn hình tới kết quả
 
-Phần **server** chưa có (xem đề xuất làm sớm ở bước 6). Hôm nay web chạy bản giả trong trình duyệt (`web/src/api/mock/mockClient.ts`), không gọi engine Python.
+**Đã có `server/` (bản demo với agent giả).** Chạy thử:
+
+```bash
+pip install -r requirements.txt
+uvicorn server.app:app --port 8080                 # lần đầu tự chạy flow dự án, tạo issue #12, #13
+cd web && npm ci && VITE_API_MODE=http npm run dev  # mở http://localhost:5173
+```
+
+Chọn "Đăng nhập với: An", mở issue #12, bấm **Run Dev Agent**: engine Python chạy A5 rồi dừng ở H4. Đổi sang Lan để duyệt, sang Chi để duyệt MR, sang Bình để test. Chạy lại từ đầu: xoá `.runs/server.sqlite`.
+
+![Bấm Run trên UI, engine chạy A5 rồi dừng ở H4 chờ Lan](img/server-demo.png)
+
+Bản demo chưa có: GitHub thật, kết nối git, preview, đổi reviewer. Flow dự án (H1, H2) tự duyệt khi khởi tạo vì UI chưa có màn duyệt cho PM, Lead ở tầng dự án. `web` ở chế độ `mock` (mặc định) vẫn chạy bản giả trong trình duyệt như cũ.
 
 ```mermaid
 sequenceDiagram
