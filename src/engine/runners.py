@@ -17,7 +17,7 @@ from src.registry.specs import AgentSpec, SkillSpec
 class SkillRunner(Protocol):
     name: str
 
-    def run(self, agent: AgentSpec, skill: SkillSpec, inputs: dict[str, BaseModel]) -> BaseModel: ...
+    def run(self, agent: AgentSpec, skill: SkillSpec, inputs: dict[str, BaseModel], feedback: list[str] | None = None) -> BaseModel: ...
 
 
 class FakeSkillRunner:
@@ -29,7 +29,7 @@ class FakeSkillRunner:
         # overrides: skill_id → hàm nhận dict đầu ra mẫu, trả dict mới (ví dụ HAPPY_PATH)
         self.overrides = overrides or {}
 
-    def run(self, agent: AgentSpec, skill: SkillSpec, inputs: dict[str, BaseModel]) -> BaseModel:
+    def run(self, agent: AgentSpec, skill: SkillSpec, inputs: dict[str, BaseModel], feedback: list[str] | None = None) -> BaseModel:
         out = sample_output(skill.id, skill.output.contract)
         # Mẫu viết cho một task cụ thể: đổi task_id cho khớp task đang chạy để check không báo sai
         task = inputs.get("task")
@@ -56,3 +56,22 @@ def _review_pass(d: dict) -> dict:
 
 # Đường "suôn sẻ": PM và BA đồng thuận ngay, AI review đạt, để demo đi tới Done.
 HAPPY_PATH = {"critique-requirements": _debate_agree, "review-pull-request": _review_pass}
+
+
+class MixedRunner:
+    """Skill llm gọi runner thật (Claude); skill deterministic tạm dùng agent giả cho tới khi có worker thật (GitHub)."""
+
+    retries_help = True
+
+    def __init__(self, llm, fallback: FakeSkillRunner | None = None):
+        self.llm, self.fallback = llm, fallback or FakeSkillRunner()
+        self.name = f"{llm.name}+fake-worker"
+        self.last_usage = None
+
+    def run(self, agent, skill, inputs, feedback=None):
+        if skill.kind == "llm":
+            out = self.llm.run(agent, skill, inputs, feedback)
+            self.last_usage = getattr(self.llm, "last_usage", None)
+            return out
+        self.last_usage = None
+        return self.fallback.run(agent, skill, inputs, feedback)

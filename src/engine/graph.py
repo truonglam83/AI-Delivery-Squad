@@ -35,6 +35,9 @@ class RunState(TypedDict, total=False):
     outcome: str                        # success | blocked khi tới node end
     spawns: str
     next: str
+    budget: float                       # trần chi phí USD của run (None = không giới hạn)
+    failure: dict | None                # skill lỗi hết lượt, chờ người quyết chạy lại hay dừng
+    spent: Annotated[float, operator.add]
 
 
 class EngineError(RuntimeError):
@@ -137,23 +140,87 @@ class GraphBuilder:
                         "trace": [{"event": "max_visits", "node": node.id, "to": jump, "at": _now()}]}
             data = state.get("data") or {}
             agent, skill = self.reg.agents[node.agent], self.reg.skills[node.skill]
+            guard = self._failure_guard(node, state) or self._budget_guard(node, state)
+            if guard is not None:
+                return guard
             inputs = self._inputs(node, data)
-            output = self.runner.run(agent, skill, inputs)
-            problems = self._checks(skill.id, output, inputs)
+            attempts = skill.failure.max_attempts if getattr(self.runner, "retries_help", False) else 1
+            usage = {"input_tokens": 0, "output_tokens": 0, "cache_read": 0, "cost_usd": 0.0, "calls": 0, "model": ""}
+            feedback, output, problems = None, None, []
+            for attempt in range(1, attempts + 1):
+                try:
+                    output = self.runner.run(agent, skill, inputs, feedback)
+                except Exception as e:
+                    self._add_usage(usage)
+                    return self._failed(node, skill, n, str(e), usage)
+                self._add_usage(usage)
+                problems = self._checks(skill.id, output, inputs)
+                blockers = [p for p in problems if "(blocker)" in p]
+                if not blockers or attempt == attempts:
+                    break
+                feedback = blockers
+            exhausted = any("(blocker)" in p for p in problems) and attempts > 1
             trace = [{"event": "skill", "node": node.id, "agent": agent.name, "skill": skill.id,
-                      "runner": self.runner.name, "writes": node.writes, "visit": n,
-                      "problems": problems, "at": _now()}]
+                      "runner": self.runner.name, "writes": node.writes, "visit": n, "attempts": attempt,
+                      "problems": problems, "exhausted": exhausted, "usage": usage, "at": _now()}]
             posted = self._post(node, output, data)
             if posted:
                 trace.append(posted)
             nxt = self._route(node, getattr(output, node.route.field)) if node.route else node.next
+            if exhausted and skill.failure.on_exhausted == "escalate" and "escalate" in self.nodes:
+                nxt = "escalate"
+                trace.append({"event": "escalate", "node": node.id, "reason": "hết lượt chạy lại, check vẫn chặn"})
             upd: dict = {"data": {node.writes: output.model_dump(mode="json")}, "visits": {node.id: n},
-                         "trace": trace, "next": nxt}
+                         "trace": trace, "next": nxt, "spent": usage["cost_usd"]}
             if node.sets_status:
                 upd["status"] = node.sets_status
                 trace.append({"event": "status", "node": node.id, "status": node.sets_status})
             return upd
         return run
+
+    def _add_usage(self, usage: dict) -> None:
+        u = getattr(self.runner, "last_usage", None)
+        if not u:
+            return
+        for k in ("input_tokens", "output_tokens", "cache_read", "cost_usd", "calls"):
+            usage[k] += getattr(u, k, 0)
+        usage["model"] = getattr(u, "model", "") or usage["model"]
+
+    def _failed(self, node: Node, skill, n: int, error: str, usage: dict) -> dict:
+        trace = [{"event": "failed", "node": node.id, "skill": skill.id, "error": error[:500], "usage": usage, "at": _now()}]
+        if skill.failure.on_exhausted == "escalate" and "escalate" in self.nodes:
+            return {"visits": {node.id: n}, "trace": trace, "next": "escalate", "spent": usage["cost_usd"]}
+        # Không có H9 trong workflow: quay lại chính node này, lần vào sau sẽ dừng hỏi người trước khi gọi LLM
+        return {"trace": trace, "failure": {"node": node.id, "error": error[:1000]}, "next": node.id, "spent": usage["cost_usd"]}
+
+    def _failure_guard(self, node: Node, state: RunState) -> dict | None:
+        f = state.get("failure")
+        if not f or f.get("node") != node.id:
+            return None
+        resp = interrupt({"gate": "skill_failed", "mode": "approval", "role": "lead", "actor": None,
+                          "options": ["approve", "reject"], "shows": [],
+                          "draft": {"text": f"Bước {node.id} lỗi: {f['error']}\nApprove để chạy lại, Reject để dừng run."}}) or {}
+        ev = {"event": "gate", "node": "skill_failed", "mode": "approval", "decision": resp.get("decision"),
+              "actor": resp.get("actor"), "comment": resp.get("comment", ""), "at": _now()}
+        if resp.get("decision") != "approve":
+            return {"trace": [ev], "outcome": "blocked", "next": END, "failure": None}
+        return {"trace": [ev], "failure": None, "next": node.id}
+
+    def _budget_guard(self, node: Node, state: RunState) -> dict | None:
+        """Chạm trần chi phí: dừng chờ người quyết cho chạy tiếp (nâng trần) hay dừng run."""
+        budget, spent = state.get("budget"), state.get("spent") or 0.0
+        if not budget or spent < budget:
+            return None
+        resp = interrupt({"gate": "budget_limit", "mode": "approval", "role": "lead", "actor": None,
+                          "options": ["approve", "reject"], "shows": [],
+                          "draft": {"text": f"Run đã tiêu {spent:.2f} USD, chạm trần {budget:.2f} USD trước bước {node.id}."}})
+        resp = resp or {}
+        ev = {"event": "gate", "node": "budget_limit", "mode": "approval", "decision": resp.get("decision"),
+              "actor": resp.get("actor"), "comment": f"đã tiêu {spent:.2f}/{budget:.2f} USD", "at": _now()}
+        if resp.get("decision") != "approve":
+            return {"trace": [ev], "outcome": "blocked", "next": END}
+        # Cho chạy tiếp: nâng trần thêm đúng mức ban đầu; node này chạy lại từ đầu
+        return {"trace": [ev], "budget": spent + budget, "next": node.id}
 
     def _gate_node(self, node: Node):
         def run(state: RunState) -> dict:

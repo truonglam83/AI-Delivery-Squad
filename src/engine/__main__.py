@@ -23,7 +23,8 @@ from src.engine.core import DEFAULT_DB, ROOT, Engine, RunView
 from src.engine.format import describe as _line
 
 def _print(view: RunView, since: int = 0) -> None:
-    print(f"\n=== {view.run_id} · {view.label} · {view.state}" + (f" · issue: {view.status}" if view.status else ""))
+    cost = f" · đã tiêu {view.spent:.2f}" + (f"/{view.budget:.2f}" if view.budget else "") + " USD" if view.spent or view.budget else ""
+    print(f"\n=== {view.run_id} · {view.label} · {view.state}" + (f" · issue: {view.status}" if view.status else "") + cost)
     for t in view.trace[since:]:
         s = _line(t)
         if s:
@@ -59,7 +60,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("start")
     s.add_argument("workflow")
     s.add_argument("--input", action="append", default=[], metavar="key=file")
-    s.add_argument("--runner", default="fake")
+    s.add_argument("--runner", default="fake", help="fake | fake-happy | claude (gọi Claude thật, tốn tiền)")
+    s.add_argument("--budget", type=float, default=None, help="trần chi phí USD cho run, chạm trần thì dừng chờ duyệt")
     sub.add_parser("runs")
     st = sub.add_parser("status")
     st.add_argument("run_id")
@@ -69,10 +71,40 @@ def main(argv: list[str] | None = None) -> int:
     dc.add_argument("decision", choices=["approve", "change_request", "reject", "run"])
     dc.add_argument("--actor", default=None)
     dc.add_argument("--comment", default="")
+    es = sub.add_parser("estimate", help="ước tính token và chi phí trước khi chạy thật")
+    es.add_argument("--docs", nargs="*", help="tài liệu thật để đếm đúng phần lớn nhất")
+    es.add_argument("--tasks", type=int, default=3, help="số task dự kiến (nhân chi phí flow task)")
+    es.add_argument("--loops", type=float, default=1.5, help="hệ số vòng sửa trung bình cho flow task")
+    es.add_argument("--api", action="store_true", help="đếm input bằng API count_tokens (miễn phí, cần key)")
     sh = sub.add_parser("show")
     sh.add_argument("run_id")
     sh.add_argument("key")
     a = ap.parse_args(argv)
+
+    if a.cmd == "estimate":
+        from src.engine.estimate import estimate, render
+        from src.registry.loader import load_registry
+
+        reg, _ = load_registry(ROOT)
+        client = None
+        if a.api:
+            import anthropic
+
+            client = anthropic.Anthropic()
+        bundle = None
+        if a.docs:
+            from src.contracts.artifacts import DocumentSource
+            from src.workers.ingest import run as ingest
+
+            bundle = ingest({"source": DocumentSource(paths=a.docs)})
+        p = estimate(reg, "project", client, bundle)
+        t = estimate(reg, "task", client, None, loops=a.loops)
+        print(render(p, "flow dự án (một lần)"))
+        print()
+        print(render(t, f"flow task (mỗi task, hệ số vòng {a.loops})"))
+        total = sum(r.cost_usd for r in p) + a.tasks * sum(r.cost_usd for r in t)
+        print(f"\n≈ Tổng cho 1 lần chạy với {a.tasks} task: {total:.2f} USD (chưa gồm agent viết code bằng Agent SDK ở bước 5)")
+        return 0
 
     eng = Engine(a.db)
     if a.cmd == "demo":
@@ -86,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         for item in a.input:
             k, _, f = item.partition("=")
             inputs[k] = _load(f)
-        view = eng.start(a.workflow, inputs, runner=a.runner)
+        view = eng.start(a.workflow, inputs, runner=a.runner, budget_usd=a.budget)
         _print(view)
         _after(eng, view)
     elif a.cmd == "runs":

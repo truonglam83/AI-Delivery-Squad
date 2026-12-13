@@ -37,16 +37,21 @@ class RunView:
     trace: list
     data_keys: list[str]
     spawns: str | None
+    spent: float = 0.0
+    budget: float | None = None
 
 
 class Engine:
-    def __init__(self, db: Path | str = DEFAULT_DB, runners: dict[str, SkillRunner] | None = None):
+    def __init__(self, db: Path | str = DEFAULT_DB, runners: dict[str, SkillRunner] | None = None,
+                 default_budget: float | None = None, llm_client=None):
         self.reg, issues = load_registry(ROOT)
         errors = [i for i in issues if i.level == "error"]
         if errors:
             raise RuntimeError("Registry lỗi, chạy `python -m src.registry validate`: " + errors[0].message)
         # Tên runner → người chạy skill. Bước 2 sẽ thêm "llm".
         self.runners = runners or {"fake": FakeSkillRunner(), "fake-happy": FakeSkillRunner(HAPPY_PATH)}
+        self.default_budget = default_budget
+        self.llm_client = llm_client  # client giả cho test; None = anthropic.Anthropic() khi cần
         if str(db) != ":memory:":
             Path(db).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(str(db), check_same_thread=False)
@@ -59,11 +64,21 @@ class Engine:
     def _graph(self, wf_id: str, runner: str):
         key = (wf_id, runner)
         if key not in self._graphs:
-            if runner not in self.runners:
-                raise KeyError(f"Không có runner {runner}; có: {sorted(self.runners)}")
+            self._ensure_runner(runner)
             wf = self.reg.workflows[wf_id]
             self._graphs[key] = GraphBuilder(self.reg, wf, self.runners[runner]).build(self.saver)
         return self._graphs[key]
+
+    def _ensure_runner(self, runner: str) -> None:
+        if runner in self.runners:
+            return
+        if runner == "claude":
+            from src.engine.llm import ClaudeSkillRunner
+            from src.engine.runners import MixedRunner
+
+            self.runners["claude"] = MixedRunner(ClaudeSkillRunner(self.reg, client=self.llm_client))
+            return
+        raise KeyError(f"Không có runner {runner}; có: {sorted(self.runners) + ['claude']}")
 
     def _graph_of(self, run_id: str):
         row = self.conn.execute("SELECT workflow, runner FROM runs WHERE run_id=?", (run_id,)).fetchone()
@@ -94,7 +109,7 @@ class Engine:
 
     # ------------------------------------------------------------ public
     def start(self, wf_id: str, inputs: dict[str, BaseModel | dict], label: str = "", parent: str | None = None,
-              runner: str = "fake") -> RunView:
+              runner: str = "fake", budget_usd: float | None = None) -> RunView:
         wf = self.reg.workflows[wf_id]
         missing = set(wf.inputs) - set(inputs)
         if missing:
@@ -104,14 +119,15 @@ class Engine:
             model = contract(wf.state[k])
             data[k] = (v if isinstance(v, BaseModel) else model.model_validate(v)).model_dump(mode="json")
         run_id = f"{wf_id}-{uuid.uuid4().hex[:6]}"
-        if runner not in self.runners:
-            raise KeyError(f"Không có runner {runner}; có: {sorted(self.runners)}")
+        self._ensure_runner(runner)
         self.conn.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?)",
                           (run_id, wf_id, parent, label or wf_id, "running", datetime.now(timezone.utc).isoformat(), runner))
         self.conn.commit()
         init = {"data": data, "visits": {}, "trace": [{"event": "start", "workflow": wf_id, "runner": runner}]}
         if wf.initial_status:
             init["status"] = wf.initial_status
+        if budget_usd or self.default_budget:
+            init["budget"] = budget_usd or self.default_budget
         return self._advance(run_id, init)
 
     def decide(self, run_id: str, decision: str | None = None, actor: str = "human", comment: str = "") -> RunView:
@@ -138,7 +154,8 @@ class Engine:
         else:
             state = "running"
         return RunView(rid, wf_id, parent, label, state, waiting, v.get("status"),
-                       v.get("trace") or [], sorted((v.get("data") or {}).keys()), v.get("spawns"))
+                       v.get("trace") or [], sorted((v.get("data") or {}).keys()), v.get("spawns"),
+                       v.get("spent") or 0.0, v.get("budget"))
 
     def data(self, run_id: str) -> dict:
         return (self._graph_of(run_id).get_state(self._cfg(run_id)).values or {}).get("data") or {}
