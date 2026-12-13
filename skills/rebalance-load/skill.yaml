@@ -1,0 +1,49 @@
+id: rebalance-load
+version: 1.0.0
+name: Cân lại tải khi có người nghỉ hoặc quá tải
+description: Khi có dev nghỉ hoặc giữ quá ngưỡng point, đề xuất chuyển task Todo sang dev ít tải hơn, giữ reviewer khác người code. Chỉ đề xuất, Lead duyệt mới áp dụng.
+kind: deterministic
+implementation: src.workers.assign:run_rebalance
+inputs:
+- name: project
+  contract: ProjectConfig
+  description: Thành viên và role
+- name: tasks
+  contract: TaskPlan
+  description: Task kèm point
+- name: assignments
+  contract: AssignmentPlan
+  description: Phân công hiện tại
+- name: snapshot
+  contract: LoadSnapshot
+  description: Ai nghỉ, trạng thái từng task, ngưỡng point
+output:
+  contract: RebalanceProposal
+  description: Các task đề xuất chuyển, tải trước và sau, việc cần Lead quyết
+steps:
+- id: 1
+  action: Tính tải từng dev bằng tổng point task chưa Done
+- id: 2
+  action: 'Dev nghỉ: chuyển mọi task Todo cho dev ít tải nhất, khác reviewer; task đang làm dở đưa vào danh sách Lead quyết'
+- id: 3
+  action: 'Dev quá ngưỡng: chuyển task Todo nhỏ trước, người nhận không được vượt ngưỡng'
+- id: 4
+  action: Ghi tóm tắt; không gán lại trên GitHub
+tools:
+- github.read_issue
+checks:
+- id: SK-RBL-01
+  method: schema
+  severity: blocker
+  description: RebalanceProposal hợp lệ, không chuyển cho chính người đang giữ
+- id: SK-RBL-02
+  method: script
+  severity: blocker
+  description: Chỉ chuyển task Todo, người nhận không nghỉ và khác reviewer
+  script: src.checks.assignment:rebalance_valid
+definition_of_done:
+- Lead đọc đề xuất và duyệt hoặc sửa được trong một lượt
+failure:
+  max_attempts: 1
+  on_exhausted: escalate
+  escalate_to: lead

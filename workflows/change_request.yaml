@@ -16,6 +16,7 @@ state:
   cr_decision: GateDecision
   requirements_update: RequirementsUpdate
   design_update: DesignUpdate
+  issue_sync: IssueSyncResult
 inputs: [project, source, baseline, requirements, spec, tasks, issues]
 start: ingest
 nodes:
@@ -73,6 +74,15 @@ nodes:
     skill: update-design
     bind: {requirements_update: requirements_update, spec: spec, tasks: tasks, issues: issues}
     writes: design_update
+    next: flag_issues
+
+  # W2: Todo cập nhật mô tả, đang làm gắn doc-changed, Done tạo issue change request mới
+  - id: flag_issues
+    type: skill
+    agent: github_sync
+    skill: flag-affected-issues
+    bind: {change_request: change_request, design_update: design_update, issues: issues}
+    writes: issue_sync
     next: done
 
   - id: done

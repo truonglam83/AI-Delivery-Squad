@@ -1,0 +1,51 @@
+id: flag-affected-issues
+version: 1.0.0
+name: Báo issue bị ảnh hưởng khi tài liệu đổi
+description: 'Sau khi H1 duyệt change request, cập nhật từng issue bị ảnh hưởng theo trạng thái: Todo thì comment mô tả mới, đang làm thì gắn label doc-changed, Done thì tạo issue change request mới.'
+kind: deterministic
+implementation: src.workers.github_ops:flag_affected_issues
+inputs:
+- name: change_request
+  contract: ChangeRequest
+  description: Change request đã được H1 duyệt
+- name: design_update
+  contract: DesignUpdate
+  description: Thiết kế và task sau khi sửa
+- name: issues
+  contract: IssueSet
+  description: Issue hiện có, để tìm số issue của task bị huỷ
+output:
+  contract: IssueSyncResult
+  description: Issue đã comment, gắn label hoặc tạo mới
+preconditions:
+- Cổng H1 duyệt change request là Approve
+steps:
+- id: 1
+  action: 'Issue Todo: comment phần thay đổi và mô tả task mới'
+- id: 2
+  action: 'Issue đang làm: gắn label doc-changed và comment, A5 đề xuất lại hướng xử lý'
+- id: 3
+  action: 'Issue Done: không mở lại, tạo issue change request mới link tới issue cũ và comment số issue mới lên issue cũ'
+- id: 4
+  action: 'Task bị bỏ: comment đề xuất huỷ để Lead đóng; task thêm mới: tạo issue Todo'
+tools:
+- github.comment
+- github.update_labels
+- github.create_issue
+checks:
+- id: SK-FLAG-01
+  method: schema
+  severity: blocker
+  description: IssueSyncResult hợp lệ; chỉ task Done mới có issue change request mới
+- id: SK-FLAG-02
+  method: script
+  severity: blocker
+  description: Mọi issue trong change request đều được xử lý đúng hành động
+  script: src.checks.change:every_affected_issue_synced
+definition_of_done:
+- Mọi issue bị ảnh hưởng có comment trên GitHub
+- Không issue Done nào bị mở lại
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: pm

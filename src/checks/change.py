@@ -92,3 +92,10 @@ def design_update_handles_every_story(output: DesignUpdate, inputs: dict) -> lis
             continue
         errs.append(f"{c.story_id} ({c.kind}) chưa có hành động với task")
     return errs
+
+
+def every_affected_issue_synced(output, inputs) -> list[str]:
+    """W2: mỗi issue trong change request được xử lý đúng hành động đã duyệt."""
+    done = {(s.issue_number, s.action) for s in output.synced}
+    return [f"#{a.issue_number} ({a.task_id}) chưa được {a.action}"
+            for a in inputs["change_request"].affected_issues if (a.issue_number, a.action) not in done]

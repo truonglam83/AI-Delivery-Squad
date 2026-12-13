@@ -904,6 +904,64 @@ class DesignUpdate(Contract):
     change_request_tasks: list[Task] = Field(default=[], description="Task mới thay cho task đã Done")
 
 
+# ---------------------------------------------------------------- nhóm 2: W2 đồng bộ issue, W3 cân tải
+
+
+class SyncedIssue(Contract):
+    issue_number: int = Field(ge=1)
+    task_id: str = Field(pattern=TASK_ID)
+    action: Literal["update_todo", "flag_in_progress", "new_change_request", "cancel"]
+    comment_url: str
+    new_issue_number: int | None = Field(default=None, ge=1, description="Issue change request mới, chỉ khi task cũ đã Done")
+
+    @model_validator(mode="after")
+    def _cr_has_new_issue(self) -> "SyncedIssue":
+        if (self.action == "new_change_request") != (self.new_issue_number is not None):
+            raise ValueError(f"#{self.issue_number}: chỉ change request cho task Done mới có issue mới")
+        return self
+
+
+class IssueSyncResult(Contract):
+    """W2 flag-affected-issues: issue đã cập nhật theo change request, không bao giờ mở lại issue Done."""
+
+    new_version: int = Field(ge=2)
+    synced: list[SyncedIssue] = []
+    created: list[PublishedIssue] = Field(default=[], description="Issue mới cho task thêm vào và task change request")
+
+
+class LoadSnapshot(Contract):
+    """Đầu vào W3 rebalance-load: ai nghỉ, task đang ở trạng thái nào."""
+
+    absent: list[str] = []
+    statuses: dict[str, str] = Field(description="task_id -> trạng thái: todo, in_progress, in_review, need_test, done")
+    max_points: int = Field(default=13, ge=1, description="Ngưỡng point đang giữ, vượt là quá tải")
+
+
+class LoadMove(Contract):
+    task_id: str = Field(pattern=TASK_ID)
+    issue_number: int = Field(ge=1)
+    from_dev: str
+    to_dev: str
+    points: int = Field(ge=1)
+    reason: Literal["absent", "overload"]
+
+    @model_validator(mode="after")
+    def _different(self) -> "LoadMove":
+        if self.from_dev == self.to_dev:
+            raise ValueError(f"{self.task_id}: chuyển cho chính người đang giữ")
+        return self
+
+
+class RebalanceProposal(Contract):
+    """W3 rebalance-load: đề xuất chuyển task Todo cho Lead duyệt, tool không tự áp dụng."""
+
+    moves: list[LoadMove] = []
+    load_before: dict[str, int]
+    load_after: dict[str, int]
+    needs_lead: list[str] = Field(default=[], description="Task không tự chuyển được (đang làm dở hoặc hết người nhận), Lead quyết")
+    summary: str = Field(min_length=10)
+
+
 CONTRACTS: dict[str, type[Contract]] = {
     cls.__name__: cls
     for cls in [
@@ -913,5 +971,6 @@ CONTRACTS: dict[str, type[Contract]] = {
         BusinessRuleSet, ClientQuestionList, DataDictionary, ReleasePlan, DocumentDiff, ChangeRequest,
         RequirementsUpdate, DataModel, ApiContract, DesignUpdate, BugIssueSet, ImplementationResult,
         PullRequestRef, ReviewResult, MergeResult, CloseResult, SolutionProposal, TestCodeResult,
+        IssueSyncResult, LoadSnapshot, RebalanceProposal,
     ]
 }

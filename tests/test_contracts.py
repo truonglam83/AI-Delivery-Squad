@@ -365,3 +365,68 @@ def test_group1_contracts_and_checks():
                        affected_issues=[{"issue_number": 99, "task_id": "TASK-001", "status": "todo", "action": "update_todo"}])
     errs = change.change_request_maps_every_change(cr, {"diff": d, "issues": IssueSet(issues=[PublishedIssue(task_id="TASK-001", number=1, url="u")])})
     assert any("D-002" in e for e in errs) and any("#99" in e for e in errs)
+
+
+class SyncGitHub:
+    def __init__(self):
+        self.calls, self.next = [], 30
+
+    def comment(self, number, body):
+        self.calls.append(("comment", number, body))
+        return f"https://example/issues/{number}#c"
+
+    def add_labels(self, number, labels):
+        self.calls.append(("labels", number, labels))
+
+    def create_issue(self, title, body, labels):
+        self.next += 1
+        self.calls.append(("create", self.next, title, body, labels))
+        return self.next, f"https://example/issues/{self.next}"
+
+
+def test_flag_affected_issues_by_status_never_reopens_done():
+    from src.checks.change import every_affected_issue_synced
+    from src.contracts.artifacts import ChangeRequest, DesignUpdate, IssueSet, PublishedIssue, Task
+
+    cr = ChangeRequest(base_version=1, new_version=2, rework_points=5, summary="Đổi bậc thuế và bỏ xuất PDF",
+                       requirement_changes=[{"req_id": "REQ-002", "kind": "modify", "before": "5 triệu", "after": "10 triệu", "doc_refs": ["D-001"]}],
+                       affected_issues=[{"issue_number": 10, "task_id": "TASK-001", "status": "todo", "action": "update_todo", "story_ids": ["US-001"]},
+                                        {"issue_number": 11, "task_id": "TASK-002", "status": "in_progress", "action": "flag_in_progress", "story_ids": ["US-001"]},
+                                        {"issue_number": 12, "task_id": "TASK-003", "status": "done", "action": "new_change_request", "story_ids": ["US-002"]}])
+    task = lambda i, s: {"id": f"TASK-{i:03d}", "title": "Cập nhật bậc thuế", "description": "Đổi ngưỡng bậc 1 lên 10 triệu",
+                         "story_ids": [s], "ac_ids": ["AC-001"], "estimate_points": 2, "definition_of_done": ["Test pass"]}
+    du = DesignUpdate.model_construct(spec=None, tasks_add=[], tasks_modify=[Task(**task(1, "US-001"))],
+                                      tasks_cancel=["TASK-004"], flag_in_progress=["TASK-002"],
+                                      change_request_tasks=[Task(**task(11, "US-002"))])
+    issues = IssueSet(issues=[PublishedIssue(task_id=f"TASK-{i:03d}", number=9 + i, url="u") for i in range(1, 5)])
+    gh = SyncGitHub()
+    inputs = {"change_request": cr, "design_update": du, "issues": issues}
+    out = github_ops.flag_affected_issues(inputs, WorkerContext(github=gh))
+    assert [s.action for s in out.synced] == ["update_todo", "flag_in_progress", "new_change_request", "cancel"]
+    assert ("labels", 11, ["doc-changed"]) in gh.calls
+    created = [c for c in gh.calls if c[0] == "create"]
+    assert len(created) == 1 and "change-request" in created[0][4] and "#12" in created[0][3]
+    assert out.synced[2].new_issue_number == 31 and "Mô tả mới" in gh.calls[0][2]
+    assert every_affected_issue_synced(out, inputs) == []
+
+
+def test_rebalance_moves_only_todo_and_keeps_four_eyes():
+    from src.checks.assignment import rebalance_valid
+    from src.contracts.artifacts import AssignmentPlan, LoadSnapshot
+    from src.workers.assign import rebalance
+
+    proj = project(devs=("an", "binh", "chi"))
+    plan = TaskPlan(tasks=[{"id": f"TASK-00{i}", "title": f"Task số {i}", "description": "mô tả đủ dài",
+                            "story_ids": ["US-001"], "ac_ids": ["AC-001"], "estimate_points": p, "definition_of_done": ["xong"]}
+                           for i, p in [(1, 5), (2, 3), (3, 2), (4, 8)]])
+    asg = AssignmentPlan(load_points={}, assignments=[
+        {"task_id": "TASK-001", "issue_number": 1, "developer": "an", "tester": "t", "reviewer": "binh", "lead": "lan"},
+        {"task_id": "TASK-002", "issue_number": 2, "developer": "an", "tester": "t", "reviewer": "chi", "lead": "lan"},
+        {"task_id": "TASK-003", "issue_number": 3, "developer": "an", "tester": "t", "reviewer": "binh", "lead": "lan"},
+        {"task_id": "TASK-004", "issue_number": 4, "developer": "binh", "tester": "t", "reviewer": "an", "lead": "lan"}])
+    snap = LoadSnapshot(absent=["an"], statuses={"TASK-001": "todo", "TASK-002": "in_progress", "TASK-003": "todo", "TASK-004": "in_progress"})
+    out = rebalance(proj, plan, asg, snap)
+    assert {m.task_id: m.to_dev for m in out.moves} == {"TASK-001": "chi", "TASK-003": "chi"}
+    assert any("TASK-002" in x for x in out.needs_lead)
+    assert out.load_before["an"] == 10 and out.load_after["an"] == 3
+    assert rebalance_valid(out, {"snapshot": snap, "assignments": asg}) == []

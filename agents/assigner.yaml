@@ -1,9 +1,9 @@
 id: assigner
 name: W3 Assigner
 kind: worker
-persona: Worker chia việc theo tải và add reviewer vào MR sau khi AI review đạt, không dùng LLM.
+persona: Worker chia việc theo tải (dev, tester, reviewer, lead) và đề xuất cân lại tải khi có người nghỉ, không dùng LLM.
 model: none
 access: write
 triggered_by: system
-skills: [assign-work]
-tools_allowed: [github.assign, github.read_pr]
+skills: [assign-work, rebalance-load]
+tools_allowed: [github.assign, github.read_pr, github.read_issue]
