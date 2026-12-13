@@ -72,3 +72,18 @@ def test_cli_refuses_claude_without_budget(capsys, tmp_path):
     from src.engine.__main__ import main
 
     assert main(["--db", str(tmp_path / "x.sqlite"), "start", "project", "--runner", "claude"]) == 2
+
+
+def test_server_mode_skips_cli_github_checks():
+    env = {"GITHUB_CLIENT_ID": "cid", "GITHUB_CLIENT_SECRET": "sec", "ADS_BUDGET_USD": "10", "ADS_RUNNER": "claude"}
+    checks = preflight(env, run=lambda cmd: "git version 2.40")
+    names = {c.name: c for c in checks}
+    assert "GitHub: repo và token" not in names and "Repo local (ADS_REPO_DIR)" not in names
+    assert names["GitHub OAuth App"].status == OK
+    assert names["git"].status == OK
+    assert not any(c.status == FAIL for c in checks if c.name in ("GitHub OAuth App", "git", "Trần chi phí (ADS_BUDGET_USD)"))
+
+
+def test_server_mode_needs_secret():
+    checks = preflight({"GITHUB_CLIENT_ID": "cid"}, run=lambda cmd: "git version 2")
+    assert {c.name: c for c in checks}["GitHub OAuth App"].status == FAIL

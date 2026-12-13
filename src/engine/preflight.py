@@ -75,6 +75,20 @@ def _github(env: dict, gh_get: Callable | None) -> list[Check]:
     return out
 
 
+def _server_mode(env: dict, run: Callable) -> list[Check]:
+    """Chạy qua web (đăng nhập GitHub): repo, token và clone lấy theo từng workspace, không cần GITHUB_*."""
+    out = [Check("Chế độ", OK, "server + đăng nhập GitHub: repo và token lấy theo workspace")]
+    secret = env.get("GITHUB_CLIENT_SECRET")
+    out.append(Check("GitHub OAuth App", OK if secret else FAIL,
+                     env["GITHUB_CLIENT_ID"] if secret else "thiếu GITHUB_CLIENT_SECRET"))
+    url = env.get("ADS_PUBLIC_URL")
+    out.append(Check("Địa chỉ server (ADS_PUBLIC_URL)", OK if url else WARN,
+                     url or "chưa đặt; dùng http://localhost:5173 (chỉ đúng khi chạy trên máy anh)"))
+    git = run(["git", "--version"])
+    out.append(Check("git", OK if git else FAIL, (git or "").strip() or "không thấy git; server cần git để clone repo"))
+    return out
+
+
 def _repo_dir(env: dict, run: Callable) -> Check:
     d = env.get("ADS_REPO_DIR")
     if not d:
@@ -161,11 +175,15 @@ def preflight(env: dict | None = None, *, online: bool = False, client=None, gh_
 
             client = anthropic.Anthropic()
         checks += _models_online(client)
-        if gh_get is None and env.get("GITHUB_REPO") and env.get("GITHUB_TOKEN"):
+        if gh_get is None and not env.get("GITHUB_CLIENT_ID") and env.get("GITHUB_REPO") and env.get("GITHUB_TOKEN"):
             from src.mcp_gateway.github_rest import GitHubRestClient
 
             gh = GitHubRestClient(env["GITHUB_REPO"], env["GITHUB_TOKEN"])
             gh_get = lambda path: gh._http("GET", path, None)  # noqa: E731  (chỉ đọc)
+    if env.get("GITHUB_CLIENT_ID"):
+        checks += _server_mode(env, run)
+        checks += [c for c in _budget_and_docs(env) if not c.name.startswith("Tài liệu")]
+        return checks
     checks += _github(env, gh_get if online else None)
     checks += [_repo_dir(env, run), *_budget_and_docs(env)]
     return checks

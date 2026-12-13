@@ -428,12 +428,17 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
         with live_lock:
             w = live.get(rec["id"])
             if w is None:
-                gh, clone = None, None
+                gh, clone, gh_env = None, None, None
                 if REAL_GITHUB:  # chỉ ghi lên repo thật khi chạy Claude thật, agent giả dùng GitHub giả
                     gh = github_factory(rec["repo"], rec["token"])
                     clone = clone_fn(rec["repo"], rec["token"], data_dir / "repos" / rec["id"])
+                    # MCP server của agent viết code cần đúng repo và token của workspace này
+                    gh_env = {"GITHUB_REPO": rec["repo"], "GITHUB_TOKEN": rec["token"]}
                 edb = ":memory:" if str(db) == ":memory:" else data_dir / f"ws-{rec['id']}.sqlite"
-                eng = Engine(edb, github=gh, default_budget=BUDGET, repo_dir=clone, base_branch=BASE_BRANCH)
+                ws_docs = docs_dir / rec["id"]
+                ws_docs.mkdir(parents=True, exist_ok=True)
+                eng = Engine(edb, github=gh, default_budget=BUDGET, repo_dir=clone, base_branch=BASE_BRANCH,
+                             docs_dir=ws_docs, test_command=os.environ.get("ADS_TEST_COMMAND"), github_env=gh_env)
                 w = Workspace(edb, eng, kw.get("runner", RUNNER), False, wid=rec["id"],
                               project=project_from(rec, template), meta=rec, seed=False)
                 live[rec["id"]] = w

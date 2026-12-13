@@ -85,3 +85,27 @@ def test_without_repo_write_skills_fail_but_read_only_falls_back_to_api(reg):
     assert routed.run(reg.agents["tech_lead"], reg.skills["design-solution"], {}) == "api"
     with pytest.raises(SkillFailed, match="repo-dir"):
         routed.run(reg.agents["dev"], reg.skills["implement-task"], _inputs())
+
+
+def test_workspace_github_env_reaches_mcp_server(reg, wt, tmp_path):
+    """Chạy qua web: repo và token của workspace phải tới MCP server của agent (không lấy GITHUB_* môi trường)."""
+    from src.mcp_gateway.connect import sdk_options
+
+    worktrees, _ = wt
+    out = sample_output("implement-task", "ImplementationResult").model_dump(mode="json")
+    q, calls = fake_query(ResultMessage(is_error=False, structured_output=out, total_cost_usd=0.1, usage={}, result=""))
+    r = AgentSdkRunner(reg, worktrees, options_fn=lambda a, w, **kw: sdk_options(a, w, **kw), query_fn=q,
+                       options_cls=lambda **kw: kw, docs_dir=tmp_path / "docs",
+                       github_env={"GITHUB_REPO": "acme/app", "GITHUB_TOKEN": "tok-ws"})
+    r.run(reg.agents["dev"], reg.skills["implement-task"], _inputs())
+    server = calls[0][1]["mcp_servers"]["squad"]
+    assert server["env"]["GITHUB_REPO"] == "acme/app" and server["env"]["GITHUB_TOKEN"] == "tok-ws"
+    assert "--docs" in server["args"]
+
+
+def test_engine_passes_sdk_settings(tmp_path):
+    eng = Engine(":memory:", repo_dir=tmp_path, docs_dir=tmp_path / "d", test_command="pytest -q",
+                 github_env={"GITHUB_REPO": "a/b", "GITHUB_TOKEN": "t"}, sdk_options_cls=lambda **kw: kw)
+    eng._ensure_runner("claude")
+    sdk = eng.runners["claude"].llm.sdk
+    assert sdk.github_env["GITHUB_REPO"] == "a/b" and sdk.test_command == "pytest -q" and sdk.docs_dir == tmp_path / "d"
