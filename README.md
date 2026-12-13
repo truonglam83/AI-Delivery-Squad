@@ -189,9 +189,9 @@ Xem `.env.example`. Các biến chính: `ORCHESTRATOR_PROVIDER`, `WORKER_PROVIDE
 - [x] Bộ skill đầy đủ cho mọi agent (50 skill) kèm check, và vòng cải thiện skill A10, W5, H10.
 - [x] **Engine bước 1**: LangGraph chạy workflow YAML với agent giả, dừng ở cổng, duyệt bằng lệnh. Thử: `python -m src.engine demo`. Xem [docs/ENGINE.md](docs/ENGINE.md).
 - [x] **Server nối Workspace với engine** (agent giả): `uvicorn server.app:app --port 8080` và `VITE_API_MODE=http npm run dev`. Xem mục 6c của [docs/ENGINE.md](docs/ENGINE.md).
-- [ ] Engine bước 2 đến 5: gọi LLM thật, Agent SDK cho agent viết code, GitHub thật, chạy thử trên repo thử.
+- [x] Chuẩn bị chạy thật: runner Claude, trần chi phí, lệnh `estimate` và `preflight`, GitHub thật, Agent SDK + MCP cho agent viết code, duyệt H1, H2 trên UI. Xem mục 6d của [docs/ENGINE.md](docs/ENGINE.md).
+- [ ] Chạy thật lần đầu trên repo thử.
 - [x] Workspace theo role chạy trên mock API (xem mục 8).
-- [ ] Nối Workspace với engine và GitHub thật.
 
 ---
 

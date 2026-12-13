@@ -34,6 +34,8 @@ RUNNER = os.environ.get("ADS_RUNNER", "fake-happy")            # fake-happy | fa
 AUTO_APPROVE_PROJECT = os.environ.get("ADS_AUTO_APPROVE_PROJECT", "1" if RUNNER.startswith("fake") else "0") == "1"
 DOCS = [p for p in os.environ.get("ADS_DOCS", "").split(",") if p]  # tài liệu đầu vào, mặc định samples/
 BUDGET = float(os.environ["ADS_BUDGET_USD"]) if os.environ.get("ADS_BUDGET_USD") else None
+if RUNNER == "claude" and not BUDGET:
+    raise SystemExit("ADS_RUNNER=claude cần ADS_BUDGET_USD (trần chi phí mỗi run). Chạy `python -m src.engine preflight` để kiểm tra.")
 NAMES = {"mai": "Mai (PM)", "ha": "Hà (BA)", "lan": "Lan (Lead)", "an": "An", "chi": "Chi", "binh": "Bình (Tester)"}
 
 

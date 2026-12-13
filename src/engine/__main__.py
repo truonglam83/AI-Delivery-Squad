@@ -77,10 +77,19 @@ def main(argv: list[str] | None = None) -> int:
     es.add_argument("--tasks", type=int, default=3, help="số task dự kiến (nhân chi phí flow task)")
     es.add_argument("--loops", type=float, default=1.5, help="hệ số vòng sửa trung bình cho flow task")
     es.add_argument("--api", action="store_true", help="đếm input bằng API count_tokens (miễn phí, cần key)")
+    pf = sub.add_parser("preflight", help="kiểm tra đủ điều kiện chạy thật (không tốn token)")
+    pf.add_argument("--online", action="store_true", help="gọi API miễn phí: models.retrieve, đọc repo GitHub")
     sh = sub.add_parser("show")
     sh.add_argument("run_id")
     sh.add_argument("key")
     a = ap.parse_args(argv)
+
+    if a.cmd == "preflight":
+        from src.engine.preflight import FAIL, preflight, render
+
+        checks = preflight(online=a.online)
+        print(render(checks))
+        return 1 if any(c.status == FAIL for c in checks) else 0
 
     if a.cmd == "estimate":
         from src.engine.estimate import estimate, render
@@ -126,6 +135,9 @@ def main(argv: list[str] | None = None) -> int:
         for item in a.input:
             k, _, f = item.partition("=")
             inputs[k] = _load(f)
+        if a.runner == "claude" and not a.budget:
+            print("--runner claude cần --budget (trần chi phí USD cho run).")
+            return 2
         view = eng.start(a.workflow, inputs, runner=a.runner, budget_usd=a.budget)
         _print(view)
         _after(eng, view)

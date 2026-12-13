@@ -219,10 +219,51 @@ Tóm tắt từng tầng:
 | Agent | Làm đúng một skill, trả JSON theo contract | Không biết bước trước bước sau |
 | GitHub | Nguồn sự thật: issue, label, comment, MR | |
 
+## 6d. Chạy thật lần đầu
+
+Bảy bước chuẩn bị đã xong (đều test bằng Claude giả, GitHub giả):
+
+| Bước | Có gì | File |
+|---|---|---|
+| 1 | Runner gọi Claude cho agent trả JSON, sửa JSON sai contract, chạy lại khi check báo blocker | `src/engine/llm.py`, `config/models.yaml` |
+| 2 | Ghi token, chi phí từng bước; chạm trần thì dừng ở cổng `budget_limit` chờ duyệt | `src/engine/graph.py` |
+| 3 | Ước tính chi phí trước khi chạy | `python -m src.engine estimate --docs <file...>` |
+| 4 | Worker ghi GitHub thật (issue, label, comment, PR, merge) | `src/engine/runners.py`, `src/mcp_gateway/github_rest.py` |
+| 5 | Agent viết code (A6, A7, A9) chạy qua Claude Agent SDK, mỗi task một worktree, tool qua lớp MCP | `src/engine/agent_sdk.py`, `src/mcp_gateway/connect.py` |
+| 6 | Duyệt H1, H2 trên Workspace (xem kết quả, sửa nháp, Approve / Change request) | `web/src/components/ProjectGate.tsx` |
+| 7 | Kiểm tra trước khi chạy, không tốn token | `python -m src.engine preflight [--online]` |
+
+![Duyệt H1 trên Workspace](img/project-gate-h1.png)
+
+**Cần chuẩn bị:**
+
+1. Đăng nhập Anthropic: `ant auth login` (hoặc đặt `ANTHROPIC_API_KEY`).
+2. Một repo **private** để chạy thử, có branch `develop`, và một clone của repo đó trên máy.
+3. GitHub token có quyền issues, pull requests, contents cho repo đó.
+4. Trần chi phí mỗi run, ví dụ 15 USD.
+5. Hai, ba tài liệu yêu cầu thật (docx, xlsx, md).
+
+**Lệnh:**
+
+```bash
+export GITHUB_REPO=<owner>/<repo-thu> GITHUB_TOKEN=<token>
+export ADS_REPO_DIR=/duong/dan/clone ADS_BUDGET_USD=15
+export ADS_DOCS=/duong/dan/yeu_cau.docx,/duong/dan/user_stories.xlsx
+export ADS_RUNNER=claude ADS_AUTO_APPROVE_PROJECT=0
+
+python -m src.engine estimate --docs ${ADS_DOCS//,/ }   # xem trước chi phí
+python -m src.engine preflight --online                 # phải ra "Sẵn sàng chạy thật."
+uvicorn server.app:app --port 8080                      # server từ chối chạy nếu thiếu trần chi phí
+cd web && VITE_API_MODE=http npm run dev                # mở http://localhost:5173
+```
+
+Trên Workspace: đăng nhập Mai (PM) để duyệt H1, Lan (Lead) duyệt H2, rồi engine tạo issue và giao task. Mỗi task, dev bấm Run Dev Agent. Mọi bước dừng ở cổng chờ người, và dừng ở `budget_limit` nếu chạm trần.
+
+`preflight --online` chỉ gọi API miễn phí: `models.retrieve` của Anthropic và đọc repo, branch trên GitHub. Không gọi model sinh chữ.
+
 ## 7. Điểm còn chờ quyết
 
 - Chỗ chạy thử: repo thử mới với tài liệu mẫu (đề xuất) hay hệ thống thật.
-- Dùng Claude Agent SDK cho agent cần tool, thay LangChain hiện có (đề xuất có).
 - Verifier dùng Gemini như đã chốt, hay Claude bản khác cho đơn giản giai đoạn đầu.
 - Ngân sách tiền LLM mỗi task khi chạy thử.
 - Engine chạy ở đâu khi chạy thật: máy cá nhân, server riêng hay container cloud.
