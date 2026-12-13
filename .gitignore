@@ -21,3 +21,6 @@ output/
 # Web (Workspace)
 node_modules/
 web/dist/
+
+# Log các lần agent gọi tool qua MCP
+logs/
