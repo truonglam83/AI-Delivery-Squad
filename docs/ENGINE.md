@@ -148,6 +148,65 @@ Run project duyệt xong H1 và H2 sẽ tự mở một run `task` cho mỗi iss
 
 **Giới hạn của bước 1:** agent giả trả dữ liệu mẫu viết rời cho từng skill nên các check vẫn báo lỗi (ví dụ test case tham chiếu AC không có trong task). Đó là check đang chạy đúng; dữ liệu sẽ khớp khi có LLM thật ở bước 2. Comment `post_to` chỉ ghi vào lịch sử run, chưa post lên GitHub (bước 3). Check có lỗi blocker chưa chạy lại skill (bước 2 thêm, vì agent giả chạy lại cũng ra như cũ).
 
+## 6c. Từ màn hình tới kết quả (khi có `server/`)
+
+Phần **server** chưa có (xem đề xuất làm sớm ở bước 6). Hôm nay web chạy bản giả trong trình duyệt (`web/src/api/mock/mockClient.ts`), không gọi engine Python.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as Dev An (trình duyệt)
+    participant Web as Web UI (web/)
+    participant API as Server API (server/, FastAPI)
+    participant Eng as Engine (src/engine, LangGraph)
+    participant DB as SQLite (.runs/engine.sqlite)
+    participant Ag as Agent (A5, A6, A7, A8)
+    participant GH as GitHub
+    actor Lead as Lead Lan
+
+    Dev->>Web: Bấm Run trên task #12
+    Web->>API: POST /issues/12/run {actor: an}
+    API->>Eng: decide(run, "run", actor=an)
+    Eng->>DB: Đọc state đang dừng ở H3
+    Eng->>Ag: A5 propose-solution (task, spec, test case)
+    Ag-->>Eng: SolutionProposal (JSON)
+    Eng->>Eng: Kiểm contract và check
+    Eng->>GH: Comment hướng xử lý lên issue, label In progress
+    Eng->>DB: Lưu state, dừng ở H4 (interrupt)
+    Eng-->>API: Đang chờ g_solution_review, người duyệt: lan
+    API-->>Web: SSE snapshot: sơ đồ sáng tới H4
+    Web-->>Dev: "Đang chờ Lead duyệt"
+
+    Lead->>Web: Mở "Việc cần duyệt", bấm Check
+    Web->>API: GET /issues/12/run
+    API-->>Web: Bản review A8 soạn sẵn
+    Lead->>Web: Sửa Nội dung, bấm Submit (Approve)
+    Web->>API: POST /issues/12/gates/g_solution_review {approve, lan, comment}
+    API->>Eng: decide(run, "approve", actor=lan)
+    Eng->>GH: Comment nhận xét của Lead
+    loop Mỗi bước tới cổng tiếp theo
+        Eng->>Ag: A6 viết test → A7 code → A7 tự review → A8 soát
+        Ag-->>Eng: Kết quả từng bước
+        Eng->>DB: Lưu state sau mỗi bước
+        Eng-->>API: SSE: bước nào đang chạy
+        API-->>Web: Sơ đồ sống cập nhật
+    end
+    Eng->>GH: Mở MR, assign An, add reviewer Chi
+    Eng->>DB: Dừng ở H6 chờ Chi
+    API-->>Web: Chi thấy MR trong "Việc cần duyệt"
+```
+
+Tóm tắt từng tầng:
+
+| Tầng | Làm gì | Không làm gì |
+|---|---|---|
+| Web | Hiện việc cần duyệt, sơ đồ sống, nút Run/Check/Submit | Không giữ state, không quyết bước tiếp |
+| Server API | Kiểm đúng người được chờ (`waitingFor`), chuyển nút bấm thành `engine.decide`, đẩy SSE | Không chứa logic flow |
+| Engine | Đọc YAML, gọi agent, kiểm kết quả, chọn bước tiếp, dừng ở cổng | Không vẽ UI |
+| SQLite | Giữ state từng run, dừng nhiều ngày vẫn chạy tiếp được | |
+| Agent | Làm đúng một skill, trả JSON theo contract | Không biết bước trước bước sau |
+| GitHub | Nguồn sự thật: issue, label, comment, MR | |
+
 ## 7. Điểm còn chờ quyết
 
 - Chỗ chạy thử: repo thử mới với tài liệu mẫu (đề xuất) hay hệ thống thật.
