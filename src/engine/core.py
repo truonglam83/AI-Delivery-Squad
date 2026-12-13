@@ -45,7 +45,8 @@ class RunView:
 
 class Engine:
     def __init__(self, db: Path | str = DEFAULT_DB, runners: dict[str, SkillRunner] | None = None,
-                 default_budget: float | None = None, llm_client=None, github=None, base_branch: str = "develop"):
+                 default_budget: float | None = None, llm_client=None, github=None, base_branch: str = "develop",
+                 repo_dir: Path | str | None = None, sdk_query=None, sdk_options_fn=None, sdk_options_cls=None):
         self.reg, issues = load_registry(ROOT)
         errors = [i for i in issues if i.level == "error"]
         if errors:
@@ -60,6 +61,8 @@ class Engine:
 
         statuses = yaml.safe_load((ROOT / "workflows" / "statuses.yaml").read_text(encoding="utf-8"))
         self.github = github or FakeGitHub()
+        self.repo_dir, self.base_branch = repo_dir, base_branch
+        self._sdk = {k: v for k, v in (("query_fn", sdk_query), ("options_fn", sdk_options_fn), ("options_cls", sdk_options_cls)) if v}
         self.ctx = WorkerContext(github=self.github, status_labels=statuses["labels"], base_branch=base_branch)
         if str(db) != ":memory:":
             Path(db).parent.mkdir(parents=True, exist_ok=True)
@@ -85,9 +88,12 @@ class Engine:
 
         if runner == "claude":
             # Claude thật cho skill llm, worker thật (GitHub theo self.github) cho skill deterministic
+            from src.engine.agent_sdk import AgentSdkRunner, RoutedLLM, Worktrees
             from src.engine.llm import ClaudeSkillRunner
 
-            self.runners["claude"] = MixedRunner(ClaudeSkillRunner(self.reg, client=self.llm_client), WorkerRunner(self.ctx), "claude")
+            wt = Worktrees(self.repo_dir, base=self.base_branch) if self.repo_dir else None
+            llm = RoutedLLM(ClaudeSkillRunner(self.reg, client=self.llm_client), AgentSdkRunner(self.reg, wt, **self._sdk))
+            self.runners["claude"] = MixedRunner(llm, WorkerRunner(self.ctx), "claude")
             return
         if runner == "fake-worker":
             # Agent giả (mẫu, đường suôn sẻ) + worker thật: kiểm phần GitHub mà không tốn token

@@ -113,7 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         from src.mcp_gateway.github_rest import GitHubRestClient
 
         github = GitHubRestClient(os.environ["GITHUB_REPO"], os.environ["GITHUB_TOKEN"])
-    eng = Engine(a.db, github=github)
+    # ADS_REPO_DIR: bản clone repo thật, agent viết code làm việc trong worktree tách từ đây
+    eng = Engine(a.db, github=github, repo_dir=os.environ.get("ADS_REPO_DIR"))
     if a.cmd == "demo":
         project = _load(str(ROOT / "config" / "project.example.yaml"))
         source = {"paths": [str(p.relative_to(ROOT)) for p in sorted((ROOT / "samples").glob("*")) if p.is_file()]}
