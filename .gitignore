@@ -24,3 +24,5 @@ web/dist/
 
 # Engine state
 .runs/
+# Log các lần agent gọi tool qua MCP
+logs/

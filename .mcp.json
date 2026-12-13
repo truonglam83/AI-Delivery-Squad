@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "ai-delivery-squad": {
+      "command": "python",
+      "args": ["mcp/server.py", "--agent", "dev", "--worktree", "."],
+      "env": {
+        "GITHUB_REPO": "${GITHUB_REPO:-}",
+        "GITHUB_TOKEN": "${GITHUB_TOKEN:-}"
+      }
+    }
+  }
+}
