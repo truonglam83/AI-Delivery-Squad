@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -60,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("start")
     s.add_argument("workflow")
     s.add_argument("--input", action="append", default=[], metavar="key=file")
-    s.add_argument("--runner", default="fake", help="fake | fake-happy | claude (gọi Claude thật, tốn tiền)")
+    s.add_argument("--runner", default="fake", help="fake | fake-happy | fake-worker (agent giả + worker GitHub) | claude (Claude thật, tốn tiền)")
     s.add_argument("--budget", type=float, default=None, help="trần chi phí USD cho run, chạm trần thì dừng chờ duyệt")
     sub.add_parser("runs")
     st = sub.add_parser("status")
@@ -106,7 +107,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n≈ Tổng cho 1 lần chạy với {a.tasks} task: {total:.2f} USD (chưa gồm agent viết code bằng Agent SDK ở bước 5)")
         return 0
 
-    eng = Engine(a.db)
+    github = None
+    if os.environ.get("GITHUB_REPO") and os.environ.get("GITHUB_TOKEN"):
+        # Có GITHUB_REPO + GITHUB_TOKEN thì runner claude/fake-worker thao tác trên repo thật
+        from src.mcp_gateway.github_rest import GitHubRestClient
+
+        github = GitHubRestClient(os.environ["GITHUB_REPO"], os.environ["GITHUB_TOKEN"])
+    eng = Engine(a.db, github=github)
     if a.cmd == "demo":
         project = _load(str(ROOT / "config" / "project.example.yaml"))
         source = {"paths": [str(p.relative_to(ROOT)) for p in sorted((ROOT / "samples").glob("*")) if p.is_file()]}

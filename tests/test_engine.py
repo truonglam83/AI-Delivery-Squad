@@ -119,3 +119,43 @@ def test_state_survives_restart(tmp_path):
     again = Engine(db)
     assert again.view(view.run_id).waiting["gate"] == "g1_requirements"
     assert again.decide(view.run_id, "approve", actor="pm").waiting["gate"] == "g1b_plan"
+
+
+def test_fake_worker_runs_real_github_workers_on_fake_github():
+    """Agent giả + worker thật trên GitHub giả: tạo issue, label, MR, reviewer, merge, đóng issue."""
+    eng = Engine(":memory:")
+    proj = yaml.safe_load((ROOT / "config" / "project.demo.yaml").read_text(encoding="utf-8"))
+    view = eng.start("project", {"project": proj, "source": SOURCE}, runner="fake-worker")
+    view, _ = _drive(eng, view)
+    gh = eng.github
+    assert view.state == "done" and len(gh.issues) >= 2
+    assert all(i["labels"] == ["status: Todo", "type: task"] for i in gh.issues.values())
+    task, gates = _drive(eng, eng.spawn_children(view.run_id)[0])
+    assert task.state == "done" and gates[-1] == "g4_test_signoff"
+    n = eng.data(task.run_id)["issue"]["number"]
+    pr = next(iter(gh.prs.values()))
+    a = eng.data(task.run_id)["assignment"]
+    assert pr["state"] == "merged" and pr["reviewers"] == [a["reviewer"]] and pr["assignees"] == [a["developer"]]
+    assert gh.issues[n]["state"] == "closed" and a["tester"] in gh.issues[n]["assignees"]
+    labels_seen = [c[2][0] for c in gh.calls if c[0] == "set_labels" and c[1] == n]
+    labels_seen = [l for i, l in enumerate(labels_seen) if i == 0 or l != labels_seen[i - 1]]
+    assert labels_seen[:4] == ["status: In progress", "status: In review", "status: Need test", "status: Testing"]
+    assert any(num == n and "AI Delivery Squad · propose_solution" in body for num, body in gh.comments)
+
+
+def test_close_refuses_when_last_test_run_failed():
+    from src.engine.runners import HAPPY_PATH, MixedRunner, WorkerRunner
+
+    eng = Engine(":memory:")
+    happy = {k: v for k, v in HAPPY_PATH.items() if k != "execute-tests"}  # test mẫu còn case fail
+    eng.runners["fw"] = MixedRunner(FakeSkillRunner(happy), WorkerRunner(eng.ctx), "fw")
+    view, _ = _drive(eng, eng.start("project", {"project": PROJECT, "source": SOURCE}, runner="fake-happy"))
+    d = eng.data(view.run_id)
+    eng._graphs.clear()
+    task = eng.start("task", {"project": d["project"], "task": d["tasks"]["tasks"][0], "issue": d["issues"]["issues"][0],
+                              "assignment": d["assignments"]["assignments"][0], "spec": d["spec"]}, runner="fw")
+    for _ in range(5):
+        w = task.waiting
+        task = eng.decide(task.run_id, None if w["mode"] == "trigger" else "approve", actor=w.get("actor") or "x")
+    fails = [t for t in task.trace if t.get("event") == "failed"]
+    assert fails and fails[0]["node"] == "close" and "chưa pass" in fails[0]["error"]

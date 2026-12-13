@@ -61,8 +61,9 @@ def _route_key(value: Any) -> str:
 
 
 class GraphBuilder:
-    def __init__(self, reg: Registry, wf: WorkflowSpec, runner: SkillRunner):
+    def __init__(self, reg: Registry, wf: WorkflowSpec, runner: SkillRunner, ctx=None):
         self.reg, self.wf, self.runner = reg, wf, runner
+        self.ctx = ctx  # WorkerContext: có thì post comment và đổi label trên GitHub thật
         self.nodes = {n.id: n for n in wf.nodes}
 
     # ------------------------------------------------------------ helpers
@@ -128,8 +129,27 @@ class GraphBuilder:
             body, summary = format_comment(value)
         except Exception as e:
             body, summary = f"(không định dạng được: {e})", type(value).__name__
-        return {"event": "comment", "node": node.id, "target": node.post_to, "number": number,
-                "title": summary.splitlines()[0][:100] if summary else type(value).__name__, "body": body}
+        ev = {"event": "comment", "node": node.id, "target": node.post_to, "number": number,
+              "title": summary.splitlines()[0][:100] if summary else type(value).__name__, "body": body}
+        if self.ctx is not None and number:
+            from src.workers.github_comments import post_node_result
+
+            try:
+                ev["url"] = post_node_result(node.id, node.post_to, number, value, self.ctx).comment_url
+            except Exception as e:  # không làm hỏng run vì một comment
+                ev["error"] = f"post lỗi: {e}"
+        return ev
+
+    def _set_status(self, status: str, data: dict) -> dict:
+        ev = {"event": "status", "status": status}
+        number = (data.get("issue") or {}).get("number")
+        if self.ctx is not None and number:
+            labels = [self.ctx.status_labels.get(status, f"status: {status}"), self.ctx.type_labels["task"]]
+            try:
+                self.ctx.github.set_labels(number, labels)
+            except Exception as e:
+                ev["error"] = f"đổi label lỗi: {e}"
+        return ev
 
     # ------------------------------------------------------------ nodes
     def _skill_node(self, node: Node):
@@ -174,7 +194,7 @@ class GraphBuilder:
                          "trace": trace, "next": nxt, "spent": usage["cost_usd"]}
             if node.sets_status:
                 upd["status"] = node.sets_status
-                trace.append({"event": "status", "node": node.id, "status": node.sets_status})
+                trace.append({**self._set_status(node.sets_status, {**data, node.writes: upd["data"][node.writes]}), "node": node.id})
             return upd
         return run
 

@@ -54,18 +54,41 @@ def _review_pass(d: dict) -> dict:
             "findings": [f for f in d.get("findings", []) if f.get("severity") != "blocker"]}
 
 
-# Đường "suôn sẻ": PM và BA đồng thuận ngay, AI review đạt, để demo đi tới Done.
-HAPPY_PATH = {"critique-requirements": _debate_agree, "review-pull-request": _review_pass}
+def _tests_pass(d: dict) -> dict:
+    ex = [{**e, "result": "pass"} for e in d["executions"]]
+    return {**d, "executions": ex, "verdict": "pass", "bug_drafts": []}
+
+
+# Đường "suôn sẻ": PM và BA đồng thuận ngay, AI review đạt, test pass hết, để demo đi tới Done.
+HAPPY_PATH = {"critique-requirements": _debate_agree, "review-pull-request": _review_pass, "execute-tests": _tests_pass}
+
+
+class WorkerRunner:
+    """Chạy skill deterministic bằng code Python khai trong `implementation` (ingest, GitHub, chia việc...)."""
+
+    name = "worker"
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    def run(self, agent, skill, inputs, feedback=None):
+        import importlib
+
+        if not skill.implementation:
+            raise RuntimeError(f"{skill.id} không có implementation")
+        mod, fn = skill.implementation.split(":")
+        return getattr(importlib.import_module(mod), fn)(inputs, self.ctx)
 
 
 class MixedRunner:
-    """Skill llm gọi runner thật (Claude); skill deterministic tạm dùng agent giả cho tới khi có worker thật (GitHub)."""
+    """Skill llm đi một runner (Claude thật hoặc giả), skill deterministic đi runner khác (worker thật hoặc mẫu)."""
 
     retries_help = True
 
-    def __init__(self, llm, fallback: FakeSkillRunner | None = None):
+    def __init__(self, llm, fallback=None, name: str | None = None):
         self.llm, self.fallback = llm, fallback or FakeSkillRunner()
-        self.name = f"{llm.name}+fake-worker"
+        self.name = name or f"{llm.name}+{getattr(self.fallback, 'name', 'fake')}"
+        self.retries_help = getattr(llm, "retries_help", False)
         self.last_usage = None
 
     def run(self, agent, skill, inputs, feedback=None):

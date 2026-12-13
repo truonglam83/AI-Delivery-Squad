@@ -7,6 +7,8 @@ dừng ở cổng nhiều ngày rồi chạy tiếp vẫn được. Bảng `runs
 from __future__ import annotations
 
 import sqlite3
+
+import yaml
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -43,7 +45,7 @@ class RunView:
 
 class Engine:
     def __init__(self, db: Path | str = DEFAULT_DB, runners: dict[str, SkillRunner] | None = None,
-                 default_budget: float | None = None, llm_client=None):
+                 default_budget: float | None = None, llm_client=None, github=None, base_branch: str = "develop"):
         self.reg, issues = load_registry(ROOT)
         errors = [i for i in issues if i.level == "error"]
         if errors:
@@ -52,6 +54,13 @@ class Engine:
         self.runners = runners or {"fake": FakeSkillRunner(), "fake-happy": FakeSkillRunner(HAPPY_PATH)}
         self.default_budget = default_budget
         self.llm_client = llm_client  # client giả cho test; None = anthropic.Anthropic() khi cần
+        # GitHub cho worker và comment post_to. None = GitHub giả trong bộ nhớ (không đụng repo thật)
+        from src.engine.fake_github import FakeGitHub
+        from src.workers.context import WorkerContext
+
+        statuses = yaml.safe_load((ROOT / "workflows" / "statuses.yaml").read_text(encoding="utf-8"))
+        self.github = github or FakeGitHub()
+        self.ctx = WorkerContext(github=self.github, status_labels=statuses["labels"], base_branch=base_branch)
         if str(db) != ":memory:":
             Path(db).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(str(db), check_same_thread=False)
@@ -66,19 +75,25 @@ class Engine:
         if key not in self._graphs:
             self._ensure_runner(runner)
             wf = self.reg.workflows[wf_id]
-            self._graphs[key] = GraphBuilder(self.reg, wf, self.runners[runner]).build(self.saver)
+            self._graphs[key] = GraphBuilder(self.reg, wf, self.runners[runner], self.ctx if runner in ("claude", "fake-worker") else None).build(self.saver)
         return self._graphs[key]
 
     def _ensure_runner(self, runner: str) -> None:
         if runner in self.runners:
             return
-        if runner == "claude":
-            from src.engine.llm import ClaudeSkillRunner
-            from src.engine.runners import MixedRunner
+        from src.engine.runners import MixedRunner, WorkerRunner
 
-            self.runners["claude"] = MixedRunner(ClaudeSkillRunner(self.reg, client=self.llm_client))
+        if runner == "claude":
+            # Claude thật cho skill llm, worker thật (GitHub theo self.github) cho skill deterministic
+            from src.engine.llm import ClaudeSkillRunner
+
+            self.runners["claude"] = MixedRunner(ClaudeSkillRunner(self.reg, client=self.llm_client), WorkerRunner(self.ctx), "claude")
             return
-        raise KeyError(f"Không có runner {runner}; có: {sorted(self.runners) + ['claude']}")
+        if runner == "fake-worker":
+            # Agent giả (mẫu, đường suôn sẻ) + worker thật: kiểm phần GitHub mà không tốn token
+            self.runners["fake-worker"] = MixedRunner(FakeSkillRunner(HAPPY_PATH), WorkerRunner(self.ctx), "fake-worker")
+            return
+        raise KeyError(f"Không có runner {runner}; có: {sorted(set(self.runners) | {'claude', 'fake-worker'})}")
 
     def _graph_of(self, run_id: str):
         row = self.conn.execute("SELECT workflow, runner FROM runs WHERE run_id=?", (run_id,)).fetchone()
