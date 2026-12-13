@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
@@ -35,6 +36,9 @@ from server.workspaces import WorkspaceStore, clean_members, project_from, visib
 from src.engine.repo import ensure_clone, standard_labels
 from src.engine.core import ROOT, Engine
 from src.registry.export import export_workflow
+
+# Đọc .env ở gốc repo (biến đã đặt trong shell được ưu tiên)
+load_dotenv(ROOT / ".env", override=False)
 
 WS_ID = "demo"
 # Cấu hình bằng biến môi trường (mặc định: demo với agent giả, tự duyệt H1/H2)
