@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
 from pathlib import Path
 from typing import Callable
@@ -81,18 +82,22 @@ class AgentSdkRunner:
 
     def __init__(self, reg: Registry, worktrees: Worktrees | None, cfg: dict | None = None,
                  options_fn: Callable[..., dict] = _default_options_fn, query_fn=_default_query,
-                 options_cls=None, test_command: str | None = None, docs_dir: Path | None = None):
+                 options_cls=None, test_command: str | None = None, docs_dir: Path | None = None,
+                 github_env: dict[str, str] | None = None):
         self.reg, self.worktrees = reg, worktrees
         self.cfg = cfg or load_model_config()
         self.options_fn, self.query_fn = options_fn, query_fn
         self.options_cls = options_cls
         self.test_command, self.docs_dir = test_command, docs_dir
+        # GitHub của workspace (repo, token) cho MCP server của agent; None = lấy GITHUB_* từ môi trường
+        self.github_env = github_env
         self.last_usage = Usage()
 
     def _options(self, agent, skill, worktree: Path):
         tier = self.cfg["tiers"][agent.model]
+        extra = {"env": {**os.environ, **self.github_env}} if self.github_env else {}
         kw = dict(self.options_fn(agent.id, worktree, docs_dir=self.docs_dir, test_command=self.test_command,
-                                  audit_log=ROOT / "logs" / "mcp_audit.jsonl"))
+                                  audit_log=ROOT / "logs" / "mcp_audit.jsonl", **extra))
         kw.update(system_prompt=build_prompt(self.reg, agent.id, skill.id), model=tier["model"], effort=tier["effort"],
                   max_budget_usd=self.cfg.get("sdk_max_budget_usd", 3.0), max_turns=self.cfg.get("sdk_max_turns", 60),
                   output_format={"type": "json_schema", "schema": contract(skill.output.contract).model_json_schema()},

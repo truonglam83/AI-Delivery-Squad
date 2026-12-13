@@ -46,7 +46,9 @@ class RunView:
 class Engine:
     def __init__(self, db: Path | str = DEFAULT_DB, runners: dict[str, SkillRunner] | None = None,
                  default_budget: float | None = None, llm_client=None, github=None, base_branch: str = "develop",
-                 repo_dir: Path | str | None = None, sdk_query=None, sdk_options_fn=None, sdk_options_cls=None):
+                 repo_dir: Path | str | None = None, sdk_query=None, sdk_options_fn=None, sdk_options_cls=None,
+                 docs_dir: Path | str | None = None, test_command: str | None = None,
+                 github_env: dict[str, str] | None = None):
         self.reg, issues = load_registry(ROOT)
         errors = [i for i in issues if i.level == "error"]
         if errors:
@@ -62,7 +64,9 @@ class Engine:
         statuses = yaml.safe_load((ROOT / "workflows" / "statuses.yaml").read_text(encoding="utf-8"))
         self.github = github or FakeGitHub()
         self.repo_dir, self.base_branch = repo_dir, base_branch
-        self._sdk = {k: v for k, v in (("query_fn", sdk_query), ("options_fn", sdk_options_fn), ("options_cls", sdk_options_cls)) if v}
+        self._sdk = {k: v for k, v in (("query_fn", sdk_query), ("options_fn", sdk_options_fn), ("options_cls", sdk_options_cls),
+                                       ("docs_dir", Path(docs_dir) if docs_dir else None), ("test_command", test_command),
+                                       ("github_env", github_env)) if v}
         self.ctx = WorkerContext(github=self.github, status_labels=statuses["labels"], base_branch=base_branch)
         if str(db) != ":memory:":
             Path(db).parent.mkdir(parents=True, exist_ok=True)

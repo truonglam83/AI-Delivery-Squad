@@ -85,6 +85,7 @@ Mỗi bước gọi agent hiện vòng xoay, agent chạy nền nên đóng tran
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | trống | bắt buộc |
 | `ADS_RUNNER` | `fake-happy` | `claude` |
 | `ADS_BUDGET_USD` | trống | bắt buộc |
+| `ADS_TEST_COMMAND` | trống | lệnh chạy test của repo dự án (vd `pytest -q`, `npm test`) để agent viết code tự chạy test |
 | web | `npm run dev:demo` (A1) hoặc `npm run dev` (A2) | `npm run dev` |
 
 ---
