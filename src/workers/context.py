@@ -20,6 +20,9 @@ class GitHubClient(Protocol):
     def read_issue(self, number: int) -> dict: ...
     def comment(self, number: int, body: str) -> str: ...
     def read_pr(self, number: int) -> dict: ...
+    # Tuỳ chọn: đẩy evidence lên git (client nào không có thì evidence chỉ nằm ở máy chạy engine)
+    # def create_branch(self, branch: str, base: str) -> bool
+    # def put_file(self, branch: str, path: str, content: bytes, message: str) -> str
 
 
 @dataclass

@@ -119,7 +119,7 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
     g4_test_signoff: ['✓ Chốt pass', '🐞 Xác nhận bug', 'Mô tả bug (sẽ tạo Bug issue)'],
     escalate: ['▶ Cho chạy tiếp', '■ Dừng issue', 'Lý do dừng'],
     g_solution_review: ['✓ Chốt hướng xử lý', '✎ Yêu cầu đổi hướng', 'Hướng xử lý cần đổi thế nào?'],
-    g_evidence: ['✓ Bằng chứng đủ, đóng task', '↩ Chạy lại test', 'Thiếu bằng chứng gì?'],
+    g_evidence: ['✓ Approve evidence, Done', '↩ Thiếu evidence, chạy lại test', 'Evidence thiếu gì?'],
   }
   const [ok, no, ph] = texts[gate.id] ?? ['Duyệt', 'Từ chối', 'Lý do']
 

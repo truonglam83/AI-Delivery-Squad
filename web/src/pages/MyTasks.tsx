@@ -62,7 +62,7 @@ export function MyTasks() {
           Vai trò: {me.roles.map((r) => ROLE_LABEL[r]).join(', ')} ·{' '}
           {confirmMe.length ? <strong className="accent">{confirmMe.length} việc need: confirm đang chờ bạn chốt</strong> : 'Không có việc nào cần bạn chốt, agent đang tự chạy'}
         </p>
-        <p className="principle small">Agent và sub-agent làm việc chính (phân tích, viết code, review, test). Hội đồng agent tự debate và tự chốt; người chỉ vào khi hội đồng leo thang (bất đồng, tin cậy thấp, rủi ro cao) và kiểm gói bằng chứng.</p>
+        <p className="principle small">Agent và sub-agent làm việc chính (phân tích, viết code, review, test). Hội đồng agent tự debate và tự chốt; người chỉ vào khi hội đồng leo thang (bất đồng, tin cậy thấp, rủi ro cao), và Lead review evidence trên git rồi approve thì task mới Done.</p>
       </div>
 
       {has('pm', 'ba', 'lead') && (projectRuns.length > 0 || (has('pm') && !!api.startProject)) && (
@@ -106,7 +106,7 @@ export function MyTasks() {
 
       <Section
         title="Cần bạn chốt (need: confirm)"
-        hint="Chỉ những chỗ agent dừng lại hỏi: hội đồng không tự chốt được, bằng chứng thiếu, hoặc vượt số vòng"
+        hint="Chỉ những chỗ agent dừng lại hỏi: hội đồng không tự chốt được, Lead duyệt evidence cuối, hoặc vượt số vòng"
         issues={confirmMe.sort((a, b) => a.number - b.number)}
         runs={runs}
         empty="Không có gì cần bạn chốt lúc này."

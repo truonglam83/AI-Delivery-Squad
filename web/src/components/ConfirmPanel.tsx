@@ -9,7 +9,7 @@ const BUTTONS: Record<string, [string, string]> = {
   g_solution_review: ['✓ Chốt hướng xử lý', '✎ Yêu cầu đổi hướng'],
   g3_peer_review: ['✓ Chốt merge', '↩ Yêu cầu sửa code'],
   g4_test_signoff: ['✓ Chốt pass', '🐞 Xác nhận bug'],
-  g_evidence: ['✓ Bằng chứng đủ, đóng task', '↩ Chạy lại test'],
+  g_evidence: ['✓ Approve evidence, Done', '↩ Thiếu evidence, chạy lại test'],
   escalate: ['▶ Cho chạy tiếp', '■ Dừng task'],
 }
 
@@ -61,6 +61,15 @@ export function ConfirmPanel({ issue, run }: { issue: Issue; run: RunState }) {
         </>
       )}
       {c.summary && <p className="small">{c.summary}</p>}
+      {c.gate === 'g_evidence' && (
+        <p>
+          {c.evidenceUrl ? (
+            <a className="btn" href={c.evidenceUrl} target="_blank" rel="noreferrer">📦 Mở evidence trên git ↗</a>
+          ) : (
+            <span className="muted small">Chưa có link evidence trên git (chạy local): xem gói evidence trong comment của issue.</span>
+          )}
+        </p>
+      )}
       {c.points.length > 0 && (
         <table className="tasks points">
           <thead>

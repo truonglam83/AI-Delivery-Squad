@@ -1,6 +1,9 @@
 import type {
   Artifact,
   ConfirmInfo,
+  DebateMinutes,
+  DebatePointView,
+  DebateSpeechView,
   ConnectInput,
   EnableRepoInput,
   GateDecision,
@@ -37,7 +40,7 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v7'
+const VERSION = 'v8'
 const HOUR = 3600_000
 
 interface DB {
@@ -296,9 +299,20 @@ const TEST_CHAIN = ['tester_run', 'run_tests', 'verify_fixes', 'debate_test', 'g
 const FIX_CHAIN = ['implement', 'self_review', 'review_security', 'review_tests', 'review_ai', 'open_pr', 'debate_code', 'g3_peer_review']
 const DEV_CHAIN = ['dev_run', 'propose_solution', 'debate_solution', 'g_solution_review', 'design_regression', 'write_tests', ...FIX_CHAIN, 'merge', ...TEST_CHAIN]
 /** Câu hỏi agent đưa cho người khi dừng ở cổng (khối "Agent cần bạn chốt"), theo cổng. */
-function confirmFor(gate: string, i: Issue, note: string): ConfirmInfo {
+function confirmFor(gate: string, i: Issue, note: string, webBase?: string): ConfirmInfo {
   const high = i.points >= 5
   switch (gate) {
+    case 'g_evidence':
+      return {
+        gate,
+        question: 'Evidence đủ để Done chưa?',
+        reasons: ['Đầu ra cuối là người: Lead review evidence rồi approve thì task mới Done'],
+        points: [],
+        summary: 'Gói evidence: MR và commit, 6/6 test case pass kèm ảnh, file xlsx, JSON biên bản 3 hội đồng debate.',
+        recommendation: 'approve',
+        draft: 'Evidence đủ: source, test tự động xanh, 6/6 case pass có ảnh.',
+        evidenceUrl: webBase ? `${webBase}/tree/evidence/TASK-${i.number}/evidence/TASK-${i.number}` : undefined,
+      }
     case 'g_solution_review':
       return {
         gate,
@@ -331,6 +345,67 @@ function confirmFor(gate: string, i: Issue, note: string): ConfirmInfo {
       }
     default:
       return { gate, question: 'Cho task chạy tiếp hay dừng?', reasons: [note], points: [] }
+  }
+}
+
+const DEBATE_GATE: Record<string, string> = { debate_solution: 'g_solution_review', debate_code: 'g3_peer_review', debate_test: 'g4_test_signoff' }
+const AGENT_NAME: Record<string, string> = {
+  tech_lead: 'Tech Lead', qa_designer: 'QA Designer', reviewer: 'Review Agent', solution: 'A5 Solution', dev: 'Dev Agent', qa_runner: 'QA Runner',
+}
+
+/** Biên bản hội đồng mẫu: ai nói gì, trọng tài kết luận ra sao. escalated = hội đồng không tự chốt, gọi người. */
+function debateFor(nodeId: string, i: Issue, escalated: boolean): DebateMinutes {
+  const sp = (agent: string, stance: 'agree' | 'object', note: string, points: DebatePointView[] = [], rebuttals?: { ref?: string; reason: string }[]): DebateSpeechView => ({
+    agent: AGENT_NAME[agent] ?? agent, lens: node(nodeId)?.panel?.find((p) => p.agent === agent)?.lens ?? '', stance, note, points, rebuttals,
+  })
+  const pt = (id: string, severity: string, target: string, claim: string, suggestion: string): DebatePointView => ({ id, severity, target, claim, suggestion })
+  if (nodeId === 'debate_solution') {
+    const risk = pt('P1-02', 'major', 'app/services/report.py', 'Sửa hàm dùng chung với báo cáo tháng, chưa có case hồi quy', 'Thêm 2 case hồi quy cho báo cáo tháng trước khi sửa')
+    const speeches = [
+      sp('tech_lead', 'agree', 'Phương án A đơn giản nhất, đúng kiến trúc service + route.', [pt('P1-01', 'minor', 'app/services/tax.py', 'Hằng số bậc thuế đang viết cứng', 'Gom hằng số vào config')]),
+      sp('qa_designer', 'agree', '6 test case phủ đủ AC, có case biên.'),
+      ...(i.points >= 5 ? [sp('reviewer', 'object', 'Impact cao: đụng phần dùng chung.', [risk])] : []),
+      sp('solution', 'agree', 'Nhận P1-01, giữ phương án A.', [], i.points >= 5 ? [{ ref: 'P1-02', reason: 'Báo cáo tháng chỉ đọc kết quả, không gọi hàm đã sửa' }] : undefined),
+    ]
+    return {
+      nodeId, question: 'Hướng xử lý này đủ tốt để viết test và code chưa?', outcome: escalated ? 'escalate' : 'consensus',
+      confidence: escalated ? 0.62 : 0.86, risk: i.points >= 5 ? 'high' : 'low',
+      summary: escalated ? 'Hội đồng đồng ý phương án A nhưng Review Agent lo ảnh hưởng báo cáo tháng; task rủi ro cao nên gọi Lead chốt.' : 'Đồng thuận phương án A sau 1 vòng, A5 đã nhận góp ý gom hằng số.',
+      escalation: escalated ? ['Rủi ro cao (≥ 5 point): dự án đặt luôn cần người chốt'] : [],
+      rounds: [{ round: 1, speeches, judgement: { outcome: escalated ? 'escalate' : 'consensus', confidence: escalated ? 0.62 : 0.86, summary: escalated ? 'Còn P1-02 chưa thống nhất.' : 'Không còn điểm chặn.' } }],
+      unresolved: escalated && i.points >= 5 ? [risk] : [],
+    }
+  }
+  if (nodeId === 'debate_code') {
+    const font = pt('P2-01', 'blocker', 'app/pdf/form.py:42', 'Font tiếng Việt chưa nhúng vào PDF, máy không có font sẽ lỗi dấu', 'Nhúng font DejaVu Sans vào file PDF')
+    const r1 = [
+      sp('tech_lead', 'agree', 'Code đúng hướng đã chốt ở H4.'),
+      sp('reviewer', 'agree', 'Logic đúng, chỉ còn nit.', [pt('P1-01', 'nit', 'app/services/tax.py:18', 'Tên hằng số chưa rõ nghĩa', 'Đổi BRACKETS thành TAX_BRACKETS')]),
+      sp('dev', 'agree', 'Đã đổi tên hằng số theo P1-01.'),
+    ]
+    const r2 = [sp('reviewer', 'object', 'Còn lỗi font khi xuất PDF.', [font]), sp('dev', 'object', 'Máy chủ luôn cài sẵn font.', [], [{ ref: 'P2-01', reason: 'Docker image đã có fonts-dejavu' }])]
+    return {
+      nodeId, question: `MR #${i.prNumber ?? ''} merge được chưa?`, outcome: escalated ? 'escalate' : 'consensus',
+      confidence: escalated ? 0.55 : 0.9, risk: escalated ? 'medium' : 'low',
+      summary: escalated ? 'Dev Agent và Review Agent không thống nhất về font PDF sau 2 vòng: gọi reviewer chốt.' : 'Đồng thuận merge, nit đã sửa.',
+      escalation: escalated ? ['Review Agent vẫn phản đối ở vòng cuối'] : [],
+      rounds: [{ round: 1, speeches: r1, judgement: { outcome: escalated ? 'revise' : 'consensus', confidence: 0.9, summary: escalated ? 'Cần xem thêm phần xuất PDF.' : 'Không còn điểm chặn.' } },
+        ...(escalated ? [{ round: 2, speeches: r2, judgement: { outcome: 'escalate', confidence: 0.55, summary: 'P2-01 chưa thống nhất.' } }] : [])],
+      unresolved: escalated ? [font] : [],
+    }
+  }
+  const bug = pt('P1-01', 'major', 'TC-04', 'Nhập 15.000.000 bị báo không hợp lệ', 'Log bug: form không nhận dấu chấm phân cách nghìn')
+  const speeches = escalated
+    ? [sp('qa_runner', 'object', 'TC-04 fail, có ảnh chụp lỗi.', [bug]), sp('qa_designer', 'object', 'Case đúng AC-03: phải nhận định dạng tiền VND.'),
+       sp('dev', 'object', 'Test nhập sai định dạng.', [], [{ ref: 'P1-01', reason: 'Spec chỉ yêu cầu số nguyên' }])]
+    : [sp('qa_runner', 'agree', '6/6 case pass, mỗi case có ảnh chụp.')]
+  return {
+    nodeId, question: 'Kết quả chạy test có đủ bằng chứng chưa?', outcome: escalated ? 'escalate' : 'consensus',
+    confidence: escalated ? 0.5 : 0.93, risk: 'low',
+    summary: escalated ? 'QA Runner coi là bug, Dev Agent cho rằng test case nhập sai định dạng: gọi tester chốt.' : 'Pass hết test case, đủ ảnh bằng chứng.',
+    escalation: escalated ? ['Hội đồng không thống nhất bug thật hay test sai'] : [],
+    rounds: [{ round: 1, speeches, judgement: { outcome: escalated ? 'escalate' : 'consensus', confidence: escalated ? 0.5 : 0.93, summary: escalated ? 'Cần tester chốt TC-04.' : 'Đạt.' } }],
+    unresolved: escalated ? [bug] : [],
   }
 }
 
@@ -482,7 +557,11 @@ class MockEngine implements WorkspaceApi {
         this.trigger(n, 'tester_run', false, 'run_tests')
       } else this.trigger(n, 'tester_run', false)
     }
-    if (s.phase === 'done') { this.vclock = changed; this.passIfWaiting(n, 'g4_test_signoff', s.tester) }
+    if (s.phase === 'done') {
+      this.vclock = changed
+      this.passIfWaiting(n, 'g4_test_signoff', s.tester)
+      this.passIfWaiting(n, 'g_evidence', this.lead ?? s.reviewer)
+    }
     if (s.phase === 'bug_wait') {
       this.vclock = changed
       const bug = this.seeds.find((b) => b.parent === n && b.phase !== 'done')
@@ -556,7 +635,7 @@ class MockEngine implements WorkspaceApi {
     run.waitingNote = note
     if (node(nodeId)?.kind === 'gate') run.nodeStates[nodeId] = 'waiting'
     // Dừng chờ người chốt (không phải nút bấm Run): gắn need: confirm và câu hỏi của agent
-    if (node(nodeId)?.gateMode !== 'trigger') run.confirm = confirmFor(nodeId, this.issue(n), note)
+    if (node(nodeId)?.gateMode !== 'trigger') run.confirm = confirmFor(nodeId, this.issue(n), note, this.project.webBase)
     else delete run.confirm
   }
 
@@ -636,6 +715,10 @@ class MockEngine implements WorkspaceApi {
     }
     for (const a of sc?.artifacts?.(i, run, this.project) ?? []) run.artifacts.push({ ...a, createdAt: iso(this.now()) })
     run.nodeStates[nodeId] = 'done'
+    if (DEBATE_GATE[nodeId]) {
+      const minutes = debateFor(nodeId, i, this.escalates(i, DEBATE_GATE[nodeId]))
+      run.debates = [...(run.debates ?? []).filter((d) => d.nodeId !== nodeId), minutes]
+    }
     this.log(n, nodeId, `✔ ${nodeLabel(nodeId)}: ${step?.summary ?? 'xong'}`)
     const next = this.afterNode(i, nodeId)
     this.syncLabels(i)
@@ -695,8 +778,9 @@ class MockEngine implements WorkspaceApi {
       case 'export_report':
         return 'build_evidence'
       case 'build_evidence':
-        this.gateStep(n, 'g_evidence', 'Tự qua', 'gói bằng chứng đủ (src, test case pass, ảnh, json)')
-        return 'close'
+        // Đầu ra cuối là người: evidence đã đẩy lên git, Lead review rồi approve mới Done
+        this.wait(n, 'g_evidence', this.lead, 'Evidence đã đẩy lên git: chờ Lead review và approve để Done')
+        return
       case 'close':
         run.nodeStates['done'] = 'done'
         run.status = 'done'
@@ -830,6 +914,15 @@ class MockEngine implements WorkspaceApi {
         run.waitingNote = 'Lead đã dừng issue này'
       }
       this.syncLabels(i)
+    } else if (nodeId === 'g_evidence') {
+      if (decision === 'approve') {
+        this.gateStep(n, nodeId, actor, 'Đã review evidence, approve Done')
+        this.chain(n, 'close', live)
+      } else {
+        this.gateStep(n, nodeId, actor, `Thiếu evidence: ${comment ?? ''}`)
+        for (const id of TEST_CHAIN.slice(1)) run.nodeStates[id] = 'pending'
+        this.chain(n, 'run_tests', live)
+      }
     } else if (nodeId === 'g4_test_signoff') {
       if (decision === 'approve') {
         this.gateStep(n, nodeId, actor, 'Chốt pass hết test case')

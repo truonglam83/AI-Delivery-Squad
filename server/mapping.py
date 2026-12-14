@@ -16,7 +16,7 @@ ARTIFACT_KIND = {"design_tests": "test_cases", "design_regression": "test_cases"
 GATE_NOTE = {"dev_run": "Chờ dev bấm Bắt đầu task (H3)", "g_solution_review": "Hội đồng chưa tự chốt được hướng xử lý: chờ Lead (H4)",
              "g3_peer_review": "Hội đồng chưa tự chốt được MR: chờ reviewer (H6)", "tester_run": "Chờ tester bấm Bắt đầu test (H7)",
              "g4_test_signoff": "Hội đồng chưa tự chốt được kết quả test: chờ tester (H8)",
-             "g_evidence": "Gói bằng chứng còn thiếu: chờ tester verify",
+             "g_evidence": "Evidence đã đẩy lên git: chờ Lead review và approve để Done",
              "escalate": "Chờ Lead quyết tiếp tục hay dừng (H9)"}
 
 
@@ -85,14 +85,48 @@ def confirm(view: RunView, data: dict) -> dict | None:
     points = [{"id": p["id"], "target": p["target"], "claim": p["claim"], "severity": p["severity"],
                "suggestion": p["suggestion"]} for p in (verdict or {}).get("unresolved", [])]
     reasons = list(w.get("escalation") or [])
+    ev = data.get("evidence") or {}
     if w["gate"] == "g_evidence":
-        reasons += [f"Thiếu bằng chứng: {m}" for m in (data.get("evidence") or {}).get("missing", [])]
+        reasons = ["Đầu ra cuối là người: Lead review evidence rồi approve thì task mới Done"]
+        reasons += [f"Thiếu bằng chứng: {m}" for m in ev.get("missing", [])]
     draft = (w.get("draft") or {}).get("text") or ""
     if not draft and verdict:
         draft = verdict.get("summary", "")
     return {"gate": w["gate"], "question": (verdict or {}).get("question") or GATE_NOTE.get(w["gate"], ""),
             "reasons": reasons, "points": points, "summary": (verdict or {}).get("summary", ""),
-            "recommendation": (verdict or {}).get("recommendation"), "draft": draft}
+            "recommendation": (verdict or {}).get("recommendation"), "draft": draft,
+            **({"evidenceUrl": ev.get("evidence_url") or ev.get("bundle_json") or ""} if w["gate"] == "g_evidence" else {})}
+
+
+DEBATE_KEYS = {"debate_solution": "solution_debate", "debate_code": "code_debate", "debate_test": "test_debate",
+               "debate_requirements": "requirements_debate", "debate_plan": "plan_debate"}
+
+
+def debates(data: dict) -> list[dict]:
+    """Biên bản các hội đồng debate cho UI: từng vòng, từng agent nói gì, trọng tài kết luận ra sao."""
+    out = []
+    for node, key in DEBATE_KEYS.items():
+        v = data.get(key)
+        if not v or v.get("debate_id") != node:
+            continue
+        rounds = []
+        for r in v.get("rounds", []):
+            j = r.get("judgement") or {}
+            rounds.append({"round": r["round"], "cycle": r.get("cycle", 1), "speeches": [
+                {"agent": s["agent"], "lens": s.get("lens", ""), "stance": s["turn"]["stance"], "note": s["turn"].get("note", ""),
+                 "points": [{"id": p["id"], "severity": p["severity"], "target": p["target"], "claim": p["claim"],
+                             "suggestion": p["suggestion"]} for p in s["turn"].get("points", [])],
+                 "resolved": s["turn"].get("resolved", []),
+                 "rebuttals": [{"ref": b.get("objection_ref"), "reason": b.get("reason", "")} for b in s["turn"].get("rebuttals", [])]}
+                for s in r.get("speeches", [])],
+                "judgement": {"outcome": j.get("outcome"), "confidence": j.get("confidence"), "risk": j.get("risk"),
+                              "summary": j.get("summary", "")} if j else None})
+        out.append({"nodeId": node, "question": v.get("question", ""), "outcome": v["outcome"],
+                    "confidence": v.get("confidence"), "risk": v.get("risk"), "summary": v.get("summary", ""),
+                    "escalation": v.get("escalation_reasons", []), "rounds": rounds,
+                    "unresolved": [{"id": p["id"], "severity": p["severity"], "target": p["target"], "claim": p["claim"],
+                                    "suggestion": p["suggestion"]} for p in v.get("unresolved", [])]})
+    return out
 
 
 def issue(view: RunView, data: dict) -> dict:

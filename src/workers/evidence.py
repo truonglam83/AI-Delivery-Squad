@@ -58,6 +58,8 @@ def build_evidence_pack(inputs: dict, ctx: WorkerContext) -> EvidencePack:
         bundle_path = ""
         missing.append(f"Không ghi được file JSON bằng chứng: {e}")
 
+    branch, url = _push_to_git(task.id, folder, [report.report_xlsx] if report else [], shots, ctx, missing)
+
     return EvidencePack(
         task_id=task.id, issue_number=issue.number,
         pr_url=pr.url if pr else "", branch=impl.branch if impl else "", merge_sha=merge.merge_sha if merge else "",
@@ -66,4 +68,32 @@ def build_evidence_pack(inputs: dict, ctx: WorkerContext) -> EvidencePack:
         tests_added=list(impl.tests_added) if impl else [], ac_evidence=ac_evidence,
         report_xlsx=report.report_xlsx if report else "", cases_total=len(run.executions),
         cases_passed=sum(1 for e in run.executions if e.result == "pass"), screenshots=shots,
-        debates=debates, bundle_json=bundle_path, missing=missing, complete=not missing)
+        debates=debates, bundle_json=bundle_path, evidence_branch=branch, evidence_url=url,
+        missing=missing, complete=not missing)
+
+
+def _push_to_git(task_id: str, folder: Path, files: list[str], shots: list[str], ctx: WorkerContext,
+                 missing: list[str]) -> tuple[str, str]:
+    """Đẩy evidence (JSON, xlsx, ảnh có trên máy) lên branch evidence/<TASK-ID> để người duyệt mở link xem.
+
+    Client GitHub không hỗ trợ ghi file (chạy local) thì bỏ qua: evidence chỉ nằm trong thư mục evidence_dir."""
+    gh = ctx.github if ctx else None
+    if gh is None or not hasattr(gh, "put_file"):
+        return "", ""
+    branch = f"evidence/{task_id}"
+    try:
+        if hasattr(gh, "create_branch"):
+            gh.create_branch(branch, ctx.base_branch)
+        url = ""
+        local = [folder / "evidence.json", *map(Path, files), *map(Path, shots)]
+        for f in local:
+            if not f.is_file():
+                continue
+            link = gh.put_file(branch, f"evidence/{task_id}/{f.name}", f.read_bytes(), f"evidence({task_id}): {f.name}")
+            url = url or link  # link đầu tiên là evidence.json
+        if not url:
+            missing.append("Không có file evidence nào để đẩy lên git")
+        return branch, url
+    except Exception as e:  # noqa: BLE001 - lỗi mạng hay quyền: báo thiếu để người duyệt biết, không làm hỏng run
+        missing.append(f"Chưa đẩy được evidence lên git: {str(e)[:200]}")
+        return branch, ""

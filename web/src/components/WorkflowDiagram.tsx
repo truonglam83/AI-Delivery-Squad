@@ -8,9 +8,9 @@ import { TASK_GROUPS, type WorkflowGroup } from '../api/workflow'
  * Flow task được gom thành khối 1 đến 3 bước (TASK_GROUPS): mỗi khối chỉ ghi tên và một hàng chấm, mỗi chấm là một bước
  * tô màu theo trạng thái. Hover hoặc focus vào khối thì hiện danh sách bước bên trong.
  */
-const COL_W = 172
+const COL_W = 176
 const ROW_H = 96
-const BOX_W = 132
+const BOX_W = 150
 const BOX_H = 50
 const PAD_X = 44
 const PAD_Y = 76
@@ -28,7 +28,13 @@ function grouping(def: WorkflowDef): WorkflowGroup[] | undefined {
 }
 
 
-export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: RunState; names?: Record<string, string> }) {
+const OUTCOME: Record<string, string> = { consensus: 'đồng thuận', revise: 'cần sửa', escalate: 'gọi người chốt' }
+
+export function WorkflowDiagram({ def, run, names, selected, onSelect }: {
+  def: WorkflowDef; run?: RunState; names?: Record<string, string>
+  /** Hội đồng debate đang mở biên bản; onSelect khi bấm khối ⚖. */
+  selected?: string; onSelect?: (debateNodeId: string) => void
+}) {
   const [hover, setHover] = useState<string>()
   const byId = Object.fromEntries(def.nodes.map((n) => [n.id, n]))
   const groups = grouping(def)
@@ -129,7 +135,7 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
     return (
       <g key={k} className={`wf-edge ${active ? 'active' : ''}`}>
         <path d={d} markerEnd="url(#arrow)" />
-        {e.label && (!groups || (forward && e.to !== 'escalate' && !(a.y < b.y && a.x !== b.x))) && (
+        {e.label && (!groups || e.keepLabel || (forward && e.to !== 'escalate' && !(a.y < b.y && a.x !== b.x))) && (
           <text x={lx} y={ly} textAnchor="middle">
             {e.label}
           </text>
@@ -153,18 +159,28 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
           const st = stateOf(id)
           const waitingGate = members.find((m) => nodeState(m.id) === 'waiting')
           const who = waitingGate && run?.waitingFor ? (names?.[run.waitingFor] ?? run.waitingFor) : undefined
-          const stopWord = waitingGate?.gateMode === 'trigger' ? 'chờ bấm Run' : waitingGate?.gateMode === 'escalation' ? 'need: confirm' : 'chờ duyệt'
+          const stopWord = waitingGate?.gateMode === 'trigger' ? 'chờ bấm Run' : 'need: confirm'
           const subs = subCount(id)
           const dotsW = (members.length - 1) * 13
+          const debate = members.length === 1 && members[0].kind === 'debate' ? members[0] : undefined
+          const minutes = debate && run?.debates?.find((d) => d.nodeId === debate.id)
+          const debateSub = !debate ? undefined
+            : st === 'running' ? '● đang debate'
+            : minutes ? `${OUTCOME[minutes.outcome] ?? minutes.outcome}${minutes.confidence != null ? ` · ${minutes.confidence.toFixed(2)}` : ''}`
+            : `${debate.panel?.filter((p) => !p.reserve).length ?? 0} agent + trọng tài`
+          const pick = debate && onSelect ? () => onSelect(debate.id) : undefined
           return (
-            <g key={id} className={`wf-node kind-${n.kind} s-${st}`} transform={`translate(${x},${y})`} tabIndex={0}
-              onMouseEnter={() => setHover(id)} onClick={() => setHover(hover === id ? undefined : id)} onMouseLeave={() => setHover(undefined)} onFocus={() => setHover(id)} onBlur={() => setHover(undefined)}
+            <g key={id} className={`wf-node kind-${n.kind} s-${st}${pick ? ' pickable' : ''}${debate && selected === debate.id ? ' sel' : ''}`} transform={`translate(${x},${y})`} tabIndex={0}
+              onMouseEnter={() => setHover(id)} onClick={() => (pick ? pick() : setHover(hover === id ? undefined : id))}
+              onKeyDown={(e) => { if (pick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick() } }} onMouseLeave={() => setHover(undefined)} onFocus={() => setHover(id)} onBlur={() => setHover(undefined)}
               aria-label={`${n.label}: ${members.map((m) => `${m.label} ${STATE_WORD[nodeState(m.id)]}`).join(', ')}`}>
               <rect width={BOX_W} height={BOX_H} rx={n.kind === 'end' ? 25 : n.kind === 'gate' ? 4 : 10} />
+              {debate && <rect className="wf-debate-inner" x={4} y={4} width={BOX_W - 8} height={BOX_H - 8} rx={7} />}
               <text x={BOX_W / 2} y={n.kind === 'end' && members.length === 1 ? 30 : 22} textAnchor="middle" className="wf-label">
                 {n.label}
               </text>
-              {!(n.kind === 'end' && members.length === 1) && members.map((m, k) => (
+              {debateSub && <text x={BOX_W / 2} y={39} textAnchor="middle" className="wf-sub">{debateSub}</text>}
+              {!debate && !(n.kind === 'end' && members.length === 1) && members.map((m, k) => (
                 <circle key={m.id} className={`wf-dot s-${nodeState(m.id)}`} cx={BOX_W / 2 - dotsW / 2 + k * 13} cy={36} r={4} />
               ))}
               {subs > 0 && (
@@ -182,6 +198,9 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
       {tip && (
         <div className="wf-tip" role="tooltip" style={{ left: `${((tip.x + BOX_W / 2) / cols) * 100}%`, top: `${((tip.y + BOX_H + 6) / rows) * 100}%` }}>
           <div className="wf-tip-title">{tip.n.label}</div>
+          {tip.members[0]?.kind === 'debate' && tip.members[0].panel && (
+            <div className="wf-tip-sub">Hội đồng: {tip.members[0].panel.map((p) => p.agent + (p.reserve ? ' (dự bị)' : '')).join(', ')} · trọng tài {tip.members[0].judge}{onSelect ? ' · bấm để xem biên bản' : ''}</div>
+          )}
           <ul>
             {tip.members.map((m) => {
               const s = nodeState(m.id)
@@ -191,6 +210,7 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
                   <span>{m.label}</span>
                   {s !== 'pending' && s !== 'done' && <em> · {STATE_WORD[s]}</em>}
                   {m.kind === 'gate' && m.gateMode === 'escalation' && s === 'pending' && <em> · dừng khi agent hỏi</em>}
+                  {m.kind === 'gate' && m.gateMode === 'approval' && s === 'pending' && <em> · luôn cần người</em>}
                 </li>
               )
             })}
@@ -203,7 +223,8 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
         <span><i className="lg s-running" /> Agent đang chạy</span>
         <span><i className="lg s-waiting" /> Chờ người</span>
         <span><i className="lg s-pending" /> Chưa tới</span>
-        {groups && <span className="muted">· mỗi chấm là một bước, rê chuột vào khối để xem</span>}
+        <span><i className="lg kind-debate" /> ⚖ Hội đồng debate</span>
+        {groups && <span className="muted">· mỗi chấm là một bước, rê chuột vào khối để xem, bấm khối ⚖ để đọc biên bản</span>}
       </div>
     </div>
   )

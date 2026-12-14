@@ -107,6 +107,8 @@ export interface WorkflowEdge {
   from: string
   to: string
   label?: string
+  /** Luôn hiện nhãn, kể cả cạnh quay lại (ví dụ Bug → MR mới). */
+  keepLabel?: boolean
 }
 
 export interface WorkflowDef {
@@ -174,6 +176,47 @@ export interface RunState {
   logs: LogLine[]
   /** Chỉ có khi task dừng chờ người chốt (label need: confirm). Không có thì agent tự chạy tiếp. */
   confirm?: ConfirmInfo
+  /** Biên bản các hội đồng debate đã chạy (hướng xử lý, code, kết quả test). */
+  debates?: DebateMinutes[]
+}
+
+export interface DebatePointView {
+  id: string
+  severity: string
+  target: string
+  claim: string
+  suggestion: string
+}
+
+/** Một lượt nói của một agent trong hội đồng. */
+export interface DebateSpeechView {
+  agent: string
+  lens: string
+  stance: 'agree' | 'object'
+  note: string
+  points: DebatePointView[]
+  resolved?: string[]
+  rebuttals?: { ref?: string; reason: string }[]
+}
+
+export interface DebateRoundView {
+  round: number
+  cycle?: number
+  speeches: DebateSpeechView[]
+  judgement?: { outcome?: string; confidence?: number; risk?: string; summary: string } | null
+}
+
+/** Biên bản một hội đồng debate: câu hỏi, từng vòng, kết luận trọng tài, điểm còn mở. */
+export interface DebateMinutes {
+  nodeId: string
+  question: string
+  outcome: 'consensus' | 'revise' | 'escalate'
+  confidence?: number
+  risk?: string
+  summary: string
+  escalation?: string[]
+  rounds: DebateRoundView[]
+  unresolved: DebatePointView[]
 }
 
 /** Một điểm hội đồng agent chưa tự chốt, kèm đề xuất của agent. */
@@ -197,6 +240,8 @@ export interface ConfirmInfo {
   recommendation?: 'approve' | 'change_request' | null
   /** Nhận xét agent soạn sẵn; người sửa rồi gửi kèm quyết định. */
   draft?: string
+  /** Cổng duyệt evidence: link evidence đã đẩy lên git. */
+  evidenceUrl?: string
 }
 
 export type GateDecision = 'approve' | 'reject'

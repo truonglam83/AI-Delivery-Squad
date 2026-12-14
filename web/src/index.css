@@ -361,6 +361,15 @@ label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 1
 
 .wf-canvas { position: relative; }
 .wf-node { cursor: default; outline: none; }
+.wf-node.kind-debate rect { stroke: var(--review-ink); fill: var(--review-bg); }
+.wf-node.kind-debate .wf-label, .wf-node.kind-debate .wf-sub { fill: var(--review-ink); }
+.wf-node.kind-debate rect.wf-debate-inner { stroke: var(--review-ink); stroke-width: 1; opacity: .5; fill: none; animation: none; }
+.wf-node.kind-debate.s-running rect:first-of-type { stroke-width: 2.5; animation: glow 1.2s ease-in-out infinite; }
+.wf-node.kind-debate.s-pending rect:first-of-type { fill: var(--surface); }
+.wf-node.pickable { cursor: pointer; }
+.wf-node.sel rect:first-of-type { stroke-width: 3.5; }
+.wf-tip-sub { color: var(--text-2); margin-bottom: 4px; }
+.lg.kind-debate { background: var(--review-bg); border-color: var(--review-ink); }
 .wf-node:focus-visible rect { stroke-width: 3; }
 .wf-dot { fill: var(--surface); stroke: var(--pending); stroke-width: 1.5; }
 .wf-dot.s-done { fill: var(--ok); stroke: var(--ok); }
@@ -380,3 +389,30 @@ label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 1
 .wf-tip .dot.s-running { background: var(--run); border-color: var(--run); }
 .wf-tip .dot.s-waiting { background: var(--wait); border-color: var(--wait); }
 .wf-tip .dot.s-failed { background: var(--danger); border-color: var(--danger); }
+.wf-node.kind-debate.s-done rect:first-of-type { stroke: var(--ok); }
+
+/* Biên bản hội đồng debate */
+.debate-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.debate-tabs button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.debate-tabs button.on { border-color: var(--review-ink); background: var(--review-bg); color: var(--review-ink); font-weight: 600; }
+.debate-tabs button:disabled { opacity: .5; cursor: default; }
+.debate-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.debate-q { font-weight: 600; }
+.outcome { font-size: 12px; padding: 1px 8px; border-radius: 10px; font-weight: 600; }
+.outcome.consensus { background: var(--ok-soft); color: var(--ok-ink); }
+.outcome.revise { background: var(--run-soft); color: var(--run-ink); }
+.outcome.escalate { background: var(--wait-soft); color: var(--wait-ink); }
+.debate-round { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+.debate-round h4 { margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
+.speech { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; padding: 6px 0; }
+.speech-who { font-weight: 600; font-size: 13px; }
+.speech-who .small { display: block; font-weight: 400; }
+.stance { font-size: 11px; padding: 0 6px; border-radius: 8px; margin-left: 4px; }
+.stance.agree { background: var(--ok-soft); color: var(--ok-ink); }
+.stance.object { background: var(--bug-bg); color: var(--bug-ink); }
+.speech ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.sev { font-size: 11px; font-weight: 600; text-transform: uppercase; margin-right: 4px; }
+.sev.blocker { color: var(--danger); }
+.sev.major { color: var(--wait-ink); }
+.judge { background: var(--sunken); border-radius: 6px; padding: 6px 10px; font-size: 13px; margin-top: 4px; }
+@media (max-width: 640px) { .speech { grid-template-columns: 1fr; } }

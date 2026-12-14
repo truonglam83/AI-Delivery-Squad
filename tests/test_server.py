@@ -26,10 +26,16 @@ def c():
 
 
 def test_default_demo_runs_to_done_without_humans():
-    """Mặc định: hội đồng agent tự debate và tự chốt, issue chạy thẳng tới Done, không ai phải bấm."""
+    """Mặc định: hội đồng agent tự debate và tự chốt; người duy nhất cần bấm là Lead duyệt evidence ở cuối."""
     auto = TestClient(create_app(":memory:"))
     issues = auto.get(f"{W}/issues").json()
-    assert len(issues) >= 2 and all(i["status"] == "Done" for i in issues)
+    assert len(issues) >= 2 and all(i["status"] == "Testing" and i["needsConfirm"] for i in issues)
+    run = auto.get(f"{W}/issues/12/run").json()
+    assert run["currentNode"] == "g_evidence" and run["waitingFor"] == "lan" and run["confirm"]["gate"] == "g_evidence"
+    for i in issues:
+        assert auto.post(f"{W}/issues/{i['number']}/gates/g_evidence", json={"decision": "approve", "actor": "lan"}).status_code == 204
+    issues = auto.get(f"{W}/issues").json()
+    assert all(i["status"] == "Done" for i in issues)
     run = auto.get(f"{W}/issues/12/run").json()
     assert run["status"] == "done"
     debates = [s for s in run["steps"] if s["label"].startswith("Hội đồng debate")]
@@ -71,6 +77,8 @@ def test_full_task_through_api(c):
     assert c.get(f"{W}/issues/12").json()["status"] == "Need test"
     assert c.post(f"{W}/issues/12/run", json={"actor": "binh"}).status_code == 204
     assert c.post(f"{W}/issues/12/gates/g4_test_signoff", json={"decision": "approve", "actor": "binh"}).status_code == 204
+    assert c.get(f"{W}/issues/12/run").json()["currentNode"] == "g_evidence"  # Lead duyệt evidence mới Done
+    assert c.post(f"{W}/issues/12/gates/g_evidence", json={"decision": "approve", "actor": "lan"}).status_code == 204
     issue = c.get(f"{W}/issues/12").json()
     assert issue["status"] == "Done" and c.get(f"{W}/issues/12/run").json()["status"] == "done"
 
@@ -101,3 +109,17 @@ def test_project_gates_on_ui_when_not_auto_approved():
     assert c.post(f"{W}/project-runs/{rid}/gates/g1b_plan", json={"decision": "approve", "actor": "lan"}).status_code == 204
     assert c.get(f"{W}/project-runs").json()[0]["stage"] == "issues_created"
     assert [i["number"] for i in c.get(f"{W}/issues").json()] == [12]
+
+
+def test_run_exposes_debate_minutes_for_ui():
+    """UI xem được biên bản debate: từng vòng, agent nào đồng ý/phản đối, điểm nêu ra, kết luận trọng tài."""
+    auto = TestClient(create_app(":memory:"))
+    run = auto.get(f"{W}/issues/12/run").json()
+    ds = {d["nodeId"]: d for d in run["debates"]}
+    assert set(ds) == {"debate_solution", "debate_code", "debate_test"}
+    d = ds["debate_solution"]
+    assert d["outcome"] == "consensus" and d["question"] and d["rounds"]
+    sp = d["rounds"][0]["speeches"]
+    assert sp and all(s["stance"] in ("agree", "object") and s["agent"] for s in sp)
+    assert d["rounds"][0]["judgement"]["summary"]
+    assert run["confirm"]["gate"] == "g_evidence" and "evidenceUrl" in run["confirm"]

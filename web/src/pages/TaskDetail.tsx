@@ -7,6 +7,7 @@ import { ActionButtons, Person, StatusBadge, StepCell, TypeBadge } from '../comp
 import { ConfirmPanel } from '../components/ConfirmPanel'
 import { Artifacts, LogPanel, PreviewPanel, Timeline } from '../components/Panels'
 import { WorkflowDiagram } from '../components/WorkflowDiagram'
+import { DebatePanel } from '../components/DebatePanel'
 import { ago, useIssues, useRun, useTick, useWorkflow } from '../state/hooks'
 
 function ReviewerField({ issue, reviewDone }: { issue: Issue; reviewDone: boolean }) {
@@ -44,6 +45,7 @@ export function TaskDetail() {
   const base = useBase()
   useTick(10000)
   const n = Number(useParams().n)
+  const [debate, setDebate] = useState<string>()
   const { run, issue } = useRun(n)
   const wf = useWorkflow('task')
   const { issues } = useIssues()
@@ -54,6 +56,9 @@ export function TaskDetail() {
   const totalTokens = run.steps.reduce((s, x) => s + (x.tokens ?? 0), 0)
   // Chỉ dừng ở chỗ có label need: confirm; còn lại agent tự chạy tiếp
   const confirm = run.status === 'waiting' && !!run.confirm
+  // Mặc định mở biên bản của hội đồng vừa gọi người (cổng đang chờ), không thì hội đồng chạy gần nhất
+  const GATE_DEBATE: Record<string, string> = { g_solution_review: 'debate_solution', g3_peer_review: 'debate_code', g4_test_signoff: 'debate_test' }
+  const defaultDebate = (run.currentNode && GATE_DEBATE[run.currentNode]) || run.debates?.[run.debates.length - 1]?.nodeId
 
   return (
     <div className="stack">
@@ -106,8 +111,13 @@ export function TaskDetail() {
           <h2>Workflow</h2>
           <span className="muted small">workflows/task.yaml · repo {project.repo} · {totalTokens.toLocaleString('vi-VN')} token đã dùng</span>
         </div>
-        <WorkflowDiagram def={wf} run={run} names={names} />
+        <WorkflowDiagram def={wf} run={run} names={names} selected={debate ?? defaultDebate} onSelect={(id) => {
+          setDebate(id)
+          document.getElementById('debate-minutes')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        }} />
       </section>
+
+      <DebatePanel def={wf} debates={run.debates ?? []} selected={debate ?? defaultDebate} onSelect={setDebate} />
 
       <div className="grid2">
         <section className="card">

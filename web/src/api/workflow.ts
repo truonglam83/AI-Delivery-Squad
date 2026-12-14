@@ -44,8 +44,8 @@ export const TASK_WORKFLOW: WorkflowDef = {
     ], judge: 'Debate Moderator', status: 'Testing', pos: [7, 2] },
     { id: 'g4_test_signoff', label: 'H8 · Tester chốt', kind: 'gate', gateMode: 'escalation', gateRole: 'tester', status: 'Testing', pos: [7, 3] },
     { id: 'export_report', label: 'Xuất báo cáo test', kind: 'worker', agent: 'test_reporter', status: 'Testing', pos: [6, 3] },
-    { id: 'build_evidence', label: 'Gói bằng chứng', kind: 'worker', agent: 'test_reporter', status: 'Testing', pos: [5, 3] },
-    { id: 'g_evidence', label: 'Verify bằng chứng', kind: 'gate', gateMode: 'checkpoint', gateRole: 'tester', status: 'Testing', pos: [4, 3] },
+    { id: 'build_evidence', label: 'Đẩy evidence lên git', kind: 'worker', agent: 'test_reporter', status: 'Testing', pos: [5, 3] },
+    { id: 'g_evidence', label: 'H10 · Lead duyệt evidence', kind: 'gate', gateMode: 'approval', gateRole: 'lead', status: 'Testing', pos: [4, 3] },
     { id: 'close', label: 'Đóng issue', kind: 'worker', agent: 'github_sync', status: 'Done', pos: [3, 3] },
     { id: 'done', label: 'Done', kind: 'end', status: 'Done', pos: [2, 3] },
     { id: 'draft_bugs', label: 'QA · soạn bug', kind: 'agent', agent: 'qa_runner', status: 'Testing', pos: [7, 4] },
@@ -86,10 +86,10 @@ export const TASK_WORKFLOW: WorkflowDef = {
     { from: 'g4_test_signoff', to: 'escalate', label: '> 4 lần' },
     { from: 'draft_bugs', to: 'log_bugs' },
     { from: 'log_bugs', to: 'analyze_root_cause' },
-    { from: 'analyze_root_cause', to: 'propose_solution' },
+    { from: 'analyze_root_cause', to: 'propose_solution', label: 'MR mới', keepLabel: true },
     { from: 'export_report', to: 'build_evidence' },
     { from: 'build_evidence', to: 'g_evidence' },
-    { from: 'g_evidence', to: 'close', label: 'đủ' },
+    { from: 'g_evidence', to: 'close', label: 'ok' },
     { from: 'g_evidence', to: 'run_tests', label: 'thiếu' },
     { from: 'g_evidence', to: 'escalate', label: '> 3 lần' },
     { from: 'close', to: 'done' },
@@ -99,27 +99,31 @@ export const TASK_WORKFLOW: WorkflowDef = {
 }
 
 /**
- * Gom 31 bước của task thành 15 khối để sơ đồ đỡ rối. Mỗi khối 1 đến 3 bước liền nhau; cổng có thể dừng chờ người
- * (H4, H6, H8, H9) đứng riêng để nhìn là thấy. Hover vào khối thì hiện danh sách bước bên trong.
+ * Gom 31 bước của task thành khối để sơ đồ đỡ rối. Mỗi khối 1 đến 3 bước liền nhau; 3 hội đồng debate (⚖) và cổng
+ * người (H4, H6, H8, H9, H10) đứng riêng để nhìn là thấy. Hover vào khối thì hiện danh sách bước; bấm khối ⚖ xem biên bản.
  */
 export interface WorkflowGroup { id: string; label: string; nodes: string[]; pos: [number, number] }
 export const TASK_GROUPS: WorkflowGroup[] = [
   { id: 'b_start', label: 'Bắt đầu', nodes: ['design_tests', 'dev_run'], pos: [0, 0] },
-  { id: 'b_solution', label: 'Hướng xử lý', nodes: ['propose_solution', 'debate_solution'], pos: [1, 0] },
-  { id: 'g_solution_review', label: 'H4 · Lead chốt', nodes: ['g_solution_review'], pos: [2, 0] },
-  { id: 'b_tests', label: 'Viết test', nodes: ['design_regression', 'write_tests'], pos: [3, 0] },
-  { id: 'b_code', label: 'Code', nodes: ['implement', 'self_review'], pos: [4, 0] },
-  { id: 'b_review', label: 'Review', nodes: ['review_security', 'review_tests', 'review_ai'], pos: [5, 0] },
-  { id: 'b_mr', label: 'Mở MR', nodes: ['open_pr', 'debate_code'], pos: [0, 1] },
-  { id: 'g3_peer_review', label: 'H6 · Reviewer chốt', nodes: ['g3_peer_review'], pos: [1, 1] },
-  { id: 'b_merge', label: 'Merge', nodes: ['merge', 'tester_run'], pos: [2, 1] },
-  { id: 'b_test', label: 'Chạy test', nodes: ['run_tests', 'verify_fixes', 'debate_test'], pos: [3, 1] },
-  { id: 'g4_test_signoff', label: 'H8 · Tester chốt', nodes: ['g4_test_signoff'], pos: [4, 1] },
-  { id: 'b_evidence', label: 'Bằng chứng', nodes: ['export_report', 'build_evidence', 'g_evidence'], pos: [5, 1] },
+  { id: 'b_checkpoint', label: 'Checkpoint', nodes: ['propose_solution'], pos: [1, 0] },
+  { id: 'debate_solution', label: '⚖ Debate hướng xử lý', nodes: ['debate_solution'], pos: [2, 0] },
+  { id: 'g_solution_review', label: 'H4 · Lead chốt', nodes: ['g_solution_review'], pos: [3, 0] },
+  { id: 'b_tests', label: 'Viết test', nodes: ['design_regression', 'write_tests'], pos: [4, 0] },
+  { id: 'b_code', label: 'Code', nodes: ['implement', 'self_review'], pos: [5, 0] },
+  { id: 'b_review', label: 'Review', nodes: ['review_security', 'review_tests', 'review_ai'], pos: [6, 0] },
+  { id: 'b_mr', label: 'Mở MR', nodes: ['open_pr'], pos: [0, 1] },
+  { id: 'debate_code', label: '⚖ Debate code', nodes: ['debate_code'], pos: [1, 1] },
+  { id: 'g3_peer_review', label: 'H6 · Reviewer chốt', nodes: ['g3_peer_review'], pos: [2, 1] },
+  { id: 'b_merge', label: 'Merge', nodes: ['merge', 'tester_run'], pos: [3, 1] },
+  { id: 'b_test', label: 'Chạy test', nodes: ['run_tests', 'verify_fixes'], pos: [4, 1] },
+  { id: 'debate_test', label: '⚖ Debate kết quả test', nodes: ['debate_test'], pos: [5, 1] },
+  { id: 'g4_test_signoff', label: 'H8 · Tester chốt', nodes: ['g4_test_signoff'], pos: [6, 1] },
   { id: 'blocked', label: 'Blocked', nodes: ['blocked'], pos: [0, 2] },
   { id: 'escalate', label: 'H9 · Lead xử lý', nodes: ['escalate'], pos: [1, 2] },
-  { id: 'b_bug', label: 'Bug', nodes: ['draft_bugs', 'log_bugs', 'analyze_root_cause'], pos: [4, 2] },
-  { id: 'b_done', label: 'Done', nodes: ['close', 'done'], pos: [5, 2] },
+  { id: 'b_bug', label: 'Bug', nodes: ['draft_bugs', 'log_bugs', 'analyze_root_cause'], pos: [2, 2] },
+  { id: 'b_done', label: 'Done', nodes: ['close', 'done'], pos: [4, 2] },
+  { id: 'g_evidence', label: 'H10 · Lead duyệt', nodes: ['g_evidence'], pos: [5, 2] },
+  { id: 'b_evidence', label: 'Evidence', nodes: ['export_report', 'build_evidence'], pos: [6, 2] },
 ]
 
 /** Model mặc định theo agent (nhóm suy luận / thực thi / verifier). Engine export sẽ ghi đè bằng field model. */
@@ -179,7 +183,8 @@ export function fromEngineExport(x: EngineWorkflowExport, id = 'task'): Workflow
       judge: n.judge ?? undefined,
     }
   })
-  const edges = x.edges.map((e) => ({ from: e.from, to: e.to, label: e.label ?? undefined }))
+  const knownEdge = (f: string, t: string) => TASK_WORKFLOW.edges.find((e) => e.from === f && e.to === t)
+  const edges = x.edges.map((e) => ({ from: e.from, to: e.to, label: e.label ?? knownEdge(e.from, e.to)?.label, keepLabel: knownEdge(e.from, e.to)?.keepLabel }))
   if (nodes.some((n) => !n.pos)) autoLayout(nodes, edges)
   return { id: x.id ?? id, name: x.name ?? `Graph ${id}`, nodes, edges }
 }

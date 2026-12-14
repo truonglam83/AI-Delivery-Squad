@@ -674,6 +674,8 @@ class EvidencePack(Contract):
     screenshots: list[str] = []
     debates: list[DebateEvidence] = []
     bundle_json: str = Field(default="", description="File JSON gom toàn bộ output của các bước, để đối chiếu")
+    evidence_branch: str = Field(default="", description="Branch git chứa evidence (evidence/<TASK-ID>)")
+    evidence_url: str = Field(default="", description="Link xem evidence trên git, gửi cho người duyệt")
     missing: list[str] = Field(default=[], description="Bằng chứng còn thiếu; rỗng thì complete")
     complete: bool
 

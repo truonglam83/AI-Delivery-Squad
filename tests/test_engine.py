@@ -58,7 +58,7 @@ def _proj(**kw):
 
 
 def test_project_happy_path_runs_without_humans_and_spawns_tasks(eng):
-    """Người bấm chạy một lần: hội đồng debate đồng thuận thì mọi cổng tự qua, task tự chạy tới Done."""
+    """Người bấm chạy một lần: hội đồng debate đồng thuận thì mọi cổng tự qua; đầu ra cuối là Lead duyệt evidence."""
     view = eng.start("project", {"project": PROJECT, "source": SOURCE}, runner="fake-happy")
     assert view.state == "done" and view.spawns == "task"
     assert [d["node"] for d in _debates(view)] == ["debate_requirements", "debate_plan"]
@@ -67,9 +67,11 @@ def test_project_happy_path_runs_without_humans_and_spawns_tasks(eng):
     kids = eng.spawn_children(view.run_id)
     assert len(kids) >= 1 and eng.spawn_children(view.run_id) == []  # không sinh lần hai
     task = kids[0]
+    assert task.waiting["gate"] == "g_evidence" and task.waiting["actor"] == "lan"  # Lead review evidence
+    assert all(g["auto"] for g in _gate_events(task))
+    task = eng.decide(task.run_id, "approve", actor="lan")
     assert task.state == "done" and task.status == "done" and not task.waiting
     assert [d["node"] for d in _debates(task)] == ["debate_solution", "debate_code", "debate_test"]
-    assert all(g["auto"] for g in _gate_events(task))
     assert "close" in _nodes(task, "skill")
     assert any(t.get("event") == "comment" and t["node"] == "debate_code" and t["target"] == "pull_request" for t in task.trace)
 
@@ -117,7 +119,8 @@ def test_always_human_gate_waits_and_change_request_loops_back(eng):
     dec = eng.data(task.run_id)["solution_decision"]
     assert dec["decision"] == "change_request" and dec["comment"] == "Tách hàm tính bậc riêng"
     task = eng.decide(task.run_id, "approve", actor="lan")
-    assert task.state == "done"
+    assert task.waiting["gate"] == "g_evidence"
+    assert eng.decide(task.run_id, "approve", actor="lan").state == "done"
 
 
 def test_invalid_decision_is_rejected(eng):
@@ -142,7 +145,9 @@ def test_manual_start_flags_bring_back_run_buttons(eng):
     assert task.waiting["gate"] == "dev_run" and task.waiting["mode"] == "trigger"
     task = eng.decide(task.run_id, actor="an")
     assert task.waiting["gate"] == "tester_run"
-    assert eng.decide(task.run_id, actor="binh").state == "done"
+    task = eng.decide(task.run_id, actor="binh")
+    assert task.waiting["gate"] == "g_evidence"
+    assert eng.decide(task.run_id, "approve", actor="lan").state == "done"
 
 
 def test_panel_changes_with_data_and_judge_invites(eng):
@@ -257,7 +262,11 @@ def test_fake_worker_runs_real_github_workers_on_fake_github():
     assert view.state == "done" and len(gh.issues) >= 2
     assert all(i["labels"] == ["status: Todo", "type: task"] for i in gh.issues.values())
     task, gates = _drive(eng, eng.spawn_children(view.run_id)[0])
-    assert task.state == "done" and gates == []  # hội đồng debate đồng thuận: không cổng nào cần người
+    # hội đồng debate đồng thuận: chỉ cổng cuối cần người (Lead duyệt evidence đã đẩy lên git)
+    assert task.state == "done" and gates == ["g_evidence"]
+    ev = eng.data(task.run_id)["evidence"]
+    assert ev["evidence_branch"].startswith("evidence/") and ev["evidence_url"]
+    assert any(c[0] == "put_file" and c[1] == ev["evidence_branch"] for c in gh.calls)
     n = eng.data(task.run_id)["issue"]["number"]
     pr = next(iter(gh.prs.values()))
     a = eng.data(task.run_id)["assignment"]
@@ -281,10 +290,10 @@ def test_close_refuses_when_last_test_run_failed():
     task = eng.start("task", {"project": d["project"], "task": d["tasks"]["tasks"][0], "issue": d["issues"]["issues"][0],
                               "assignment": d["assignments"]["assignments"][0], "spec": d["spec"]}, runner="fw")
     # Gói bằng chứng thấy test case chưa pass: dừng ở cổng verify, gọi tester kèm danh sách thiếu
-    assert task.waiting["gate"] == "g_evidence" and task.waiting["actor"] == "binh"
+    assert task.waiting["gate"] == "g_evidence" and task.waiting["actor"] == "lan"
     missing = eng.data(task.run_id)["evidence"]["missing"]
     assert any("chưa pass" in m for m in missing)
     # Người cố duyệt vẫn không đóng được: tool close kiểm lần chạy test cuối
-    task = eng.decide(task.run_id, "approve", actor="binh")
+    task = eng.decide(task.run_id, "approve", actor="lan")
     fails = [t for t in task.trace if t.get("event") == "failed"]
     assert fails and fails[0]["node"] == "close" and "chưa pass" in fails[0]["error"]

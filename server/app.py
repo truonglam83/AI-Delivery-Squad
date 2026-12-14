@@ -186,6 +186,7 @@ class Workspace:
         confirm = mapping.confirm(view, self.engine.data(rid))
         if confirm:
             r["confirm"] = confirm
+        r["debates"] = mapping.debates(self.engine.data(rid))
         if rid in self.busy:
             r["status"] = "running"
         if rid in self.errors:

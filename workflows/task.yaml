@@ -364,17 +364,16 @@ nodes:
     writes: evidence
     next: g_evidence
 
-  # Đủ bằng chứng thì tự qua và đóng issue (người verify sau trên comment của issue);
-  # thiếu bằng chứng, hoặc dự án đặt g_evidence trong always_human, thì tester verify trước khi đóng.
+  # Đầu ra cuối là người: evidence đã đẩy lên git (branch evidence/<TASK-ID>, link trong comment issue),
+  # Lead mở link review rồi bấm approve thì mới đóng issue. Không tự qua, kể cả khi gói đủ.
   - id: g_evidence
     post_to: issue
     type: gate
-    mode: checkpoint
-    auto_when: {state: evidence, field: complete, values: ["true"]}
-    role: tester
-    actor: tester
+    mode: approval
+    role: lead
+    actor: lead
     shows: [evidence, test_report, test_run]
-    assist: {agent: reviewer, skill: draft-gate-review, question: "Gói bằng chứng còn thiếu (xem missing). Bằng chứng hiện có đủ để đóng issue chưa, hay chạy lại test để lấy đủ bằng chứng?"}
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Lead review evidence trên git (evidence.evidence_url): đủ để Done (approve) hay phải chạy lại test lấy thêm bằng chứng (change_request)? Nêu rõ phần còn thiếu trong missing nếu có."}
     options: [approve, change_request]
     writes: evidence_decision
     route:
