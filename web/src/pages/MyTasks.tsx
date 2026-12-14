@@ -51,7 +51,12 @@ export function MyTasks() {
   // need: confirm = agent dừng hỏi người; còn lại chỉ là nút bấm bắt đầu (khi dự án bật manual_*_start)
   const confirmMe = waitingMe.filter((i) => !!runs[i.number]?.confirm)
   const startMe = waitingMe.filter((i) => !runs[i.number]?.confirm)
-  const mineAny = (i: Issue) => [i.assignee, i.reviewer, i.tester].includes(me.login)
+  // Chỉ task của chính mình: mình là dev, reviewer, tester của task, hoặc task đang chờ mình chốt
+  const mineAny = (i: Issue) => [i.assignee, i.reviewer, i.tester].includes(me.login) || waitingMe.includes(i)
+  const myOther = open.filter((i) => mineAny(i) && !waitingMe.includes(i))
+  const myProjectRuns = projectRuns.filter(
+    (p) => has('pm', 'ba') || p.waitingFor === me.login || (!!p.waitingRole && me.roles.includes(p.waitingRole)),
+  )
 
   return (
     <div className="stack">
@@ -65,19 +70,19 @@ export function MyTasks() {
         <p className="principle small">Agent và sub-agent làm việc chính (phân tích, viết code, review, test). Hội đồng agent tự debate và tự chốt; người chỉ vào khi hội đồng leo thang (bất đồng, tin cậy thấp, rủi ro cao), và Lead review evidence trên git rồi approve thì task mới Done.</p>
       </div>
 
-      {has('pm', 'ba', 'lead') && (projectRuns.length > 0 || (has('pm') && !!api.startProject)) && (
+      {(myProjectRuns.length > 0 || (has('pm') && !!api.startProject)) && (
         <section className="card">
           <div className="card-head">
             <h2>Tài liệu và yêu cầu</h2>
             <span className="muted small">Tầng Dự án: tài liệu → debate → G1 → Tech Lead → issue</span>
           </div>
           {has('pm') && <StartProject api={api} login={me.login} onDone={reload} />}
-          {projectRuns.length > 0 && <table className="tasks">
+          {myProjectRuns.length > 0 && <table className="tasks">
             <thead>
               <tr><th>Tài liệu</th><th>Giai đoạn</th><th>Debate</th><th>Cập nhật</th><th></th></tr>
             </thead>
             <tbody>
-              {projectRuns.map((p) => {
+              {myProjectRuns.map((p) => {
                 const mine = p.waitingFor === me.login || (!!p.waitingRole && me.roles.includes(p.waitingRole))
                 return [
                   <tr key={p.id} className={mine ? 'need-me' : ''}>
@@ -120,31 +125,13 @@ export function MyTasks() {
           empty=""
         />
       )}
-      <Section
-        title="Agent đang làm"
-        hint="Agent và sub-agent đang chạy trên việc của bạn, bấm vào để xem tới bước nào"
-        issues={open.filter((i) => runs[i.number]?.status === 'running' && mineAny(i))}
+      {(has('dev', 'tester') || myOther.length > 0) && <Section
+        title="Task của bạn"
+        hint="Task bạn là dev, reviewer hoặc tester; agent đang tự chạy, bấm vào để xem tới bước nào"
+        issues={myOther.sort((a, b) => a.number - b.number)}
         runs={runs}
-        empty="Không có agent nào đang chạy trên việc của bạn."
-      />
-      {has('dev', 'tester') && (
-        <Section
-          title="Việc khác của tôi"
-          hint="Đang ở bước của người khác hoặc chờ tới lượt"
-          issues={open.filter((i) => mineAny(i) && !waitingMe.includes(i) && runs[i.number]?.status !== 'running')}
-          runs={runs}
-          empty="Không còn việc nào khác."
-        />
-      )}
-      {has('lead') && (
-        <Section
-          title="Đang chờ người khác chốt (toàn workspace)"
-          hint="Theo dõi để nhắc người chốt, gắn needs: lead khi lặp quá 3 lần"
-          issues={open.filter((i) => runs[i.number]?.status === 'waiting' && !!runs[i.number]?.confirm && runs[i.number]?.waitingFor !== me.login && !!runs[i.number]?.waitingFor)}
-          runs={runs}
-          empty="Không có cổng nào đang chờ."
-        />
-      )}
+        empty="Bạn không còn task nào đang mở."
+      />}
 
       {has('pm', 'ba') && !has('dev', 'tester') && (
         <p className="muted">

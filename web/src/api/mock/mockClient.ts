@@ -40,8 +40,12 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v9'
+const VERSION = 'v10'
 const HOUR = 3600_000
+/** Bản demo chạy chậm lại để xem được từng bước. */
+const SLOW = 2
+/** Số task agent chạy cùng lúc; task khác xếp hàng rồi chạy lần lượt. */
+const MAX_LIVE = 1
 
 interface DB {
   issues: Issue[]
@@ -51,6 +55,8 @@ interface DB {
   nextNumber: number
   /** Cổng bị ép leo thang theo issue (seed); xoá khi người Approve cổng đó. */
   forced?: Record<number, string[]>
+  /** Task đang xếp hàng chờ tới lượt agent chạy tiếp ở node này. */
+  queued?: Record<number, string>
 }
 
 /* ---------- Kịch bản cho từng node tự động ---------- */
@@ -430,6 +436,8 @@ class MockEngine implements WorkspaceApi {
   private issueListeners = new Set<() => void>()
   private previewListeners = new Map<number, Set<(p: PreviewSession) => void>>()
   private timers = new Set<ReturnType<typeof setTimeout>>()
+  /** Task đang có agent chạy live (để xếp hàng, chạy lần lượt từng task). */
+  private live = new Set<number>()
   /** Đồng hồ ảo khi seed (instant mode); undefined = thời gian thật. */
   private vclock?: number
   private key: string
@@ -448,7 +456,7 @@ class MockEngine implements WorkspaceApi {
     this.db = raw ? (JSON.parse(raw) as DB) : this.seed()
     this.resumeLive()
     for (const p of this.db.projectRuns) if (p.running) this.advanceProject(p.id)
-    for (const i of this.db.issues) this.kick(i.number)
+    this.kickNext()
   }
 
   /** Flow mặc định: task và test tự chạy (manual_task_start / manual_test_start = false). */
@@ -459,11 +467,26 @@ class MockEngine implements WorkspaceApi {
     return !this.seeding && !this.project.manualTestStart
   }
 
+  /** Một task vừa dừng (chờ người hoặc xong): cho task đang xếp hàng tiếp theo chạy. */
+  private kickNext() {
+    for (const i of [...this.db.issues].sort((a, b) => a.number - b.number)) {
+      if (this.live.size >= MAX_LIVE) return
+      this.kick(i.number)
+    }
+  }
+
   /** Task đang đứng ở nút bấm Run mà dự án để tự chạy: tự qua cổng và chạy tiếp (không ai phải bấm). */
   private kick(n: number) {
     const run = this.db.runs[n]
     const i = this.issue(n)
     if (run?.status !== 'waiting' || this.vclock !== undefined) return
+    if (this.live.size >= MAX_LIVE && !this.live.has(n)) return
+    const q = this.db.queued?.[n]
+    if (q && run.currentNode === q) {
+      delete this.db.queued![n]
+      this.runLive(n, q)
+      return
+    }
     if (run.currentNode === 'dev_run' && this.autoTask) {
       if (this.db.issues.some((b) => b.parent === n && b.status !== 'Done')) return
       for (const id of DEV_CHAIN) run.nodeStates[id] = 'pending'
@@ -574,11 +597,24 @@ class MockEngine implements WorkspaceApi {
     this.vclock = undefined
   }
 
+  /** Mở lại trang: chỉ một task chạy tiếp ngay, task khác xếp hàng ở đúng node đang dở. */
   private resumeLive() {
-    for (const run of Object.values(this.db.runs)) {
-      if (run.status === 'running' && run.currentNode) this.runLive(run.issueNumber, run.currentNode, true)
+    const running = Object.values(this.db.runs).filter((r) => r.status === 'running' && r.currentNode).sort((a, b) => a.issueNumber - b.issueNumber)
+    for (const run of running) {
+      if (this.live.size < MAX_LIVE) this.runLive(run.issueNumber, run.currentNode!, true)
+      else this.queue(run.issueNumber, run.currentNode!)
     }
   }
+
+  private queue(n: number, nodeId: string) {
+    const run = this.db.runs[n]
+    run.status = 'waiting'
+    run.waitingFor = undefined
+    run.waitingNote = `Xếp hàng: agent chạy tiếp ${nodeLabel(nodeId)} khi tới lượt`
+    run.nodeStates[nodeId] = 'pending'
+    this.db.queued = { ...this.db.queued, [n]: nodeId }
+  }
+
 
   /* ----- lưu & phát sự kiện ----- */
 
@@ -814,13 +850,15 @@ class MockEngine implements WorkspaceApi {
   }
 
   private runLive(n: number, nodeId: string, resumed = false) {
+    this.live.add(n)
     if (nodeId === 'open_pr') this.ensurePr(this.issue(n))
     if (!resumed) this.beginNode(n, nodeId)
     else this.log(n, nodeId, '↻ Tiếp tục từ checkpoint sau khi khởi động lại')
     this.emit(n)
     const sc = SCRIPTS[nodeId]
     const lines = sc?.logs(this.issue(n), this.db.runs[n], this.project) ?? []
-    const gap = (sc?.durationMs ?? 2000) / (lines.length + 1)
+    const ms = (sc?.durationMs ?? 2000) * SLOW
+    const gap = ms / (lines.length + 1)
     lines.forEach((text, k) => {
       const t = setTimeout(() => {
         this.timers.delete(t)
@@ -832,9 +870,11 @@ class MockEngine implements WorkspaceApi {
     const t = setTimeout(() => {
       this.timers.delete(t)
       const next = this.finishNode(n, nodeId)
-      if (next) this.runLive(n, next)
-      else this.emit(n)
-    }, sc?.durationMs ?? 2000)
+      if (next) return this.runLive(n, next)
+      this.emit(n)
+      this.live.delete(n)
+      this.kickNext()
+    }, ms)
     this.timers.add(t)
   }
 
@@ -1049,7 +1089,7 @@ class MockEngine implements WorkspaceApi {
       this.save()
       this.issueListeners.forEach((cb) => cb())
       this.advanceProject(id)
-    }, 3500)
+    }, 5000)
     this.timers.add(t)
   }
 
