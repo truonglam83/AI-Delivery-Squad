@@ -163,9 +163,9 @@ flowchart LR
     D3 -. gọi người .-> H8[H8 · Tester chốt]:::human
     D3 -- pass --> EV[Evidence: xlsx, ảnh, JSON<br/>đẩy lên git, gửi link]:::agent
     H8 --> EV
-    D3 -- bug thật --> BUG[Log bug issue<br/>MR mới cho bug]:::agent --> C
+    D3 -- bug thật --> BUG[Log bug issue<br/>MR mới cho bug]:::agent -- chạy lại từ đầu --> S
     EV --> H11[H11 · Lead duyệt evidence]:::human -- approve --> DONE([Done: đóng bug, rồi issue gốc]):::agent
-    H11 -- thiếu --> RT
+    H11 -- change request: test lại, bug thì log bug --> RT
 ```
 
 ![Sơ đồ workflow task trên UI: khối debate màu tím, task đang dừng ở H6](docs/img/workflow-task.png)

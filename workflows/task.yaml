@@ -335,7 +335,8 @@ nodes:
     sets_status: in_progress
     next: analyze_root_cause
 
-  # A5 tái hiện bug và tìm nguyên nhân gốc trước khi đề xuất sửa cho Lead
+  # A5 tái hiện bug và tìm nguyên nhân gốc. Bug là issue mới với MR mới nên chạy lại từ đầu như một task:
+  # QA thêm test case cho bug, rồi Checkpoint, debate, code... (không nhảy thẳng vào Checkpoint)
   - id: analyze_root_cause
     post_to: issue
     type: skill
@@ -343,7 +344,7 @@ nodes:
     skill: analyze-root-cause
     bind: {task: task, test_run: test_run, bugs: bugs, solution: solution}
     writes: root_causes
-    next: propose_solution
+    next: design_tests
 
   # Bước chốt: xuất file xlsx test case kèm ảnh bằng chứng rồi mới đóng issue
   - id: export_report

@@ -85,7 +85,7 @@ export const TASK_WORKFLOW: WorkflowDef = {
     { from: 'g4_test_signoff', to: 'escalate', label: '> 4 lần' },
     { from: 'draft_bugs', to: 'log_bugs' },
     { from: 'log_bugs', to: 'analyze_root_cause' },
-    { from: 'analyze_root_cause', to: 'propose_solution', label: 'MR mới', keepLabel: true },
+    { from: 'analyze_root_cause', to: 'design_tests', label: 'issue + MR mới', keepLabel: true },
     { from: 'export_report', to: 'build_evidence' },
     { from: 'build_evidence', to: 'g_evidence' },
     { from: 'g_evidence', to: 'close', label: 'ok' },

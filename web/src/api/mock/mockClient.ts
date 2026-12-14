@@ -491,9 +491,12 @@ class MockEngine implements WorkspaceApi {
     }
     if (run.currentNode === 'dev_run' && this.autoTask) {
       if (this.db.issues.some((b) => b.parent === n && b.status !== 'Done')) return
+      // Sau bug: chạy lại từ Bắt đầu như task mới (QA thêm test case cho bug rồi mới tới Checkpoint)
+      const restart = run.nodeStates['design_tests'] === 'pending'
       for (const id of DEV_CHAIN) run.nodeStates[id] = 'pending'
-      this.gateStep(n, 'dev_run', 'Tự qua', 'task tự chạy (manual_task_start = false)')
       this.setStatus(i, 'In progress')
+      if (restart) return this.runLive(n, 'design_tests')
+      this.gateStep(n, 'dev_run', 'Tự qua', 'task tự chạy (manual_task_start = false)')
       this.runLive(n, 'propose_solution')
     } else if (run.currentNode === 'tester_run' && this.autoTest) {
       for (const id of TEST_CHAIN) run.nodeStates[id] = 'pending'
@@ -778,6 +781,10 @@ class MockEngine implements WorkspaceApi {
           run.status = 'idle'
           run.currentNode = undefined
         }
+        if (i.status !== 'Todo' && i.bugRound > 0) {
+          this.gateStep(n, 'dev_run', 'Tự qua', 'bug đã có issue và MR mới: chạy lại từ đầu')
+          return 'propose_solution'
+        }
         if (i.status === 'Todo')
           this.wait(n, 'dev_run', this.project.manualTaskStart ? i.assignee : undefined, this.project.manualTaskStart ? 'Chờ dev bấm Bắt đầu task (H3)' : 'Xếp hàng, task sẽ tự chạy khi tới lượt')
         return
@@ -927,6 +934,7 @@ class MockEngine implements WorkspaceApi {
     i.bugRound += 1
     run.nodeStates['g4_test_signoff'] = 'done'
     run.nodeStates['log_bugs'] = 'done'
+    run.nodeStates['design_tests'] = 'pending' // bug quay về Bắt đầu
     run.artifacts.push({ kind: 'bug', title: `Bug #${bugNumber}: ${reason}`, url: web(this.project, `issues/${bugNumber}`), createdAt: iso(this.now()) })
     this.log(i.number, 'log_bugs', `Tạo Bug issue #${bugNumber}, giao ${i.assignee}`)
     this.setStatus(i, 'In progress')
