@@ -358,3 +358,21 @@ label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 1
 .card.confirm textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; box-sizing: border-box; }
 .card.confirm table.points { margin: 6px 0 8px; background: var(--surface); }
 .card.confirm .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* Thanh 6 chặng: nhìn nhanh task đang ở đâu, chỗ nào có thể dừng chờ người */
+.stages { list-style: none; margin: 0 0 12px; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.stage { flex: 1 1 140px; min-width: 130px; border: 1px solid var(--border); border-top: 4px solid var(--pending); border-radius: 8px; padding: 8px 10px; background: var(--surface); display: flex; flex-direction: column; gap: 3px; }
+.stage-name { font-weight: 600; }
+.stage-n { display: inline-block; min-width: 18px; color: var(--text-2); font-weight: 500; }
+.stage-note { font-size: 12px; color: var(--text-2); }
+.stage-stop { font-size: 11px; color: var(--wait-ink); }
+.stage.done { border-top-color: var(--ok); }
+.stage.done .stage-note { color: var(--ok-ink); }
+.stage.now { border-top-color: var(--run); background: var(--run-soft); }
+.stage.now .stage-note { color: var(--run-ink); font-weight: 500; }
+.stage.stop { border-color: var(--warn-border); border-top-color: var(--wait); background: var(--wait-soft); }
+.stage.stop .stage-note { color: var(--wait-ink); font-weight: 600; }
+.stage.fail { border-top-color: var(--danger); }
+.stage.todo { opacity: .75; }
+.wf-details > summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 4px 0; }
+.wf-details[open] > summary { margin-bottom: 8px; }

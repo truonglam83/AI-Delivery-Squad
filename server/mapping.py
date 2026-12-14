@@ -52,7 +52,8 @@ def run_state(view: RunView, wf: WorkflowSpec, issue_number: int) -> dict:
                                      + (f" · {'; '.join(t['reasons'])}" if t.get("reasons") else "")})
         elif t["event"] == "gate":
             steps.append({"id": f"{nid}-{i}", "nodeId": nid, "label": nid, "startedAt": at, "endedAt": at, "status": "done",
-                          "summary": f"{t.get('actor') or ''}: {t.get('decision')}" + (f" · {t['comment']}" if t.get("comment") else "")})
+                          "summary": (f"Tự qua: {t.get('comment') or t.get('decision')}" if t.get("auto")
+                                      else f"{t.get('actor') or ''}: {t.get('decision')}" + (f" · {t['comment']}" if t.get("comment") else ""))})
         elif t["event"] == "comment":
             artifacts.append({"kind": ARTIFACT_KIND.get(nid, "spec"), "title": t.get("title") or nid,
                               "body": t.get("body"), "createdAt": at})
