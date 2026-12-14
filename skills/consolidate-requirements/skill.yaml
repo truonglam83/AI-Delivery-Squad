@@ -1,7 +1,7 @@
 id: consolidate-requirements
 version: 1.0.0
 name: Chốt bộ yêu cầu
-description: PM gộp phạm vi, backlog và kết quả debate thành bộ yêu cầu để người duyệt ở cổng G1.
+description: PM gộp phạm vi, backlog và kết quả debate thành bộ yêu cầu. Cổng G1 tự qua khi debate đồng thuận, chỉ cần người chốt khi leo thang.
 kind: llm
 inputs:
   - {name: scope, contract: ScopeAnalysis, description: "Phạm vi"}

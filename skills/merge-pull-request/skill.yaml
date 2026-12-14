@@ -1,7 +1,7 @@
 id: merge-pull-request
 version: 1.0.0
 name: Merge PR
-description: Merge MR sau khi reviewer approve ở cổng G3 (H6), rồi assign tester vào issue để chuyển sang Need test.
+description: Merge MR sau khi cổng G3 qua (hội đồng debate code đồng thuận, hoặc reviewer approve ở H6 khi leo thang), rồi assign tester vào issue để chuyển sang Need test.
 kind: deterministic
 implementation: src.workers.github_ops:merge_pull_request
 inputs:

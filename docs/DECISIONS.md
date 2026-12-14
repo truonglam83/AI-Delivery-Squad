@@ -1,6 +1,6 @@
 # Nhật ký quyết định
 
-Các điều đã chốt với Tom, theo thứ tự thời gian. Khi làm tiếp ở phiên sau, đọc file này trước để không bàn lại điều đã chốt. Quyết định sau thắng quyết định trước nếu mâu thuẫn.
+Các điều đã chốt với Tom, theo thứ tự thời gian. **Mục 8 (flow tự động bằng hội đồng debate) thay cho phần duyệt người ở mục 2, 3, 4**; các dòng bị thay có ghi chú ⟶ mục 8. Khi làm tiếp ở phiên sau, đọc file này trước để không bàn lại điều đã chốt. Quyết định sau thắng quyết định trước nếu mâu thuẫn.
 
 Tài liệu đi kèm:
 - [README.md](../README.md): flow, agent, cấu trúc, lộ trình.
@@ -15,7 +15,7 @@ Tài liệu đi kèm:
 
 ## 1. Nguyên tắc nền
 
-1. **Agent tự làm mọi việc, con người chỉ duyệt** và bắt lỗi cơ bản ở các cổng H1 đến H10.
+1. **Agent tự làm mọi việc, con người chỉ duyệt** và bắt lỗi cơ bản ở các cổng H1 đến H10. ⟶ mục 8: người chỉ chốt khi hội đồng gọi và verify bằng chứng.
 2. Agent được gọi **sub-agent** (ví dụ A8 review trước khi tạo MR). Sub-agent không có quyền rộng hơn agent cha.
 3. **Agent khai báo bằng YAML** (`agents/`, `skills/`, `workflows/`), phần chạy viết bằng Python. Validator kiểm chéo mọi khai báo trước khi chạy.
 4. **GitHub là nguồn sự thật.** Hướng xử lý, kết quả review, nhận xét ở mọi cổng, kết quả test, file xlsx đều được post thành comment lên issue hoặc MR. Workspace chỉ hiện tóm tắt, link và nút bấm.
@@ -23,7 +23,7 @@ Tài liệu đi kèm:
 
 ## 2. Flow dự án (tài liệu tới issue)
 
-1. Tài liệu → W1 đọc thành Markdown → A1 PM và A2 BA tranh luận → yêu cầu đã chốt → **H1 PM/BA duyệt** → A3 thiết kế, chia task → **H2 duyệt** → W2 tạo issue → W3 chia việc.
+1. Tài liệu → W1 đọc thành Markdown → A1 PM và A2 BA tranh luận → yêu cầu đã chốt → **H1 PM/BA duyệt** → A3 thiết kế, chia task → **H2 duyệt** → (⟶ mục 8: hội đồng yêu cầu, hội đồng kế hoạch; H1, H2 chỉ khi cần) → W2 tạo issue → W3 chia việc.
 2. **Dev mặc định fullstack.** A3 chia task theo story, mỗi task một dev làm từ DB tới FE, không chia FE/BE, không có label `layer:`.
 3. W3 chia đều theo điểm; mỗi task có sẵn reviewer và tester; **Lead chia theo task** (theo điểm), không cố định một người.
 4. Label issue: `task` và `bug`. Nhánh gốc là `develop`.
@@ -31,21 +31,21 @@ Tài liệu đi kèm:
 ## 3. Flow task (mỗi issue một luồng)
 
 1. A4 viết test case dạng spec từ AC trước khi code.
-2. **H3** dev được assign bấm Run trên Workspace.
+2. **H3** dev được assign bấm Run trên Workspace. ⟶ mục 8: mặc định tự chạy.
 3. A5 **đề xuất hướng xử lý** (cách làm, file đụng tới, rủi ro; chỉ đọc code). Không gọi là "lập kế hoạch đổi code".
-4. **H4 Lead duyệt hướng xử lý và test case cho mọi task** (đã chọn "Lead duyệt mọi task", không chỉ task lớn).
+4. **H4 Lead duyệt hướng xử lý và test case cho mọi task** (đã chọn "Lead duyệt mọi task", không chỉ task lớn). ⟶ mục 8: hội đồng hướng xử lý chốt, Lead chỉ khi được gọi.
 5. A6 viết test tự động, test phải **fail** trước khi có code (ghi rõ đỏ/xanh, bỏ cách "chấm 100 điểm").
 6. A7 code tới khi mọi test pass, không được sửa test. A7 tự review (self-review), rồi A8 soát bảo mật và chất lượng test trước khi tạo MR.
 7. W2 mở MR ghi `Refs #issue`, **assign dev đã code**, **add reviewer là dev khác người code**.
-8. **Bỏ cổng H5.** Việc duyệt code gộp vào **H6** do dev reviewer làm.
-9. Approve → merge vào `develop` → issue sang **Need test**, assign tester → **H7** tester bấm Run → A9 chạy test case, chụp màn hình khoanh chỗ được test → **H8** tester xác nhận.
+8. **Bỏ cổng H5.** Việc duyệt code gộp vào **H6** do dev reviewer làm. ⟶ mục 8: hội đồng code review chốt, H6 chỉ khi được gọi.
+9. Approve → merge vào `develop` → issue sang **Need test**, assign tester → **H7** tester bấm Run (⟶ mục 8: tự chạy) → A9 chạy test case, chụp màn hình khoanh chỗ được test → **H8** tester xác nhận (⟶ mục 8: hội đồng kết quả test chốt, H8 chỉ khi được gọi).
 10. Bug: A9 soạn bug report kèm ảnh, W2 log bug link issue gốc, A5 phân tích root cause rồi đề xuất lại, đi lại toàn bộ. Khi chạy lại, A9 kiểm từng bug đã sửa.
 11. Done: W4 xuất xlsx test case, **cột Evidence nhúng ảnh**; W2 kiểm test pass hết rồi đóng bug và issue gốc.
 12. **H9**: vòng code hoặc vòng bug quá 4 lần thì Lead quyết tiếp tục hay dừng (blocked).
 
 ## 4. Cách duyệt ở cổng
 
-1. Người duyệt bấm **Check**, A8 soạn sẵn review; người đọc, sửa, bấm **Submit**.
+1. Người duyệt bấm **Check**, A8 soạn sẵn review; người đọc, sửa, bấm **Submit**. Giữ nguyên khi người được gọi; màn hình thêm lý do và biên bản debate (mục 8).
 2. Format chung: dòng `Kết quả: Approve | Change request | Reject`, sau đó `Nội dung:` ghi góp ý. Reject chỉ dùng ở H9.
 3. Comment và đề xuất post lên GitHub viết theo văn phong công sở IT, mở đầu **"Dear @…"**, kể cả đề xuất ở Todo.
 
@@ -85,3 +85,4 @@ Quyết định này thắng các mục 3 và 4 ở chỗ mâu thuẫn. Chi ti�
 6. Bỏ cổng `dev_fix`: Change request ở H6 hoặc debate code "revise" thì Dev Agent tự sửa và push lên cùng MR.
 7. Cuối task có **gói bằng chứng** (W4 `build-evidence-pack`) post lên issue; đủ thì tự đóng, thiếu thì gọi tester (`g_evidence`). Tool đóng issue vẫn kiểm test pass như cũ.
 8. H9 giữ nguyên: vòng sửa quá giới hạn thì Lead quyết.
+9. Change request khi khách đổi tài liệu cũng qua hội đồng (`debate_change`: BA, Tech Lead, QA dự bị, PM bảo vệ); H1 chỉ khi hội đồng gọi. Flow `task_doc_change` dùng hội đồng hướng xử lý như flow task.

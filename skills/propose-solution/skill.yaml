@@ -1,7 +1,7 @@
 id: propose-solution
-version: 1.2.0
+version: 2.0.0
 name: Đề xuất hướng xử lý task (chỉ đọc)
-description: Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module sẽ đụng tới, thay đổi DB hoặc API, rủi ro. Lead duyệt đề xuất ở H4 trước khi viết test và code.
+description: Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module sẽ đụng tới, thay đổi DB hoặc API, rủi ro. Hội đồng debate phản biện đề xuất; Lead chỉ chốt ở H4 khi leo thang.
 kind: llm
 inputs:
   - {name: task, contract: Task, description: "Task cần làm"}
@@ -11,13 +11,13 @@ inputs:
   - {name: test_suite, contract: TestSuite, description: "Test case cần làm cho pass"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug cần sửa nếu quay lại từ test"}
   - {name: root_causes, contract: RootCauseReport, required: false, description: "Nguyên nhân gốc của bug do A5 analyze-root-cause tìm"}
-  - {name: lead_feedback, contract: GateDecision, required: false, description: "Góp ý của Lead ở H4"}
+  - {name: lead_feedback, contract: GateDecision, required: false, description: "Góp ý của Lead ở H4 (khi debate leo thang)"}
   - {name: debate, contract: DebateVerdict, required: false, description: "Kết quả hội đồng debate hướng xử lý nếu quay lại để sửa; unresolved là điểm phải xử lý"}
 output: {contract: SolutionProposal, description: "Đề xuất hướng xử lý"}
 steps:
   - {id: 1, action: "Đọc code liên quan tới task (và bug nếu có), tìm chỗ cần làm"}
   - {id: 2, action: "Liệt kê từng file add, modify, delete kèm lý do"}
-  - {id: 3, action: "Đánh giá mức ảnh hưởng và rủi ro để Lead tập trung đọc chỗ quan trọng"}
+  - {id: 3, action: "Đánh giá mức ảnh hưởng và rủi ro để hội đồng debate (và Lead khi leo thang) tập trung vào chỗ quan trọng"}
   - {id: 4, action: "Viết message gửi Lead như email nội bộ văn phong IT: Dear @lead, tóm tắt hướng làm, các điểm cần confirm đánh số, Thanks và tên dev"}
 rules: [coding_standards, database_standards]
 knowledge: [architecture]

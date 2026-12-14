@@ -4,7 +4,7 @@ Hệ thống agent tự động hoá việc giao phần mềm, từ tài liệu 
 
 Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt flow và agent](https://claude.ai/artifact/NHa2XVfTsVPmwCL1n3MRtg). README này tóm tắt bản chốt đó và trỏ vào code.
 
-> **Flow tự động (14/12/2026):** người bấm chạy một lần, **hội đồng agent tự debate** để chốt yêu cầu, kế hoạch, hướng xử lý, code và kết quả test; người chỉ được gọi khi debate không tự chốt được, và verify **gói bằng chứng** (ảnh, JSON, file test case, link MR) cuối mỗi task. Chi tiết: [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md). Bảng flow ở mục 2 dưới đây là flow cũ để tham chiếu; khi khác nhau thì DYNAMIC_WORKFLOW thắng.
+> **Flow tự động (14/12/2026):** người bấm chạy một lần, **hội đồng agent tự debate** để chốt yêu cầu, kế hoạch, hướng xử lý, code và kết quả test; người chỉ được gọi khi debate không tự chốt được, và verify **gói bằng chứng** (ảnh, JSON, file test case, link MR) cuối mỗi task. Xem mục 2 và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md).
 
 **Đọc tiếp:**
 - [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md): flow tự động bằng hội đồng debate, luật khi nào gọi người, gói bằng chứng.
@@ -61,7 +61,7 @@ uvicorn server.app:app --port 8080   # terminal 1, để .env trống phần Git
 cd web && npm run dev                # terminal 2, http://localhost:5173
 ```
 
-Server tự tạo workspace mẫu "Tinh thue TNCN (demo)" và chạy sẵn flow dự án. Thử: chọn `An` → bấm **Run Dev Agent** ở #12 → chọn `Lan` → duyệt hướng xử lý → … Lệnh không cần UI: `python -m src.engine demo`.
+Server tự tạo workspace mẫu "Tinh thue TNCN (demo)" và chạy sẵn flow dự án; với agent giả, mọi hội đồng đồng thuận nên các issue tự chạy tới Done. Mở một issue để xem sơ đồ, biên bản debate và gói bằng chứng. Muốn thử thao tác của người: đặt `manual_task_start: true` hoặc thêm cổng vào `autonomy.always_human` trong `config/project.demo.yaml`. Lệnh không cần UI: `python -m src.engine demo`.
 
 ### B. Chạy thật
 
@@ -93,8 +93,8 @@ cd web && npm run dev                # terminal 2, mở http://localhost:5173
 1. Mở web → **Đăng nhập bằng GitHub**.
 2. Trang Workspace: chưa có thì bấm **Bật workspace** ở repo bạn có quyền ghi, gán role (PM, BA, Lead, Dev, Tester) cho collaborator. Bạn thành PM của workspace. Mỗi repo chỉ bật một lần. Server tạo label hệ thống, branch `develop` nếu chưa có, và clone repo bằng token của bạn.
 3. Người khác là collaborator của repo đăng nhập GitHub của họ là thấy workspace.
-4. PM vào workspace → **Tài liệu và yêu cầu** → chọn file → **Chạy flow dự án**. Agent debate yêu cầu → PM duyệt H1 → Tech Lead chia task → Lead duyệt H2 → issue được tạo trên GitHub, giao dev.
-5. Dev bấm **Run Dev Agent**: branch `task/TASK-xxx` được tạo và push, agent đề xuất hướng xử lý (Lead duyệt), viết test, code, mở PR vào `develop`. Reviewer duyệt và merge, tester bấm **Run QA Runner**, có bug thì tạo issue bug, pass thì đóng issue.
+4. PM vào workspace → **Tài liệu và yêu cầu** → chọn file → **Chạy flow dự án**. Hội đồng agent debate yêu cầu → Tech Lead thiết kế, chia task → hội đồng debate kế hoạch → issue được tạo trên GitHub, giao dev. PM chỉ chốt H1, Lead chỉ chốt H2 khi hội đồng gọi.
+5. Task tự chạy: branch `task/TASK-xxx` được tạo và push, agent đề xuất hướng xử lý, hội đồng debate, viết test, code, mở PR vào `develop`, hội đồng code review, merge, QA Runner chạy test, hội đồng kết quả test, gói bằng chứng, đóng issue. Có bug thì tự tạo issue bug và quay vòng sửa. Người chỉ thấy việc ở **My Tasks** khi một hội đồng gọi người chốt hoặc gói bằng chứng thiếu.
 
 Mỗi bước gọi agent hiện vòng xoay, agent chạy nền nên đóng trang cũng không sao. Thao tác git chi tiết ở mục 6d của [docs/ENGINE.md](docs/ENGINE.md).
 
@@ -121,59 +121,66 @@ Mỗi bước gọi agent hiện vòng xoay, agent chạy nền nên đóng tran
 
 ## 2. Flow
 
+Flow tự động: **người bấm chạy một lần, hội đồng agent tự debate và tự chốt; người chỉ được gọi khi cần và verify bằng chứng.** Chi tiết luật và code: [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md).
+
+Mỗi **hội đồng debate** gồm các agent phản biện theo góc nhìn riêng, agent đề xuất bảo vệ, và trọng tài độc lập A11 chấm. Đồng thuận thì flow tự đi tiếp. Revise thì agent đề xuất tự sửa rồi debate lại. Escalate thì tới cổng người, kèm lý do.
+
 ### 2.1. Giai đoạn dự án (chạy một lần cho mỗi version tài liệu)
 
-| # | Bước | Ai làm |
-|---|---|---|
-| 1 | Đọc tài liệu (docx, xlsx, md, txt) thành Markdown, đánh version | W1 Ingestor |
-| 2 | Phân tích phạm vi, viết user story và AC | A1 PM Agent, A2 BA Agent |
-| 3 | Debate PM ⇄ BA, tối đa 3 vòng | A1 phản biện, A2 sửa hoặc bác có lý do |
-| 4 | **H1 · Cổng G1: duyệt yêu cầu** | PM hoặc BA |
-| 5 | Thiết kế giải pháp, chia task | A3 Tech Lead Agent |
-| 6 | **H2 · Cổng G1b: duyệt danh sách task** (tuỳ chọn theo dự án) | Lead |
-| 7 | Tạo issue, chia đều dev và tester | W2 GitHub Sync, W3 Assigner |
-
-### 2.2. Giai đoạn task (mỗi issue một luồng)
-
-| # | Bước | Ai làm | Trạng thái issue |
+| # | Bước | Ai làm | Người |
 |---|---|---|---|
-| 1 | Viết test case từ AC | A4 QA Designer | Todo |
-| 2 | **H3 · Nhận task trên Workspace, bấm Run** ● kiểm version | Dev được assign issue | |
-| 3 | Đề xuất hướng xử lý: cách làm, file đụng tới, rủi ro (chỉ đọc code) | A5 Solution Agent | In progress |
-| 4 | **H4 · Lead duyệt hướng xử lý và test case dạng spec** (mọi task) ● kiểm version | Lead | |
-| 5 | Viết test tự động từ test case. Test phải fail vì chưa có code | A6 Test Writer | |
-| 6 | Code đến khi mọi test tự động pass, không được sửa test | A7 Dev Agent | |
-| 7 | Sub-agent review tự check diff trước khi tạo MR; chưa đạt thì A7 sửa tiếp | A8 Review Agent | |
-| 8 | Mở MR (ghi `Refs #issue`, không `Closes`), assign dev đã code, add reviewer là dev khác người code | W2 GitHub Sync | In review |
-| 9 | **H6 · Reviewer bấm Check, A8 soạn review; Submit Approve hoặc Change request** ● kiểm version | Reviewer được add vào MR | |
-| 10 | Change request: ping dev đã code, dev bấm Run, A7 sửa theo Nội dung review, push lên cùng MR, quay lại bước 7 | Dev đã code, A7 Dev Agent | |
-| 11 | Approve: reviewer merge vào `develop` | W2 GitHub Sync | |
-| 12 | Chuyển issue sang Need test, assign tester | W2 GitHub Sync | Need test |
-| 13 | **H7 · Tester bấm Run**, chạy test case trên bản đã merge; mỗi case chụp màn hình và khoanh chỗ được test | Tester, A9 QA Runner | Testing |
-| 14 | **H8 · Cổng G4: tester xác nhận** | Tester được assign | |
-| 15 | Chốt: xuất file xlsx test case, cột Evidence nhúng ảnh đã khoanh | W4 Test Report | |
-| 16 | Chốt Done: tool kiểm test pass hết, đóng bug và issue gốc ● kiểm version | W2 GitHub Sync | Done |
+| 1 | Tải tài liệu, bấm chạy flow dự án | PM | **Bấm một lần** |
+| 2 | Đọc tài liệu (docx, xlsx, md, txt) thành Markdown, phân tích phạm vi, trích BR, viết user story và AC | W1, A1, A2 | |
+| 3 | **Hội đồng yêu cầu**: PM (phạm vi), QA Designer (test được), Tech Lead (khả thi), BA bảo vệ | debate | |
+| 4 | Gộp bộ yêu cầu, kèm điểm còn mở | A1 | |
+| 5 | H1 · PM chốt yêu cầu | escalation | Chỉ khi hội đồng gọi |
+| 6 | Data dictionary, thiết kế, data model, API, chia task | A2, A3 | |
+| 7 | **Hội đồng kế hoạch**: Dev (khả thi), PM (phạm vi), QA (test được), Review bảo mật dự bị, Tech Lead bảo vệ | debate | |
+| 8 | H2 · Lead chốt kế hoạch | escalation | Chỉ khi hội đồng gọi |
+| 9 | Lập release, tạo issue, chia việc; **task tự chạy** | A1, W2, W3 | |
 
-**Cách duyệt ở mỗi cổng (H1, H2, H4, H6, H8, H9):** người duyệt bấm **Check**, A8 soạn sẵn nội dung review vào ô lớn trên Workspace. Người đọc, sửa nếu cần rồi bấm **Submit**. Mọi cổng dùng chung format: dòng `Kết quả: Approve | Change request | Reject` (Approve đi tiếp, Change request quay lại, Reject chỉ ở H9 để dừng task), sau đó `Nội dung:` ghi góp ý. Phần Nội dung được lưu vào quyết định của cổng để agent ở bước sau làm theo.
+### 2.2. Giai đoạn task (mỗi issue một luồng, tự chạy)
 
-**GitHub là nguồn sự thật:** hướng xử lý, kết quả sub-agent review, nhận xét ở mọi cổng sau khi Submit, kết quả test và file xlsx đều được post thành comment lên issue hoặc MR (khai báo `post_to` trên node, code ở `src/workers/github_comments.py`). Workspace chỉ hiện tóm tắt 2-3 dòng, link tới comment và nút Check/Submit.
+| # | Bước | Ai làm | Trạng thái issue | Người |
+|---|---|---|---|---|
+| 1 | Viết test case từ AC | A4 QA Designer | Todo | |
+| 2 | H3 · Bắt đầu task: tự chạy (`manual_task_start: true` để dev bấm Run như cũ) ● kiểm version | engine | | Không |
+| 3 | Đề xuất hướng xử lý: cách làm, file đụng tới, rủi ro (chỉ đọc code) | A5 Solution Agent | In progress | |
+| 4 | **Hội đồng hướng xử lý**: Tech Lead, QA Designer, Review (chỉ khi impact cao), Solution bảo vệ | debate | | |
+| 5 | H4 · Lead chốt hướng xử lý ● kiểm version | escalation | | Chỉ khi hội đồng gọi |
+| 6 | Case hồi quy, viết test tự động (phải fail trước), code tới khi pass (không sửa test), self-review, soát bảo mật và chất lượng test, AI review | A4, A6, A7, A8 | | |
+| 7 | Mở MR (`Refs #issue`), assign dev, add reviewer khác người code | W2 GitHub Sync | In review | |
+| 8 | **Hội đồng code review**: Tech Lead, Review Agent, QA dự bị, Dev Agent bảo vệ. Revise thì A7 tự sửa và push lên cùng MR | debate | | |
+| 9 | H6 · Reviewer chốt MR ● kiểm version | escalation | | Chỉ khi hội đồng gọi |
+| 10 | Merge vào `develop`, assign tester | W2 | Need test | |
+| 11 | H7 · Bắt đầu test: tự chạy (`manual_test_start: true` để tester bấm Run) | engine | | Không |
+| 12 | Chạy test case, chụp màn hình khoanh chỗ được test, kiểm lại bug đã sửa | A9 QA Runner | Testing | |
+| 13 | **Hội đồng kết quả test**: QA Runner; có case fail thì thêm Dev và QA Designer cãi lỗi ở code hay ở test case | debate | | |
+| 14 | H8 · Tester chốt kết quả test. Đồng thuận "bug thật" thì tự log bug | escalation | | Chỉ khi hội đồng gọi |
+| 15 | Xuất xlsx test case (cột Evidence nhúng ảnh) | W4 | | |
+| 16 | **Gói bằng chứng**: MR, commit, test tự động, AC → test, ảnh, xlsx, kết luận debate, `evidence.json`; post lên issue | W4 | | |
+| 17 | Verify bằng chứng: đủ thì tự qua, thiếu thì gọi tester | checkpoint | | Chỉ khi thiếu |
+| 18 | Chốt Done: tool kiểm test pass hết, đóng bug và issue gốc ● kiểm version | W2 | Done | |
+
+**Khi người được gọi (H1, H2, H4, H6, H8, verify, H9):** màn hình hiện lý do hội đồng gọi người và biên bản debate. A8 soạn sẵn nội dung review. Người sửa rồi bấm **Submit** theo format chung: dòng `Kết quả: Approve | Change request | Reject` (Reject chỉ ở H9), sau đó `Nội dung:`. Change request mở một lượt debate mới, hội đồng nghe góp ý của người.
+
+**Luật gọi người** (`autonomy` trong cấu hình dự án): hết `debate_max_rounds` vòng vẫn còn điểm chặn; độ tin cậy dưới `min_confidence` (0.7); rủi ro thuộc `escalate_risk` (high); còn agent phản đối ở vòng cuối; trọng tài đề nghị; hoặc cổng nằm trong `always_human`.
+
+**GitHub là nguồn sự thật:** hướng xử lý, biên bản từng hội đồng, kết quả review, quyết định ở cổng, kết quả test, file xlsx và gói bằng chứng đều được post thành comment lên issue hoặc MR (`post_to` trên node, code ở `src/workers/github_comments.py`).
 
 **Vòng sửa:**
-- Sub-agent review thấy lỗi chặn trước khi tạo MR: A7 sửa tiếp. Reviewer chọn Change request ở H6: ping dev đã code, A7 sửa và push lên cùng MR.
-- Không còn cổng H5 riêng: việc duyệt code gộp vào H6 do dev khác người code làm.
-- Lead góp ý ở H4: quay về A5 đề xuất lại.
-- Tester thấy bug ở H8: W2 log bug link issue gốc, quay về A5 đề xuất hướng sửa theo root cause, rồi đi lại toàn bộ.
-- **H9:** vòng code hoặc vòng bug quá 4 lần thì Lead quyết tiếp tục hay dừng (blocked).
-
-Tiêu chí cụ thể của AI review (checklist, lỗi nào là lỗi chặn) là chi tiết rule, sẽ chốt khi làm detail từng workflow.
+- Hội đồng kết luận revise: agent đề xuất tự sửa (A2, A3, A5 hoặc A7) rồi debate lại, không cần người.
+- AI review thấy lỗi chặn trước khi tạo MR: A7 sửa tiếp.
+- Hội đồng test kết luận bug thật: W2 log bug link issue gốc, A5 phân tích root cause, đề xuất lại, đi lại toàn bộ.
+- **H9:** vòng code hoặc vòng bug quá giới hạn thì Lead quyết tiếp tục hay dừng (blocked). Luôn là người.
 
 ### 2.3. Khi khách cập nhật tài liệu giữa chừng
 
 Tài liệu mới chỉ có hiệu lực sau khi PM hoặc BA duyệt change request. Ví dụ đang làm theo v1, khách gửi bản mới thành v2:
 
 1. **PM tải tài liệu mới lên Workspace.** W1 đọc thành v2, lưu song song, v1 vẫn là baseline.
-2. A1, A2 so v2 với v1, lập **change request**: story thêm, sửa, bỏ, và task nào bị ảnh hưởng.
-3. **H1 · PM hoặc BA duyệt change request**: duyệt hết, duyệt một phần, hoặc hoãn (giữ v1).
+2. A1, A2 so v2 với v1, lập **change request**: story thêm, sửa, bỏ, và task nào bị ảnh hưởng. **Hội đồng change request** (BA, Tech Lead, QA dự bị, PM bảo vệ) debate.
+3. **H1 · PM hoặc BA chốt change request** khi hội đồng gọi người (khách đổi phạm vi thường là quyết định kinh doanh): duyệt hết, duyệt một phần, hoặc hoãn (giữ v1).
 4. A2 sửa user story và AC, A3 sửa thiết kế và danh sách task theo v2.
 5. W2 đặt v2 làm baseline, ghi version lên mọi issue, gắn cờ "đổi tài liệu" cho task bị ảnh hưởng.
 
@@ -183,7 +190,7 @@ Task có cờ xử lý theo trạng thái, task khác chạy tiếp:
 |---|---|
 | Story mới | A3 chia task, W2 tạo issue, W3 chia việc, đi flow task từ đầu |
 | Todo | A4 cập nhật test case, W2 ghi v2 lên issue |
-| In progress → Testing | Dừng luồng, A5 đề xuất lại theo v2, Lead duyệt lại ở H4. Code cũ giữ trên branch để dùng lại |
+| In progress → Testing | Dừng luồng, A5 đề xuất lại theo v2, hội đồng hướng xử lý debate lại, Lead chỉ chốt ở H4 khi hội đồng gọi. Code cũ giữ trên branch để dùng lại |
 | Done | Không mở lại. W2 tạo task change request mới link issue cũ |
 | Story bị bỏ | Chưa Done: W2 đóng issue, ghi lý do. Đã Done: tạo task gỡ tính năng |
 
@@ -284,6 +291,7 @@ Xem `.env.example` và mục **Chạy** ở đầu README. Biến cho server và
 - [x] Đọc tài liệu (text, docx, xlsx), LLM router có fallback, rules loader.
 - [x] Hệ thống khai báo agent, skill, workflow, contract và validator kiểm tra chéo.
 - [x] Flow dự án và flow task theo bản chốt: H1 đến H9, Need test, Lead duyệt hướng xử lý, sub-agent review trước khi tạo MR, MR có sẵn reviewer khác người code, bỏ H5.
+- [x] **Flow tự động**: 6 hội đồng debate (yêu cầu, kế hoạch, hướng xử lý, code, test, change request), cổng chỉ hỏi người khi cần, gói bằng chứng cuối task. Xem [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md).
 - [x] Khai báo version tài liệu và change request (workflow `change_request`, `task_doc_change`, worker gắn cờ issue).
 - [x] Bộ skill đầy đủ cho mọi agent (50 skill) kèm check, và vòng cải thiện skill A10, W5, H10.
 - [x] **Engine bước 1**: LangGraph chạy workflow YAML với agent giả, dừng ở cổng, duyệt bằng lệnh. Thử: `python -m src.engine demo`. Xem [docs/ENGINE.md](docs/ENGINE.md).

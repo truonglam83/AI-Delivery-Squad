@@ -1,6 +1,6 @@
 # Workspace API (hợp đồng giữa `web/` và `server/`)
 
-Nguyên tắc: **agent và sub-agent làm việc chính** (phân tích, viết code, review, test). Người chỉ bấm Run, duyệt ở các cổng và bắt lỗi cơ bản. UI vì vậy xoay quanh "việc cần bạn duyệt" và "agent đang làm tới đâu".
+Nguyên tắc: **agent và sub-agent làm việc chính**, các hội đồng agent tự debate và tự chốt. Người bấm chạy flow dự án, chốt ở cổng khi hội đồng gọi, và verify gói bằng chứng. UI vì vậy xoay quanh "việc hội đồng cần bạn chốt" (kèm lý do) và "agent đang làm tới đâu".
 
 Workspace (`web/`) nói chuyện với backend qua `WorkspaceRegistry` và `WorkspaceApi` trong
 [`web/src/api/types.ts`](../web/src/api/types.ts). Hai bản cài:
@@ -60,8 +60,8 @@ Mọi path dưới đây có tiền tố `/api/workspaces/:id`.
 | GET | `/issues/:n/run` | `RunState` (checkpointer LangGraph) | Task Detail |
 | GET | `/runs?active=1` | `RunState[]` | Overview |
 | GET | `/project-runs` | `ProjectRun[]` (graph Dự án) | My Tasks của PM/BA/Lead |
-| POST | `/issues/:n/run` | `{actor}` | Cổng trigger `dev_run` / `tester_run` |
-| POST | `/issues/:n/gates/:nodeId` | `{decision: approve\|reject, actor, comment?}` | Cổng approval/checkpoint: `g2_dev_accept`, `g3_peer_review`, `g4_test_signoff`, `escalate`, `g_solution_review` |
+| POST | `/issues/:n/run` | `{actor}` | Cổng trigger `dev_run` / `tester_run` (chỉ khi dự án bật `manual_task_start` / `manual_test_start`) |
+| POST | `/issues/:n/gates/:nodeId` | `{decision: approve\|reject, actor, comment?}` | Cổng escalation/checkpoint/approval khi đang chờ người: `g_solution_review`, `g3_peer_review`, `g4_test_signoff`, `g_evidence`, `escalate` |
 | PUT | `/issues/:n/reviewer` | `{reviewer, actor}` | Dev được assign đổi reviewer trước H6 |
 | GET | `/issues/:n/run/events` | SSE `RunEvent`: `snapshot` hoặc `log` | Sơ đồ sống, log |
 | POST / DELETE / GET | `/issues/:n/preview` | `PreviewSession` | Chạy thử project từ branch PR, hoặc nhánh mặc định sau merge |
@@ -69,9 +69,10 @@ Mọi path dưới đây có tiền tố `/api/workspaces/:id`.
 
 ## Khớp với engine (thread agent/skill)
 
-- Node id theo `workflows/task.yaml`: `design_tests`, `dev_run`, `propose_solution`, `g_solution_review`, `write_tests`, `implement`, `review_ai`, `open_pr`, `g3_peer_review`, `dev_fix`, `merge`, `tester_run`, `run_tests`, `g4_test_signoff`, `export_report`, `log_bugs`, `close`, `escalate`, `done`, `blocked`.
-- Luồng: Solution Agent đề xuất hướng xử lý, Lead duyệt ở H4 (mọi task); mở MR thì assign dev, dev duyệt ở H5; AI review xong mới add reviewer, reviewer duyệt và merge ở H6; merge xong status `Need test` và assign tester.
-- Gate có 3 mode: `trigger` (người bấm Run), `approval` (người duyệt), `checkpoint` (tự qua theo `auto_when`, không thì chờ người). UI chọn nút theo mode.
+- Node id theo `workflows/task.yaml`: `design_tests`, `dev_run`, `propose_solution`, `debate_solution`, `g_solution_review`, `design_regression`, `write_tests`, `implement`, `self_review`, `review_security`, `review_tests`, `review_ai`, `open_pr`, `debate_code`, `g3_peer_review`, `merge`, `tester_run`, `run_tests`, `verify_fixes`, `debate_test`, `g4_test_signoff`, `draft_bugs`, `log_bugs`, `analyze_root_cause`, `export_report`, `build_evidence`, `g_evidence`, `close`, `escalate`, `done`, `blocked`.
+- Luồng: task tự chạy. Solution Agent đề xuất hướng xử lý, hội đồng `debate_solution` chốt (H4 chỉ khi gọi Lead); code, AI review, mở MR kèm reviewer; hội đồng `debate_code` chốt (H6 chỉ khi gọi reviewer); merge xong status `Need test`, QA Runner tự chạy; hội đồng `debate_test` chốt (H8 chỉ khi gọi tester); gói bằng chứng, `g_evidence` chỉ dừng khi thiếu.
+- Gate có 4 mode: `trigger` (người bấm Run, tự qua khi cờ manual tắt), `approval` (người duyệt), `checkpoint` (tự qua theo `auto_when`, không thì chờ người), `escalation` (tự qua khi hội đồng debate đồng thuận, không thì chờ người). UI chọn nút theo mode.
+- Node `type: debate` export với `kind: debate`, `panel` (agent, lens, reserve, when), `judge`. Khi chờ người ở cổng escalation, `waitingNote` có lý do hội đồng gọi người; `ProjectRun.escalation` là danh sách lý do.
 - `sets_status` (`todo`, `in_progress`, ...) được đổi sang nhãn hiển thị (`Todo`, `In progress`, ...).
 - `RunState.nodeStates[id]`: `pending | running | waiting | done | failed`. Node chờ người có `status: waiting`, `currentNode`, `waitingFor` (GitHub login), `waitingNote`.
 - `RunStep.subagents[]`: các sub-agent một agent sinh ra (tên, trạng thái, tóm tắt). Server đẩy `snapshot` mỗi khi sub-agent đổi trạng thái.

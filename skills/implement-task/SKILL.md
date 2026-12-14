@@ -9,7 +9,7 @@ Có `debate` (quay lại từ hội đồng debate code review) thì sửa hết
 - **Bước 1.** Xác định chế độ theo input có mặt:
   - Không có input tuỳ chọn: lần đầu, làm mọi AC trong `task.ac_ids`.
   - Có `review` FAILED: mỗi finding `blocker` là một việc bắt buộc, `nit` nên làm.
-  - Có `peer_review` (reviewer Change request ở H6): mỗi ý trong `comment` (phần Nội dung) là việc bắt buộc; push lên cùng MR.
+  - Có `peer_review` (reviewer Change request ở H6 khi debate code leo thang): mỗi ý trong `comment` (phần Nội dung) là việc bắt buộc; push lên cùng MR.
   - Có `bugs`: mỗi bug là việc bắt buộc, đọc issue bug bằng bước tái hiện.
 - **Bước 2.** Đọc `solution` và code quanh các file trong đó bằng `repo.read`. Chỉ đổi file có trong `solution.files`. Cần đổi thêm file thì nêu lý do trong `summary`.
 - **Bước 3.** Test đã có sẵn trong `test_code` (agent viết test làm, đang đỏ). Code cho các test đó xanh. Thấy test sai thì dừng, ghi vào `summary`, không tự sửa test. Với bug: tìm nguyên nhân gốc rồi mới sửa, không vá triệu chứng.

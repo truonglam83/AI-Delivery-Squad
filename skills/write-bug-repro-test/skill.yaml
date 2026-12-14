@@ -1,7 +1,7 @@
 id: write-bug-repro-test
 version: 1.0.0
 name: Viết test tái hiện bug
-description: Sau khi Lead duyệt hướng sửa bug, viết test theo bước tái hiện và nguyên nhân gốc, chạy để thấy fail đúng như bug.
+description: Sau khi hướng sửa bug được chốt (debate đồng thuận hoặc Lead ở H4), viết test theo bước tái hiện và nguyên nhân gốc, chạy để thấy fail đúng như bug.
 kind: llm
 inputs:
 - name: task
@@ -17,7 +17,7 @@ output:
   contract: TestCodeResult
   description: Test tái hiện, case_map theo BUG id
 preconditions:
-- H4 duyệt hướng sửa bug
+- Hướng sửa bug đã chốt (debate đồng thuận hoặc H4)
 steps:
 - id: 1
   action: Mỗi bug một test theo bước tái hiện, đặt tên theo BUG id

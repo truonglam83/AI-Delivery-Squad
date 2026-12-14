@@ -20,6 +20,10 @@ inputs:
   contract: GateDecision
   required: false
   description: Góp ý ở H1 nếu change request bị trả lại; mọi ý là bắt buộc
+- name: debate
+  contract: DebateVerdict
+  required: false
+  description: Kết quả hội đồng debate change request nếu quay lại để sửa; unresolved là điểm phải xử lý
 output:
   contract: ChangeRequest
   description: REQ đổi, issue bị ảnh hưởng, ước lượng làm lại

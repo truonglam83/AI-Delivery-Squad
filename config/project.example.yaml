@@ -11,7 +11,6 @@ members:
 debate_max_rounds: 3
 max_review_loops: 3
 max_bug_loops: 3
-plan_review_gate: true
 # Flow tự động (dynamic workflow): người bấm chạy một lần, hội đồng agent tự debate và tự chốt.
 manual_task_start: false   # true: dev phải bấm Run (H3) mới bắt đầu task
 manual_test_start: false   # true: tester phải bấm Run (H7) sau merge

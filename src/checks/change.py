@@ -12,9 +12,9 @@ def questions_cover_open_items(output: ClientQuestionList, inputs: dict) -> list
     """Mọi câu hỏi mở của phạm vi và điểm còn bất đồng đều có câu hỏi gửi khách."""
     scope = inputs.get("scope")
     wanted = list(scope.open_questions) if scope else []
-    log = inputs.get("debate_log")
-    if log is not None and not log.consensus:
-        wanted += [f"{o.target_id}: {o.issue}" for o in log.rounds[-1].objections if o.severity == "blocker"]
+    debate = inputs.get("debate")
+    if debate is not None:
+        wanted += [f"{p.target}: {p.claim}" for p in debate.unresolved if p.severity == "blocker"]
     have = {q.source_question.strip() for q in output.questions}
     return [f"chưa có câu hỏi cho: {w}" for w in wanted if w.strip() not in have]
 

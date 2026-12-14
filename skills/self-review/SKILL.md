@@ -1,7 +1,7 @@
 # Tự soát diff trước khi review
 
 ## Mục tiêu
-Bớt vòng sửa ở sub-agent A8 và H6 bằng cách tự dọn lỗi dễ thấy.
+Bớt vòng sửa ở sub-agent A8, hội đồng debate code và H6 bằng cách tự dọn lỗi dễ thấy.
 
 ## Cách làm
 - **Bước 1.** Đọc diff so với develop, không đọc cả repo.

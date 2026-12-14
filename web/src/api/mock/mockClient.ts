@@ -28,12 +28,15 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
 
 /**
  * Mock backend chạy hoàn toàn trong trình duyệt.
- * Mô phỏng LangGraph theo workflows/task.yaml của engine: chạy node, tự đi qua node tự động,
- * dừng ở cổng người (trigger / approval / checkpoint), phát sự kiện như SSE.
+ * Mô phỏng LangGraph theo workflows/task.yaml v2 của engine: chạy node, tự đi qua node tự động và hội đồng debate,
+ * cổng escalation tự qua khi hội đồng đồng thuận, chỉ dừng chờ người khi leo thang. Phát sự kiện như SSE.
+ * Bản demo giữ cổng bấm Run (H3, H7) như dự án bật manual_task_start / manual_test_start, để thử từng bước trên UI.
+ * Luật leo thang của mock: task từ 5 point coi là rủi ro cao, hội đồng hướng xử lý gọi Lead chốt (H4) một lần;
+ * seed có thể ép một cổng leo thang (DB.forced) để có sẵn việc chờ người.
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v4'
+const VERSION = 'v5'
 const HOUR = 3600_000
 
 interface DB {
@@ -42,6 +45,8 @@ interface DB {
   previews: Record<number, PreviewSession>
   projectRuns: ProjectRun[]
   nextNumber: number
+  /** Cổng bị ép leo thang theo issue (seed); xoá khi người Approve cổng đó. */
+  forced?: Record<number, string[]>
 }
 
 /* ---------- Kịch bản cho từng node tự động ---------- */
@@ -106,6 +111,25 @@ const SCRIPTS: Record<string, NodeScript> = {
     summary: () => 'SolutionProposal: 3 file, impact thấp',
     artifacts: () => [{ kind: 'spec', title: 'Đề xuất hướng xử lý (SolutionProposal)', body: 'Phương án A (chọn): sửa service + route, thêm test\nPhương án B: tách module mới (tốn hơn)\nFile: app/services/*.py, app/api/routes.py, tests/*\nImpact: low · Rủi ro: thấp' }],
   },
+  debate_solution: {
+    durationMs: 5000,
+    tokens: 7400,
+    logs: (i) => [
+      'Hội đồng: Tech Lead (kiến trúc), QA Designer (test phủ AC), A5 bảo vệ hướng xử lý' + (i.points >= 5 ? ', Review Agent (bảo mật, impact cao)' : ''),
+      'Vòng 1 · Tech Lead: đồng ý, gợi ý gom hằng số vào config (minor)',
+      'Vòng 1 · QA Designer: đồng ý, 6 test case phủ đủ AC',
+      'Vòng 1 · A5: nhận góp ý minor, giữ phương án A',
+      i.points >= 5 ? 'Trọng tài: đồng thuận nhưng rủi ro cao (≥ 5 point) → cần Lead chốt' : 'Trọng tài: đồng thuận, tin cậy 0.86, rủi ro thấp',
+    ],
+    summary: (i) => (i.points >= 5 ? 'Đồng thuận, rủi ro cao: leo thang Lead' : 'Đồng thuận sau 1 vòng · tin cậy 0.86'),
+    artifacts: () => [{ kind: 'review', title: 'Biên bản hội đồng · hướng xử lý', body: 'P1-01 [minor] gom hằng số vào config: A5 nhận\nKết luận: approve' }],
+  },
+  design_regression: {
+    durationMs: 2000,
+    tokens: 2600,
+    logs: () => ['Tìm tính năng dùng chung file sẽ sửa', 'Thêm 2 case regression'],
+    summary: () => '2 case regression',
+  },
   write_tests: {
     durationMs: 3500,
     tokens: 5200,
@@ -138,15 +162,33 @@ const SCRIPTS: Record<string, NodeScript> = {
       },
     ],
   },
+  self_review: {
+    durationMs: 1500,
+    tokens: 2100,
+    logs: () => ['Dev Agent tự đọc lại diff', 'Dọn 1 import thừa'],
+    summary: () => 'Tự review: sửa 1 lỗi nhỏ',
+  },
+  review_security: {
+    durationMs: 1500,
+    tokens: 2400,
+    logs: () => ['Kiểm tra phân quyền, dữ liệu nhạy cảm, SQL injection'],
+    summary: () => 'Không có lỗ hổng',
+  },
+  review_tests: {
+    durationMs: 1500,
+    tokens: 2200,
+    logs: () => ['Đối chiếu test với AC và test case'],
+    summary: () => 'Test phủ đủ AC',
+  },
   open_pr: {
     durationMs: 1500,
     logs: (i, _r, p) => [
       `git push origin ${i.branch} (SSH key của workspace)`,
       `Mở MR vào ${p.defaultBranch}: Closes #${i.number}`,
-      `Assign dev ${i.assignee} vào MR`,
+      `Assign dev ${i.assignee}, add reviewer ${i.reviewer} vào MR`,
       'Đổi label: status: In review',
     ],
-    summary: (i) => `MR #${i.prNumber}, assign ${i.assignee}`,
+    summary: (i) => `MR #${i.prNumber}, assign ${i.assignee}, reviewer ${i.reviewer}`,
     artifacts: (i, _r, p) => [{ kind: 'pr', title: `PR #${i.prNumber} · ${i.branch}`, url: web(p, `pull/${i.prNumber}`) }],
   },
   review_ai: {
@@ -175,14 +217,23 @@ const SCRIPTS: Record<string, NodeScript> = {
       },
     ],
   },
-  request_review: {
-    durationMs: 1000,
-    logs: (i) => ['Review Agent đạt, thêm reviewer người', `Add reviewer ${i.reviewer} vào MR #${i.prNumber}`],
-    summary: (i) => `Reviewer: ${i.reviewer}`,
+  debate_code: {
+    durationMs: 5000,
+    tokens: 8300,
+    logs: (i) => [
+      `Hội đồng đọc diff MR #${i.prNumber}: Tech Lead, Review Agent, Dev Agent bảo vệ code`,
+      'Vòng 1 · Tech Lead: đúng hướng đã chốt',
+      'Vòng 1 · Review Agent: 2 NIT, không có blocker',
+      'Vòng 1 · Dev Agent: nhận 2 NIT, sửa ở commit sau',
+      'Trọng tài: đồng thuận, tin cậy 0.9',
+      `Post biên bản lên MR #${i.prNumber}`,
+    ],
+    summary: () => 'Đồng thuận sau 1 vòng · tin cậy 0.9',
+    artifacts: (i, _r, p) => [{ kind: 'review', title: 'Biên bản hội đồng · code review', url: web(p, `pull/${i.prNumber}`), body: 'P1-01 [nit] tên hằng số\nP1-02 [nit] docstring\nKết luận: approve' }],
   },
   merge: {
     durationMs: 1500,
-    logs: (i, _r, p) => [`MR #${i.prNumber} được ${i.reviewer} approve`, `Squash merge vào ${p.defaultBranch}`, 'Đổi label: status: Need test', `Assign tester ${i.tester} trên GitHub`],
+    logs: (i, _r, p) => [`MR #${i.prNumber} qua cổng G3`, `Squash merge vào ${p.defaultBranch}`, 'Đổi label: status: Need test', `Assign tester ${i.tester} trên GitHub`],
     summary: (i) => `Merge MR #${i.prNumber}, assign tester ${i.tester}`,
   },
   run_tests: {
@@ -205,6 +256,28 @@ const SCRIPTS: Record<string, NodeScript> = {
     summary: () => '6/6 test case pass',
     artifacts: (i) => [{ kind: 'test_result', title: `Kết quả test #${i.number}: 6/6 pass`, body: 'TC-01..TC-06 PASS' }],
   },
+  verify_fixes: {
+    durationMs: 1500,
+    logs: () => ['Chạy lại case của bug đã sửa'],
+    summary: () => 'Không có bug cần verify lại',
+  },
+  debate_test: {
+    durationMs: 4000,
+    tokens: 5200,
+    logs: () => ['Hội đồng: QA Runner (bằng chứng từng case)', 'Vòng 1 · QA Runner: 6/6 case có ảnh và kết quả khớp mong đợi', 'Trọng tài: đồng thuận, tin cậy 0.92'],
+    summary: () => 'Đồng thuận: pass · tin cậy 0.92',
+  },
+  export_report: {
+    durationMs: 1500,
+    logs: (i) => [`Xuất file Excel kết quả test #${i.number}`],
+    summary: () => 'Báo cáo test (xlsx)',
+  },
+  build_evidence: {
+    durationMs: 1500,
+    logs: (i) => [`Gom bằng chứng #${i.number}: MR, diff, test case pass, ảnh, json kết quả, biên bản debate`, `Ghi artifacts/test-evidence/TASK-${i.number}/evidence.json`],
+    summary: () => 'Gói bằng chứng đủ',
+    artifacts: (i) => [{ kind: 'test_result', title: `Gói bằng chứng #${i.number}`, body: 'src: MR + diff\ntest: 6/6 pass, ảnh từng case\njson: kết quả chạy\ndebate: 3 biên bản\nThiếu: không' }],
+  },
   close: {
     durationMs: 800,
     logs: (i) => [`Đóng issue #${i.number}`, 'Đổi label: status: Done'],
@@ -217,9 +290,15 @@ const SCRIPTS: Record<string, NodeScript> = {
 const iso = (t: number) => new Date(t).toISOString()
 const node = (id: string) => TASK_WORKFLOW.nodes.find((x) => x.id === id)
 const nodeLabel = (id: string) => node(id)?.label ?? id
-const DEV_CHAIN = ['dev_run', 'propose_solution', 'g_solution_review', 'write_tests', 'implement', 'open_pr', 'g2_dev_accept', 'review_ai', 'request_review', 'g3_peer_review', 'merge', 'tester_run', 'run_tests', 'g4_test_signoff', 'close', 'done']
-const FIX_CHAIN = ['implement', 'open_pr', 'g2_dev_accept', 'review_ai', 'request_review', 'g3_peer_review']
-const TEST_CHAIN = ['tester_run', 'run_tests', 'g4_test_signoff', 'close', 'done']
+const TEST_CHAIN = ['tester_run', 'run_tests', 'verify_fixes', 'debate_test', 'g4_test_signoff', 'export_report', 'build_evidence', 'g_evidence', 'close', 'done']
+const FIX_CHAIN = ['implement', 'self_review', 'review_security', 'review_tests', 'review_ai', 'open_pr', 'debate_code', 'g3_peer_review']
+const DEV_CHAIN = ['dev_run', 'propose_solution', 'debate_solution', 'g_solution_review', 'design_regression', 'write_tests', ...FIX_CHAIN, 'merge', ...TEST_CHAIN]
+/** Cổng escalation sau mỗi hội đồng: [node chạy tiếp khi đồng thuận, ai chốt, ghi chú khi leo thang]. */
+const ESCALATION: Record<string, { next: string; who: 'lead' | 'reviewer' | 'tester'; note: string }> = {
+  g_solution_review: { next: 'design_regression', who: 'lead', note: 'Hội đồng chưa tự chốt được hướng xử lý: chờ Lead (H4)' },
+  g3_peer_review: { next: 'merge', who: 'reviewer', note: 'Hội đồng code review chưa tự chốt: chờ reviewer (H6)' },
+  g4_test_signoff: { next: 'export_report', who: 'tester', note: 'Hội đồng kết quả test chưa tự chốt: chờ tester (H8)' },
+}
 
 function freshRun(n: number): RunState {
   const nodeStates: Record<string, NodeState> = {}
@@ -300,6 +379,9 @@ class MockEngine implements WorkspaceApi {
     this.syncLabels(issue)
     const order = ['todo', 'dev_running', 'g2', 'g3', 'ready', 'qa_running', 'g4', 'done']
     const steps = s.phase === 'solution' ? 1 : order.indexOf(s.phase === 'bug_wait' ? 'g4' : s.phase)
+    // Seed ép leo thang để có sẵn việc chờ người: H4 (solution), H6 (g3), H8 (bug_wait: tester xác nhận bug)
+    const force = { solution: 'g_solution_review', g3: 'g3_peer_review', bug_wait: 'g4_test_signoff' }[s.phase as string]
+    if (force) this.db.forced = { ...this.db.forced, [s.number]: [force] }
     const tick = Math.max(changed - created, HOUR) / (steps + 2)
     this.vclock = created
     const adv = () => (this.vclock! += tick)
@@ -308,23 +390,17 @@ class MockEngine implements WorkspaceApi {
     this.chain(n, 'design_tests', false)
     if (steps >= 1) {
       adv()
-      if (s.phase === 'dev_running') {
-        this.vclock = changed - 8 * 60_000
-        this.trigger(n, 'dev_run', false)
-        this.vclock = changed - 5 * 60_000
-        this.gate(n, 'g_solution_review', 'approve', this.lead ?? s.assignee, undefined, 'implement')
-      } else {
-        if (s.phase === 'solution') this.vclock = changed
-        this.trigger(n, 'dev_run', false)
-        if (s.phase !== 'solution') { adv(); this.gate(n, 'g_solution_review', 'approve', this.lead ?? s.assignee) }
-      }
+      // dev_running dừng giữa lúc Dev Agent code, g2 dừng giữa lúc hội đồng code review đang debate
+      const stopAt = s.phase === 'dev_running' ? 'implement' : s.phase === 'g2' ? 'debate_code' : undefined
+      if (stopAt) this.vclock = changed - 8 * 60_000
+      if (s.phase === 'solution') this.vclock = changed
+      this.trigger(n, 'dev_run', false, stopAt)
+      if (s.phase !== 'solution') { adv(); this.passIfWaiting(n, 'g_solution_review', this.lead ?? s.assignee, stopAt) }
     }
     for (let k = 0; k < (s.reviewRound ?? 0) && steps >= 3; k++) {
-      adv(); this.gate(n, 'g2_dev_accept', 'approve', s.assignee)
       adv(); this.gate(n, 'g3_peer_review', 'reject', s.reviewer, 'Thiếu test cho trường hợp thu nhập = 0')
     }
-    if (steps >= 3) { adv(); this.gate(n, 'g2_dev_accept', 'approve', s.assignee) }
-    if (steps >= 4) { adv(); this.gate(n, 'g3_peer_review', 'approve', s.reviewer) }
+    if (steps >= 4) { adv(); this.passIfWaiting(n, 'g3_peer_review', s.reviewer) }
     if (steps >= 5) {
       adv()
       if (s.phase === 'qa_running') {
@@ -332,7 +408,7 @@ class MockEngine implements WorkspaceApi {
         this.trigger(n, 'tester_run', false, 'run_tests')
       } else this.trigger(n, 'tester_run', false)
     }
-    if (s.phase === 'done') { this.vclock = changed; this.gate(n, 'g4_test_signoff', 'approve', s.tester) }
+    if (s.phase === 'done') { this.vclock = changed; this.passIfWaiting(n, 'g4_test_signoff', s.tester) }
     if (s.phase === 'bug_wait') {
       this.vclock = changed
       const bug = this.seeds.find((b) => b.parent === n && b.phase !== 'done')
@@ -405,8 +481,33 @@ class MockEngine implements WorkspaceApi {
 
   private gateStep(n: number, nodeId: string, actor: string, summary: string) {
     const run = this.db.runs[n]
-    run.steps.push({ id: `${nodeId}-${run.steps.length}`, nodeId, label: nodeLabel(nodeId), startedAt: iso(this.now()), endedAt: iso(this.now()), status: 'done', summary: `${actor}: ${summary}` })
+    run.steps.push({ id: `${nodeId}-${run.steps.length}`, nodeId, label: nodeLabel(nodeId), startedAt: iso(this.now()), endedAt: iso(this.now()), status: 'done', summary: actor === 'Tự qua' ? `Tự qua: ${summary}` : `${actor}: ${summary}` })
     run.nodeStates[nodeId] = 'done'
+  }
+
+  /** Seed: người chốt cổng nếu cổng đang chờ (hội đồng leo thang); cổng đã tự qua thì bỏ qua. */
+  private passIfWaiting(n: number, nodeId: string, actor: string, stopAt?: string) {
+    const run = this.db.runs[n]
+    if (run.status === 'waiting' && run.currentNode === nodeId) this.gate(n, nodeId, 'approve', actor, undefined, stopAt)
+  }
+
+  /** Luật leo thang của mock (thay cho AutonomyPolicy): seed ép, hoặc task ≥ 5 point ở H4 khi người chưa chốt lần nào. */
+  private escalates(i: Issue, gate: string) {
+    if (this.db.forced?.[i.number]?.includes(gate)) return true
+    const decided = this.db.runs[i.number].steps.some((s) => s.nodeId === gate && !s.summary?.startsWith('Tự qua'))
+    return gate === 'g_solution_review' && i.points >= 5 && !decided
+  }
+
+  /** Sau hội đồng debate: đồng thuận thì cổng escalation tự qua, không thì chờ người chốt. */
+  private afterDebate(i: Issue, gate: string): string | undefined {
+    const e = ESCALATION[gate]
+    if (this.escalates(i, gate)) {
+      const who = e.who === 'lead' ? this.lead : e.who === 'reviewer' ? i.reviewer : i.tester
+      this.wait(i.number, gate, who, e.note)
+      return
+    }
+    this.gateStep(i.number, gate, 'Tự qua', 'hội đồng đồng thuận, không cần người chốt')
+    return e.next
   }
 
   /* ----- chạy node ----- */
@@ -469,30 +570,45 @@ class MockEngine implements WorkspaceApi {
           run.status = 'idle'
           run.currentNode = undefined
         }
-        if (i.status === 'Todo') this.wait(n, 'dev_run', i.assignee, 'Chờ dev bấm Run Dev Agent')
+        if (i.status === 'Todo') this.wait(n, 'dev_run', i.assignee, 'Chờ bắt đầu task (H3, bản demo bật manual_task_start)')
         return
       case 'propose_solution':
-        this.wait(n, 'g_solution_review', this.lead, 'Chờ Lead duyệt hướng xử lý (H4)')
-        return
+        return 'debate_solution'
+      case 'debate_solution':
+        return this.afterDebate(i, 'g_solution_review')
+      case 'design_regression':
+        return 'write_tests'
       case 'write_tests':
         return 'implement'
       case 'implement':
+        return 'self_review'
+      case 'self_review':
+        return 'review_security'
+      case 'review_security':
+        return 'review_tests'
+      case 'review_tests':
+        return 'review_ai'
+      case 'review_ai':
         return 'open_pr'
       case 'open_pr':
-        this.wait(n, 'g2_dev_accept', i.assignee, 'Chờ dev được assign duyệt MR (H5)')
-        return
-      case 'review_ai':
-        return 'request_review'
-      case 'request_review':
-        this.wait(n, 'g3_peer_review', i.reviewer, 'Chờ reviewer duyệt và merge MR (H6)')
-        return
+        return 'debate_code'
+      case 'debate_code':
+        return this.afterDebate(i, 'g3_peer_review')
       case 'merge':
         i.testerAssigned = true
-        this.wait(n, 'tester_run', i.tester, 'Chờ tester bấm Run QA Runner (H7)')
+        this.wait(n, 'tester_run', i.tester, 'Chờ bắt đầu test (H7, bản demo bật manual_test_start)')
         return
       case 'run_tests':
-        this.wait(n, 'g4_test_signoff', i.tester, 'Chờ tester xác nhận kết quả (G4)')
-        return
+        return 'verify_fixes'
+      case 'verify_fixes':
+        return 'debate_test'
+      case 'debate_test':
+        return this.afterDebate(i, 'g4_test_signoff')
+      case 'export_report':
+        return 'build_evidence'
+      case 'build_evidence':
+        this.gateStep(n, 'g_evidence', 'Tự qua', 'gói bằng chứng đủ (src, test case pass, ảnh, json)')
+        return 'close'
       case 'close':
         run.nodeStates['done'] = 'done'
         run.status = 'done'
@@ -562,7 +678,7 @@ class MockEngine implements WorkspaceApi {
     if (nodeId === 'dev_run' && openBugs.length) throw new Error(`Đang chờ bug ${openBugs.map((b) => '#' + b.number).join(', ')} Done`)
     for (const id of nodeId === 'dev_run' ? DEV_CHAIN : TEST_CHAIN) run.nodeStates[id] = 'pending'
     const actor = nodeId === 'dev_run' ? i.assignee : i.tester
-    this.gateStep(n, nodeId, actor ?? '?', nodeId === 'dev_run' ? 'Run Dev Agent' : 'Run QA Runner')
+    this.gateStep(n, nodeId, actor ?? '?', nodeId === 'dev_run' ? 'Bắt đầu task' : 'Bắt đầu test')
     this.setStatus(i, nodeId === 'dev_run' ? 'In progress' : 'Testing')
     this.chain(n, nodeId === 'dev_run' ? 'propose_solution' : 'run_tests', live, stopAt)
   }
@@ -588,23 +704,14 @@ class MockEngine implements WorkspaceApi {
     if (run.currentNode !== nodeId || run.status !== 'waiting') throw new Error('Cổng này không còn chờ duyệt')
     const live = this.vclock === undefined
 
+    if (decision === 'approve' && this.db.forced?.[n]) this.db.forced[n] = this.db.forced[n].filter((g) => g !== nodeId)
     if (nodeId === 'g_solution_review') {
-      this.gateStep(n, nodeId, actor, decision === 'approve' ? 'Duyệt hướng xử lý' : `Yêu cầu đổi hướng: ${comment ?? ''}`)
+      this.gateStep(n, nodeId, actor, decision === 'approve' ? 'Chốt hướng xử lý' : `Yêu cầu đổi hướng: ${comment ?? ''}`)
       if (decision !== 'approve') this.log(n, '_feedback', comment || 'Đổi hướng xử lý')
-      this.chain(n, decision === 'approve' ? 'write_tests' : 'propose_solution', live, stopAt)
-    } else if (nodeId === 'g2_dev_accept') {
-      if (decision === 'approve') {
-        this.gateStep(n, nodeId, actor, 'Duyệt code trên MR')
-        this.chain(n, 'review_ai', live)
-      } else {
-        this.gateStep(n, nodeId, actor, `Yêu cầu sửa: ${comment ?? ''}`)
-        for (const id of FIX_CHAIN) run.nodeStates[id] = 'pending'
-        this.log(n, '_feedback', comment || 'Sửa lại theo góp ý')
-        this.chain(n, 'implement', live)
-      }
+      this.chain(n, decision === 'approve' ? 'design_regression' : 'propose_solution', live, stopAt)
     } else if (nodeId === 'g3_peer_review') {
       if (decision === 'approve') {
-        this.gateStep(n, nodeId, actor, 'Approve và merge MR')
+        this.gateStep(n, nodeId, actor, 'Chốt merge MR')
         this.chain(n, 'merge', live)
       } else {
         this.gateStep(n, nodeId, actor, `Request changes: ${comment ?? ''}`)
@@ -624,8 +731,8 @@ class MockEngine implements WorkspaceApi {
       if (decision === 'approve') {
         this.gateStep(n, nodeId, actor, `Cho chạy tiếp${comment ? ': ' + comment : ''}`)
         i.needsLead = false
-        for (const id of FIX_CHAIN) run.nodeStates[id] = 'pending'
-        this.chain(n, 'implement', live)
+        for (const id of DEV_CHAIN) if (id !== 'dev_run') run.nodeStates[id] = 'pending'
+        this.chain(n, 'propose_solution', live)
       } else {
         this.gateStep(n, nodeId, actor, `Dừng: ${comment ?? ''}`)
         run.nodeStates['blocked'] = 'done'
@@ -637,8 +744,8 @@ class MockEngine implements WorkspaceApi {
       this.syncLabels(i)
     } else if (nodeId === 'g4_test_signoff') {
       if (decision === 'approve') {
-        this.gateStep(n, nodeId, actor, 'Pass hết test case')
-        this.chain(n, 'close', live)
+        this.gateStep(n, nodeId, actor, 'Chốt pass hết test case')
+        this.chain(n, 'export_report', live)
       } else {
         this.gateStep(n, nodeId, actor, `Xác nhận bug: ${comment ?? ''}`)
         const bug = this.createBug(i, comment || 'Kết quả không đúng mong đợi')
@@ -737,8 +844,8 @@ class MockEngine implements WorkspaceApi {
     const run = this.db.runs[n]
     if (run.currentNode === 'g3_peer_review' && run.status === 'waiting') {
       run.waitingFor = reviewer
-      this.log(n, 'request_review', `Đổi reviewer ${old} → ${reviewer}, request review lại trên MR`)
-    } else this.log(n, 'request_review', `Dev đổi reviewer dự kiến ${old} → ${reviewer}`)
+      this.log(n, 'open_pr', `Đổi reviewer ${old} → ${reviewer}, request review lại trên MR`)
+    } else this.log(n, 'open_pr', `Dev đổi reviewer dự kiến ${old} → ${reviewer}`)
     this.emit(n)
   }
   async decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string) {

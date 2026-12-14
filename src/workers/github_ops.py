@@ -53,7 +53,7 @@ def open_pull_request(inputs: dict, ctx: WorkerContext) -> PullRequestRef:
 
 
 def merge_pull_request(inputs: dict, ctx: WorkerContext) -> MergeResult:
-    """Merge MR sau H6, rồi assign tester vào issue (engine đổi label sang Need test)."""
+    """Merge MR sau cổng G3 (debate đồng thuận hoặc H6), rồi assign tester vào issue (engine đổi label sang Need test)."""
     gh, pr, issue, assignment = _gh(ctx), inputs["pull_request"], inputs["issue"], inputs["assignment"]
     sha = gh.merge_pr(pr.number)
     gh.assign(issue.number, [assignment.tester])
@@ -123,7 +123,7 @@ def flag_affected_issues(inputs: dict, ctx: WorkerContext) -> IssueSyncResult:
         elif a.action == "flag_in_progress":
             gh.add_labels(a.issue_number, [ctx.doc_changed_label])
             url = gh.comment(a.issue_number, f"Tài liệu đã lên v{v} trong lúc task đang làm. Tạm dừng merge theo bản cũ, "
-                                             f"A5 sẽ đề xuất lại hướng xử lý cho Lead duyệt.\n\n### Thay đổi\n{changes}")
+                                             f"A5 sẽ đề xuất lại hướng xử lý; hội đồng debate phản biện, Lead chỉ chốt khi leo thang.\n\n### Thay đổi\n{changes}")
         else:  # new_change_request: task đã Done, không mở lại
             match = next((t for t in du.change_request_tasks if t.id not in used_cr_tasks and set(t.story_ids) & set(a.story_ids)), None)
             if match:

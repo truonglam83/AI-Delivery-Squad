@@ -10,7 +10,7 @@ inputs:
   - {name: merge, contract: MergeResult, description: "Bản code đã merge cần test"}
 output: {contract: TestRunResult, description: "Kết quả từng case và bug nháp"}
 preconditions:
-  - Tester được giao đã bấm Run
+  - MR đã merge (QA Runner tự chạy, hoặc tester bấm Run khi dự án bật manual_test_start)
 steps:
   - {id: 1, action: "Khởi động app tại merge_sha"}
   - {id: 2, action: "Chạy từng test case theo đúng steps, ghi actual và evidence"}

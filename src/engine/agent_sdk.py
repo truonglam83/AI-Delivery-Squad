@@ -35,7 +35,7 @@ class Worktrees:
     """Bản clone repo thật ở `repo_dir`; mỗi task một worktree ở `<root>/<TASK-ID>` trên branch `task/<TASK-ID>`.
 
     Lần đầu mở task: tạo branch từ base và push lên GitHub ngay, nên người xem repo thấy branch
-    khi dev bấm Run. Branch đã có trên GitHub (chạy lại, máy khác) thì làm tiếp trên branch đó.
+    khi task bắt đầu (tự chạy, hoặc dev bấm Run nếu bật manual_task_start). Branch đã có trên GitHub (chạy lại, máy khác) thì làm tiếp trên branch đó.
     """
 
     def __init__(self, repo_dir: Path | str, root: Path | str | None = None, base: str = "develop", git=None):

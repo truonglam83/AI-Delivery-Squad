@@ -72,9 +72,10 @@ def test_bind_type_mismatch(sandbox):
 def test_unguarded_loop(sandbox):
     def strip(w):
         for n in w["nodes"]:
-            n.pop("max_visits", None)
-            n.pop("on_max_visits", None)
-    edit(sandbox / "workflows/change_request.yaml", strip)
+            if n.get("type") != "debate":  # debate bắt buộc có max_visits (lỗi shape riêng)
+                n.pop("max_visits", None)
+                n.pop("on_max_visits", None)
+    edit(sandbox / "workflows/skill_coach.yaml", strip)
     assert "WF-LOOP" in codes(sandbox)
 
 

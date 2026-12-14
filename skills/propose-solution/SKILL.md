@@ -1,15 +1,15 @@
 # Đề xuất hướng xử lý task (chỉ đọc)
 
 ## Mục tiêu
-Đưa ra ý tưởng xử lý task để Lead duyệt (H4) trước khi có dòng code nào. Agent này chỉ có quyền đọc. Lead đọc để bắt sớm hướng làm sai, thay vì phát hiện ở bước review MR.
+Đưa ra ý tưởng xử lý task trước khi có dòng code nào. Agent này chỉ có quyền đọc. Hội đồng debate hướng xử lý phản biện đề xuất để bắt sớm hướng làm sai; Lead chỉ chốt ở H4 khi hội đồng leo thang.
 
 ## Cách làm
 Có `debate` (quay lại từ hội đồng debate hướng xử lý) thì mọi điểm trong `debate.unresolved` là bắt buộc phải xử lý hoặc giải thích vì sao không.
 
 - **Bước 1.** Đọc `task`, `spec`, `test_suite`, và `bugs` nếu có. Dùng `repo.read` tìm file, hàm, bảng liên quan. Có `lead_feedback` thì mọi ý trong đó là bắt buộc.
 - **Bước 2.** Mỗi file một `FileChange` với `change` và `reason` một câu. Không liệt kê file test, việc đó của agent viết test.
-- **Bước 3.** `impact = high` khi có một trong các điều: đổi schema hoặc migration DB, đổi API công khai, đổi module mà task khác cũng dùng, hơn 10 file. Còn lại là `low`. Ghi rõ lý do vào `impact_reasons` để Lead biết chỗ cần đọc kỹ. Điều chưa rõ ghi vào `open_questions` để Lead trả lời.
-- **Bước 4.** Viết `message` gửi Lead, hiện ở H4. Viết như email nội bộ, văn phong IT, câu đầy đủ:
+- **Bước 3.** `impact = high` khi có một trong các điều: đổi schema hoặc migration DB, đổi API công khai, đổi module mà task khác cũng dùng, hơn 10 file. Còn lại là `low`. Ghi rõ lý do vào `impact_reasons` (`impact = high` kéo reviewer vào hội đồng debate). Điều chưa rõ ghi vào `open_questions`: hội đồng trả lời được thì chốt, không thì leo thang cho Lead.
+- **Bước 4.** Viết `message` gửi Lead. Thư đi kèm kết quả debate và chỉ cần Lead đọc khi cổng H4 leo thang. Viết như email nội bộ, văn phong IT, câu đầy đủ:
   ```
   Dear @<assignment.lead>,
 
@@ -21,7 +21,7 @@ Có `debate` (quay lại từ hội đồng debate hướng xử lý) thì mọi
   Thanks,
   <tên dev của task theo assignment.developer>
   ```
-  Không có điểm cần confirm thì ghi một câu nhờ Lead duyệt hướng làm.
+  Không có điểm cần confirm thì ghi một câu báo Lead hướng làm (hội đồng sẽ tự chốt).
 
 ## Đầu ra mẫu
 ```json

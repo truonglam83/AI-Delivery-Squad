@@ -343,20 +343,6 @@ class DebateRound(Contract):
         return self
 
 
-class DebateLog(Contract):
-    rounds: list[DebateRound] = Field(min_length=1)
-
-    @model_validator(mode="after")
-    def _ordered(self) -> "DebateLog":
-        if [r.round for r in self.rounds] != list(range(1, len(self.rounds) + 1)):
-            raise ValueError("rounds phải đánh số liên tục từ 1")
-        return self
-
-    @property
-    def consensus(self) -> bool:
-        return self.rounds[-1].consensus
-
-
 # ---------------------------------------------------------------- debate tự động (hội đồng agent)
 #
 # Một node `debate` mời một hội đồng agent phản biện kết quả của bước trước (subject).
@@ -559,7 +545,7 @@ class Assignment(Contract):
     developer: str
     tester: str
     reviewer: str
-    lead: str = Field(min_length=1, description="Lead phụ trách task: duyệt H4 và H9 của task này, được mention trong thư đề xuất")
+    lead: str = Field(min_length=1, description="Lead phụ trách task: chốt H4 và H9 của task này khi debate leo thang, được mention trong thư đề xuất")
 
     @model_validator(mode="after")
     def _four_eyes(self) -> "Assignment":
@@ -738,7 +724,7 @@ class FileChange(Contract):
 
 
 class SolutionProposal(Contract):
-    """Đề xuất hướng xử lý do agent chỉ đọc lập, Lead duyệt ở H4 trước khi viết test và code."""
+    """Đề xuất hướng xử lý do agent chỉ đọc lập. Hội đồng debate solution phản biện; Lead (H4) chỉ chốt khi leo thang."""
 
     task_id: str = Field(pattern=TASK_ID)
     approach: str = Field(min_length=20)
@@ -1409,7 +1395,7 @@ class RegressionResult(Contract):
 CONTRACTS: dict[str, type[Contract]] = {
     cls.__name__: cls
     for cls in [
-        ProjectConfig, GateDecision, GateContext, GateReviewDraft, DebateContext, DebateTurn, DebateJudgement, DebateVerdict, EvidencePack, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
+        ProjectConfig, GateDecision, GateContext, GateReviewDraft, DebateContext, DebateTurn, DebateJudgement, DebateVerdict, EvidencePack, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog,
         RequirementsPackage, TechSpec, Task, TaskPlan, PublishedIssue, IssueSet, Assignment,
         AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, TestReport, PostedComment,
         BusinessRuleSet, ClientQuestionList, DataDictionary, ReleasePlan, DocumentDiff, ChangeRequest,

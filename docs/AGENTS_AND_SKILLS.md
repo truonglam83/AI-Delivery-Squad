@@ -63,13 +63,13 @@ PM đọc tài liệu, chốt mục tiêu, danh sách yêu cầu in-scope có ư
 
 ### draft-client-questions
 
-**Soạn câu hỏi gửi khách** · v1.0.0 · LLM
+**Soạn câu hỏi gửi khách** · v2.0.0 · LLM
 
 PM gom câu hỏi mở của phạm vi và điểm còn bất đồng sau debate thành danh sách câu hỏi gửi khách, mỗi câu có bối cảnh, phương án gợi ý và REQ bị chặn.
 
 **Mục tiêu:** Biến câu hỏi mở thành danh sách gửi khách dễ trả lời. PM là người gửi.
 
-- **Đầu vào:** `scope` (ScopeAnalysis), `documents` (DocumentBundle), `debate_log` (DebateLog, không bắt buộc)
+- **Đầu vào:** `scope` (ScopeAnalysis), `documents` (DocumentBundle), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `ClientQuestionList`: Danh sách câu hỏi Q-xx
 - **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
 - **Các bước:**
@@ -88,7 +88,7 @@ PM gom câu hỏi mở của phạm vi và điểm còn bất đồng sau debate
 
 **Chốt bộ yêu cầu** · v1.0.0 · LLM
 
-PM gộp phạm vi, backlog và kết quả debate thành bộ yêu cầu để người duyệt ở cổng G1.
+PM gộp phạm vi, backlog và kết quả debate thành bộ yêu cầu. Cổng G1 tự qua khi debate đồng thuận, chỉ cần người chốt khi leo thang.
 
 **Mục tiêu:** Tạo đúng một gói để người PM hoặc BA thật duyệt ở cổng G1. Gói phải cho biết ngay cần quyết gì.
 
@@ -138,7 +138,7 @@ PM map từng đoạn đổi của tài liệu về REQ, tìm story, AC, task v�
 
 **Mục tiêu:** Lập change request khi khách gửi tài liệu mới, để PM hoặc BA quyết ở H1 trước khi đụng tới task.
 
-- **Đầu vào:** `diff` (DocumentDiff), `requirements` (RequirementsPackage), `tasks` (TaskPlan), `issues` (IssueSet), `pm_feedback` (GateDecision, không bắt buộc)
+- **Đầu vào:** `diff` (DocumentDiff), `requirements` (RequirementsPackage), `tasks` (TaskPlan), `issues` (IssueSet), `pm_feedback` (GateDecision, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `ChangeRequest`: REQ đổi, issue bị ảnh hưởng, ước lượng làm lại
 - **Dùng ở:** `change_request#compare`
 - **Các bước:**
@@ -265,7 +265,7 @@ BA liệt kê thực thể và trường dữ liệu khách nhắc tới trong s
 
 **Sửa backlog theo phản biện** · v1.0.0 · LLM
 
-BA sửa backlog theo objection của PM hoặc góp ý của người duyệt G1, bác bỏ có lý do những điểm không đồng ý.
+BA sửa backlog theo điểm còn mở của hội đồng debate yêu cầu hoặc góp ý của người chốt G1, bác bỏ có lý do những điểm không đồng ý.
 
 **Mục tiêu:** Đưa backlog về trạng thái PM chấp nhận được, nhưng BA vẫn có quyền bác bỏ nếu có lý do nghiệp vụ. Góp ý của người thật ở cổng G1 thì luôn phải làm theo.
 
@@ -524,13 +524,13 @@ QA Designer viết test case cho một task, phủ mọi AC bằng happy, bounda
 
 **Thêm case hồi quy cho phần code cũ bị đụng** · v1.0.0 · LLM
 
-Sau khi Lead duyệt hướng xử lý, thêm case regression cho tính năng khác dùng chung file hoặc module mà task sẽ sửa.
+Sau khi hướng xử lý được chốt (hội đồng debate đồng thuận hoặc Lead chốt ở H4), thêm case regression cho tính năng khác dùng chung file hoặc module mà task sẽ sửa.
 
-**Mục tiêu:** Bảo vệ tính năng cũ khi task sửa code dùng chung. Chạy sau H4, trước khi A6 viết test.
+**Mục tiêu:** Bảo vệ tính năng cũ khi task sửa code dùng chung. Chạy sau khi hướng xử lý được chốt (debate solution đồng thuận hoặc H4), trước khi A6 viết test.
 
 - **Đầu vào:** `task` (Task), `solution` (SolutionProposal), `test_suite` (TestSuite), `spec` (TechSpec)
 - **Đầu ra:** `TestSuite`: Bộ test cũ cộng case regression
-- **Điều kiện:** H4 Approve
+- **Điều kiện:** Hướng xử lý đã chốt (debate đồng thuận hoặc H4 Approve)
 - **Dùng ở:** `task#design_regression`
 - **Các bước:**
     1. Đọc danh sách file sửa trong hướng xử lý, đối chiếu thành phần dùng chung trong TechSpec
@@ -558,7 +558,7 @@ Khi tài liệu đổi làm AC của task thay đổi, sửa bộ test case: AC 
 - **Các bước:**
     1. Lọc story và AC đổi thuộc task
     2. AC bỏ: bỏ case; AC sửa: sửa case; AC mới: thêm case kèm biên và negative
-    3. Ghi danh sách thêm, sửa, bỏ để H4 thấy
+    3. Ghi danh sách thêm, sửa, bỏ để hội đồng debate hướng xử lý (và H4 khi leo thang) thấy
 - **Check:**
     - `SK-UTC-01` (schema, blocker): TestSuiteUpdate hợp lệ, danh sách khớp suite
     - `SK-UTC-02` (script, blocker): Mọi AC mới hoặc sửa có case; không sửa case của AC không đổi
@@ -594,7 +594,7 @@ Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc 
 
 ## A5 A5 Solution Agent
 
-Kiến trúc sư chỉ đọc code, đề xuất hướng xử lý đơn giản nhất cho task và nêu trung thực rủi ro để Lead duyệt.
+Kiến trúc sư chỉ đọc code, đề xuất hướng xử lý đơn giản nhất cho task và nêu trung thực rủi ro để hội đồng debate phản biện và Lead chốt khi leo thang.
 
 - File: `agents/solution.yaml`
 - Model: Suy luận, quyền chỉ đọc
@@ -602,11 +602,11 @@ Kiến trúc sư chỉ đọc code, đề xuất hướng xử lý đơn giản 
 
 ### propose-solution
 
-**Đề xuất hướng xử lý task (chỉ đọc)** · v1.2.0 · LLM
+**Đề xuất hướng xử lý task (chỉ đọc)** · v2.0.0 · LLM
 
-Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module sẽ đụng tới, thay đổi DB hoặc API, rủi ro. Lead duyệt đề xuất ở H4 trước khi viết test và code.
+Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module sẽ đụng tới, thay đổi DB hoặc API, rủi ro. Hội đồng debate phản biện đề xuất; Lead chỉ chốt ở H4 khi leo thang.
 
-**Mục tiêu:** Đưa ra ý tưởng xử lý task để Lead duyệt (H4) trước khi có dòng code nào. Agent này chỉ có quyền đọc. Lead đọc để bắt sớm hướng làm sai, thay vì phát hiện ở bước review MR.
+**Mục tiêu:** Đưa ra ý tưởng xử lý task trước khi có dòng code nào. Agent này chỉ có quyền đọc. Hội đồng debate hướng xử lý phản biện đề xuất để bắt sớm hướng làm sai; Lead chỉ chốt ở H4 khi hội đồng leo thang.
 
 - **Đầu vào:** `task` (Task), `project` (ProjectConfig), `assignment` (Assignment), `spec` (TechSpec), `test_suite` (TestSuite), `bugs` (BugIssueSet, không bắt buộc), `root_causes` (RootCauseReport, không bắt buộc), `lead_feedback` (GateDecision, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `SolutionProposal`: Đề xuất hướng xử lý
@@ -614,7 +614,7 @@ Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module
 - **Các bước:**
     1. Đọc code liên quan tới task (và bug nếu có), tìm chỗ cần làm
     2. Liệt kê từng file add, modify, delete kèm lý do
-    3. Đánh giá mức ảnh hưởng và rủi ro để Lead tập trung đọc chỗ quan trọng
+    3. Đánh giá mức ảnh hưởng và rủi ro để hội đồng debate (và Lead khi leo thang) tập trung vào chỗ quan trọng
     4. Viết message gửi Lead như email nội bộ văn phong IT: Dear @lead, tóm tắt hướng làm, các điểm cần confirm đánh số, Thanks và tên dev
 - **Check:**
     - `SK-SOL-01` (schema, blocker): SolutionProposal hợp lệ; trên 10 file thì impact phải high
@@ -631,7 +631,7 @@ Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module
 
 Khi task quay lại vì bug ở H8, tái hiện bug, khoanh vùng tới file, dòng, hàm, giải thích vì sao sai và tìm chỗ khác cùng lỗi.
 
-**Mục tiêu:** Sửa đúng gốc thay vì vá triệu chứng. Kết quả đi vào đề xuất sửa cho Lead duyệt ở H4.
+**Mục tiêu:** Sửa đúng gốc thay vì vá triệu chứng. Kết quả đi vào đề xuất sửa, được hội đồng debate hướng xử lý phản biện (Lead chốt ở H4 khi leo thang).
 
 - **Đầu vào:** `task` (Task), `test_run` (TestRunResult), `bugs` (BugIssueSet), `solution` (SolutionProposal)
 - **Đầu ra:** `RootCauseReport`: Nguyên nhân gốc của từng bug
@@ -733,13 +733,13 @@ Agent viết test (khác agent code) chuyển test case và bug thành test tự
 
 **Viết test tái hiện bug** · v1.0.0 · LLM
 
-Sau khi Lead duyệt hướng sửa bug, viết test theo bước tái hiện và nguyên nhân gốc, chạy để thấy fail đúng như bug.
+Sau khi hướng sửa bug được chốt (debate đồng thuận hoặc Lead ở H4), viết test theo bước tái hiện và nguyên nhân gốc, chạy để thấy fail đúng như bug.
 
 **Mục tiêu:** Chứng minh bug có thật bằng test, để A7 sửa xong thì test xanh và bug không quay lại.
 
 - **Đầu vào:** `task` (Task), `root_causes` (RootCauseReport), `bugs` (BugIssueSet)
 - **Đầu ra:** `TestCodeResult`: Test tái hiện, case_map theo BUG id
-- **Điều kiện:** H4 duyệt hướng sửa bug
+- **Điều kiện:** Hướng sửa bug đã chốt (debate đồng thuận hoặc H4)
 - **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
 - **Các bước:**
     1. Mỗi bug một test theo bước tái hiện, đặt tên theo BUG id
@@ -785,18 +785,18 @@ Senior developer code theo TDD, thay đổi nhỏ nhất đủ làm pass AC, kh�
 
 ### implement-task
 
-**Code task** · v1.1.0 · LLM
+**Code task** · v2.0.0 · LLM
 
-Dev Agent code task trong git worktree riêng, viết unit test, chạy test, commit. Cũng dùng cho vòng sửa khi reviewer Change request ở H6 (dev bấm Run ở dev_fix), hoặc sửa bug.
+Dev Agent code task trong git worktree riêng, viết unit test, chạy test, commit. Cũng dùng cho vòng sửa khi hội đồng debate code yêu cầu sửa hoặc reviewer Change request ở H6 (tự chạy lại, không chờ ai bấm), hoặc sửa bug.
 
 **Mục tiêu:** Sinh code cho đúng một task để dev người chỉ cần đọc và duyệt ở cổng G2. Code nằm trong git worktree riêng của task, branch `task/<TASK-ID>-<slug>` do A6 đã tách từ `develop`.
 
 - **Đầu vào:** `task` (Task), `assignment` (Assignment), `spec` (TechSpec), `test_suite` (TestSuite), `solution` (SolutionProposal), `test_code` (TestCodeResult), `review` (ReviewResult, không bắt buộc), `peer_review` (GateDecision, không bắt buộc), `bugs` (BugIssueSet, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `ImplementationResult`: Branch, commit, file đổi, kết quả test
-- **Điều kiện:** Dev được giao đã bấm Run
+- **Điều kiện:** Task đã bắt đầu (tự chạy, hoặc dev bấm Run khi dự án bật manual_task_start)
 - **Dùng ở:** `task#implement`
 - **Các bước:**
-    1. Xác định chế độ chạy (lần đầu, sửa theo review H6, sửa bug) và danh sách việc phải làm
+    1. Xác định chế độ chạy (lần đầu, sửa theo debate code hoặc review H6, sửa bug) và danh sách việc phải làm
     2. Đọc kế hoạch và code liên quan, chỉ đổi file trong kế hoạch
     3. Code cho test của agent viết test xanh, sửa bug theo nguyên nhân gốc
     4. Chạy toàn bộ test của project, sửa đến khi xanh
@@ -845,7 +845,7 @@ Khi hướng xử lý có đổi DB, viết migration theo DataModel, có up và
 
 Cuối lượt code, Dev Agent đọc diff theo checklist review, bỏ log debug, code chết, code comment bỏ, đổi tên khó hiểu rồi chạy lại test.
 
-**Mục tiêu:** Bớt vòng sửa ở sub-agent A8 và H6 bằng cách tự dọn lỗi dễ thấy.
+**Mục tiêu:** Bớt vòng sửa ở sub-agent A8, hội đồng debate code và H6 bằng cách tự dọn lỗi dễ thấy.
 
 - **Đầu vào:** `task` (Task), `implementation` (ImplementationResult)
 - **Đầu ra:** `SelfReviewResult`: Những gì đã tự sửa, phần còn sót phải trống
@@ -872,7 +872,7 @@ Khi A5 báo sửa nhỏ hoặc làm lại và Lead đã duyệt hướng mới, 
 
 - **Đầu vào:** `task` (Task), `assignment` (Assignment), `version_impact` (VersionImpact), `solution` (SolutionProposal), `test_code` (TestCodeResult)
 - **Đầu ra:** `ImplementationResult`: Code theo tài liệu bản mới, thư cho reviewer nêu đã đổi gì
-- **Điều kiện:** H4 duyệt hướng xử lý mới
+- **Điều kiện:** Hướng xử lý mới đã chốt (debate đồng thuận hoặc H4)
 - **Dùng ở:** `task_doc_change#update_impl`
 - **Các bước:**
     1. Sửa phần code A5 nêu
@@ -927,7 +927,7 @@ Staff engineer review khắt khe, mọi nhận xét đều trích dẫn code. Ng
 
 Sub-agent Review chạy trước khi mở MR, đọc diff của branch task so với develop, chấm theo bảng 7 tiêu chí 100 điểm, phân loại blocker và nit, mỗi kết luận có bằng chứng trích từ diff.
 
-**Mục tiêu:** Lọc lỗi trước khi tốn thời gian của reviewer người. Agent này chỉ đọc và chạy model khác Dev Agent để kiểm tra độc lập. Chạy **trước khi mở MR**, đọc diff của branch task so với `develop`. FAILED thì Dev Agent sửa tiếp; PASSED thì mới mở MR và add reviewer người (khác người code). Kết quả này hiện ở H6 để reviewer tham khảo, không thay reviewer người.
+**Mục tiêu:** Lọc lỗi trước khi tốn thời gian của hội đồng debate code và reviewer người. Agent này chỉ đọc và chạy model khác Dev Agent để kiểm tra độc lập. Chạy **trước khi mở MR**, đọc diff của branch task so với `develop`. FAILED thì Dev Agent sửa tiếp; PASSED thì mới mở MR và add reviewer người (khác người code). Kết quả này là đầu vào của hội đồng debate code và hiện ở H6 khi leo thang; không thay hội đồng hay reviewer người.
 
 - **Đầu vào:** `task` (Task), `spec` (TechSpec), `test_suite` (TestSuite), `implementation` (ImplementationResult), `security` (SecurityReview, không bắt buộc), `test_quality` (TestQualityReview, không bắt buộc)
 - **Đầu ra:** `ReviewResult`: Bảng điểm, finding, kết luận
@@ -1065,7 +1065,7 @@ QA Runner chạy app từ code đã merge, thực hiện từng test case, ghi k
 
 - **Đầu vào:** `task` (Task), `issue` (PublishedIssue), `test_suite` (TestSuite), `merge` (MergeResult)
 - **Đầu ra:** `TestRunResult`: Kết quả từng case và bug nháp
-- **Điều kiện:** Tester được giao đã bấm Run
+- **Điều kiện:** MR đã merge (QA Runner tự chạy, hoặc tester bấm Run khi dự án bật manual_test_start)
 - **Dùng ở:** `task#run_tests`
 - **Các bước:**
     1. Khởi động app tại merge_sha
@@ -1316,7 +1316,7 @@ Mở PR từ branch của task với Refs issue (không Closes, để issue còn
 
 **Merge PR** · v1.0.0 · code, không dùng LLM
 
-Merge MR sau khi reviewer approve ở cổng G3 (H6), rồi assign tester vào issue để chuyển sang Need test.
+Merge MR sau khi cổng G3 qua (hội đồng debate code đồng thuận, hoặc reviewer approve ở H6 khi leo thang), rồi assign tester vào issue để chuyển sang Need test.
 
 **Mục tiêu:** Đưa code đã duyệt vào nhánh chính để tester chạy.
 

@@ -1,7 +1,7 @@
 id: revise-user-stories
 version: 1.0.0
 name: Sửa backlog theo phản biện
-description: BA sửa backlog theo objection của PM hoặc góp ý của người duyệt G1, bác bỏ có lý do những điểm không đồng ý.
+description: BA sửa backlog theo điểm còn mở của hội đồng debate yêu cầu hoặc góp ý của người chốt G1, bác bỏ có lý do những điểm không đồng ý.
 kind: llm
 inputs:
   - {name: scope, contract: ScopeAnalysis, description: "Phạm vi"}

@@ -10,10 +10,10 @@ import { useBase, useWs } from '../state/workspace'
 
 const STAGE_LABEL: Record<ProjectRun['stage'], string> = {
   ingest: 'Đang đọc tài liệu',
-  debate: 'PM ⇄ BA đang debate',
-  g1: 'Chờ duyệt yêu cầu (G1)',
+  debate: 'Hội đồng agent đang debate',
+  g1: 'Hội đồng leo thang: chờ người chốt yêu cầu (G1)',
   tech_lead: 'Tech Lead Agent đang lập task',
-  g1b: 'Chờ Lead duyệt danh sách task (G1b)',
+  g1b: 'Hội đồng leo thang: chờ Lead chốt kế hoạch (G1b)',
   issues_created: 'Đã tạo issue',
 }
 
@@ -56,9 +56,9 @@ export function MyTasks() {
         <p className="muted small">Workspace {ws.name} · repo {ws.repo}</p>
         <p className="muted">
           Vai trò: {me.roles.map((r) => ROLE_LABEL[r]).join(', ')} ·{' '}
-          {waitingMe.length ? <strong className="accent">{waitingMe.length} việc đang chờ bạn duyệt</strong> : 'Không có việc nào đang chờ bạn'}
+          {waitingMe.length ? <strong className="accent">{waitingMe.length} việc đang chờ bạn chốt</strong> : 'Không có việc nào đang chờ bạn'}
         </p>
-        <p className="principle small">Agent và sub-agent làm việc chính (phân tích, viết code, review, test). Người chỉ bấm Run, duyệt ở các cổng và bắt lỗi cơ bản mà người kiểm tra được.</p>
+        <p className="principle small">Agent và sub-agent làm việc chính (phân tích, viết code, review, test). Hội đồng agent tự debate và tự chốt; người chỉ vào khi hội đồng leo thang (bất đồng, tin cậy thấp, rủi ro cao) và kiểm gói bằng chứng.</p>
       </div>
 
       {has('pm', 'ba', 'lead') && (projectRuns.length > 0 || (has('pm') && !!api.startProject)) && (
@@ -84,7 +84,7 @@ export function MyTasks() {
                     </td>
                     <td className="muted">{p.debateRound} vòng</td>
                     <td className="muted small">{ago(p.updatedAt)}</td>
-                    <td>{p.gate && !p.draft && mine && <span className="muted small">Đang chờ bạn duyệt</span>}</td>
+                    <td>{p.gate && !p.draft && mine && <span className="muted small">Đang chờ bạn chốt</span>}</td>
                   </tr>,
                   p.gate && !p.running && p.draft !== undefined ? (
                     <tr key={`${p.id}-gate`}>
@@ -101,11 +101,11 @@ export function MyTasks() {
       )}
 
       <Section
-        title="Cần bạn duyệt"
-        hint="Agent làm phần chính. Bạn chỉ bấm Run, duyệt kết quả và bắt lỗi cơ bản"
+        title="Cần bạn chốt"
+        hint="Chỉ những việc hội đồng agent không tự chốt được, kèm lý do leo thang"
         issues={waitingMe.sort((a, b) => a.number - b.number)}
         runs={runs}
-        empty="Không có gì cần bạn duyệt lúc này."
+        empty="Không có gì cần bạn chốt lúc này."
       />
       <Section
         title="Agent đang làm"
@@ -125,8 +125,8 @@ export function MyTasks() {
       )}
       {has('lead') && (
         <Section
-          title="Đang chờ người khác duyệt (toàn workspace)"
-          hint="Theo dõi để nhắc người duyệt, gắn needs: lead khi lặp quá 3 lần"
+          title="Đang chờ người khác chốt (toàn workspace)"
+          hint="Theo dõi để nhắc người chốt, gắn needs: lead khi lặp quá 3 lần"
           issues={open.filter((i) => runs[i.number]?.status === 'waiting' && runs[i.number]?.waitingFor !== me.login && !!runs[i.number]?.waitingFor)}
           runs={runs}
           empty="Không có cổng nào đang chờ."

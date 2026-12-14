@@ -94,7 +94,7 @@ export const SEED_ISSUES: SeedIssue[] = [
 
 export const SEED_PROJECT_RUNS: ProjectRun[] = [
   { id: 'pr-1', document: 'yeu_cau_tinh_thue.docx', stage: 'issues_created', debateRound: 2, updatedAt: '' },
-  { id: 'pr-2', document: 'user_stories.xlsx (Sprint 3)', stage: 'g1', debateRound: 3, waitingFor: 'tom', updatedAt: '' },
+  { id: 'pr-2', document: 'user_stories.xlsx (Sprint 3)', stage: 'g1', debateRound: 3, waitingFor: 'tom', updatedAt: '', escalation: ['Hết 3 vòng debate vẫn còn điểm blocker: REQ-004 hoàn thuế cho người nghỉ giữa năm', 'Trọng tài tin cậy 0.55, dưới ngưỡng 0.7'] },
 ]
 
 /* ---------- Workspace mẫu thứ hai, để thấy mỗi workspace chỉ có task của repo mình ---------- */
