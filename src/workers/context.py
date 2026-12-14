@@ -29,9 +29,12 @@ class GitHubClient(Protocol):
 class WorkerContext:
     github: GitHubClient | None = None
     status_labels: dict[str, str] = field(default_factory=dict)
+    ci_wait_seconds: float = 900  # chờ CI của MR tối đa bao lâu trước khi merge
+    ci_poll_seconds: float = 15
     base_branch: str = "develop"  # branch task tách từ develop, MR vào develop; develop lên main theo lịch release
     evidence_dir: str = "artifacts/test-evidence"  # nơi lưu ảnh chụp và file xlsx test case
     skill_runner: Callable[[str, str, dict], Any] | None = None  # (skill_id, version, inputs) -> output; A10 chạy hồi quy skill
     doc_changed_label: str = "doc-changed"  # issue đang làm dở mà tài liệu đổi
-    confirm_label: str = "need: confirm"  # task đang dừng chờ người chốt (hội đồng leo thang, bằng chứng thiếu, vượt số vòng)
+    confirm_label: str = "need: confirm"
+    mentioned: set = field(default_factory=set)  # (issue, cổng, lượt) đã mention người cần chốt, tránh mention lặp khi resume  # task đang dừng chờ người chốt (hội đồng leo thang, bằng chứng thiếu, vượt số vòng)
     type_labels: dict[str, str] = field(default_factory=lambda: {"task": "type: task", "bug": "type: bug"})

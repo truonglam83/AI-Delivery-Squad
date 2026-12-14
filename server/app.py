@@ -169,15 +169,34 @@ class Workspace:
                     out[num] = rid
         return out
 
+    def bug_runs(self) -> dict[int, str]:
+        """Số bug issue → run của task gốc (bug được sửa ngay trong run đó, MR riêng)."""
+        out = {}
+        for num, rid in self.task_runs().items():
+            for b in (self.engine.data(rid).get("bugs") or {}).get("bugs") or []:
+                out[b["number"]] = rid
+        return out
+
     def run_id(self, n: int) -> str:
-        rid = self.task_runs().get(n)
+        rid = self.task_runs().get(n) or self.bug_runs().get(n)
         if not rid:
             raise HTTPException(404, f"Không có issue #{n}")
         return rid
 
+    def all_issues(self) -> list[dict]:
+        out = []
+        for n, rid in sorted(self.task_runs().items()):
+            view, data = self.engine.view(rid), self.engine.data(rid)
+            out.append(mapping.issue(view, data))
+            out += mapping.bug_issues(view, data)
+        return sorted(out, key=lambda i: i["number"])
+
     def issue(self, n: int) -> dict:
         rid = self.run_id(n)
-        return mapping.issue(self.engine.view(rid), self.engine.data(rid))
+        view, data = self.engine.view(rid), self.engine.data(rid)
+        if n in self.task_runs():
+            return mapping.issue(view, data)
+        return next(b for b in mapping.bug_issues(view, data) if b["number"] == n)
 
     def run(self, n: int) -> dict:
         rid = self.run_id(n)
@@ -574,7 +593,7 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
     @app.get("/api/workspaces/{wid}/issues")
     def issues(wid: str):
         w = _ws(wid)
-        return [w.issue(n) for n in sorted(w.task_runs())]
+        return w.all_issues()
 
     @app.get("/api/workspaces/{wid}/issues/events")
     async def issue_events(wid: str):

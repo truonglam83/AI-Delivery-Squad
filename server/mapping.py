@@ -24,6 +24,13 @@ def _first(trace: list, event: str) -> str:
     return next((t.get("at") for t in trace if t.get("event") == event and t.get("at")), "") or ""
 
 
+def _tokens(t: dict) -> dict:
+    """Token và chi phí của bước (để UI đo chi phí debate, chi phí mỗi task)."""
+    u = t.get("usage") or {}
+    n = (u.get("input_tokens") or 0) + (u.get("output_tokens") or 0)
+    return {**({"tokens": n} if n else {}), **({"costUsd": round(u["cost_usd"], 4)} if u.get("cost_usd") else {})}
+
+
 def run_state(view: RunView, wf: WorkflowSpec, issue_number: int) -> dict:
     nodes = {n.id: n for n in wf.nodes}
     states = {nid: "pending" for nid in nodes}
@@ -42,14 +49,15 @@ def run_state(view: RunView, wf: WorkflowSpec, issue_number: int) -> dict:
             problems = t.get("problems") or []
             steps.append({"id": f"{nid}-{i}", "nodeId": nid, "label": f"{t['agent']} · {t['skill']}", "agent": nodes[nid].agent,
                           "startedAt": at, "endedAt": at, "status": "done",
-                          "summary": f"{len(problems)} lỗi check" if problems else "Đạt contract và check"})
+                          "summary": f"{len(problems)} lỗi check" if problems else "Đạt contract và check", **_tokens(t)})
         elif t["event"] == "debate":
             states[nid] = "done"
             label = {"consensus": "đồng thuận", "revise": "cần sửa", "escalate": "cần người chốt"}[t["outcome"]]
             steps.append({"id": f"{nid}-{i}", "nodeId": nid, "label": f"Hội đồng debate · vòng {t['round']}",
                           "agent": "moderator", "startedAt": at, "endedAt": at, "status": "done",
                           "summary": f"{label}, tin cậy {t['confidence']:.2f}, rủi ro {t['risk']}"
-                                     + (f" · {'; '.join(t['reasons'])}" if t.get("reasons") else "")})
+                                     + (f" · {'; '.join(t['reasons'])}" if t.get("reasons") else ""),
+                          **_tokens(t)})
         elif t["event"] == "gate":
             steps.append({"id": f"{nid}-{i}", "nodeId": nid, "label": nid, "startedAt": at, "endedAt": at, "status": "done",
                           "summary": (f"Tự qua: {t.get('comment') or t.get('decision')}" if t.get("auto")
@@ -158,4 +166,52 @@ def issue(view: RunView, data: dict) -> dict:
         out["branch"] = data["implementation"]["branch"]
     if status == "Done":
         out["doneAt"] = status_at
+    return out
+
+
+def bug_issues(view: RunView, data: dict) -> list[dict]:
+    """Bug issue tester log trong run của task, hiện như issue riêng trên UI: trạng thái, MR sửa bug, link issue gốc.
+
+    Trạng thái suy từ run gốc: đã đóng → Done; nằm trong MR sửa bug đã merge → Need test/Testing; MR chưa merge → In review;
+    chưa có MR → In progress (Dev Agent đang sửa)."""
+    bugs = (data.get("bugs") or {}).get("bugs") or []
+    if not bugs:
+        return []
+    parent = issue(view, data)
+    pr, merge, a = data.get("pull_request") or {}, data.get("merge") or {}, data.get("assignment") or {}
+    reports = {b["id"]: b for b in ((data.get("bug_reports") or {}).get("bugs") or [])}
+    reports.update({b["id"]: b for b in ((data.get("test_run") or {}).get("bug_drafts") or []) if b["id"] not in reports})
+    out = []
+    for b in bugs:
+        rep = reports.get(b["bug_id"], {})
+        in_pr = b["number"] in (pr.get("bug_issues") or [])
+        merged = in_pr and merge.get("merged", True) and merge.get("pr_number") == pr.get("number")
+        if b.get("closed"):
+            status = "Done"
+        elif merged:
+            status = "Testing" if parent["status"] == "Testing" else "Need test"
+        elif in_pr:
+            status = "In review"
+        else:
+            status = "In progress"
+        sev = rep.get("severity")
+        item = {
+            "number": b["number"], "title": f"[{b['bug_id']}] {rep.get('title') or 'Bug'}", "type": "bug",
+            "status": status, "labels": [f"status: {status}", "type: bug", *([f"severity: {sev}"] if sev else [])],
+            "assignee": a.get("developer"), "reviewer": a.get("reviewer"), "tester": a.get("tester"),
+            "testerAssigned": True, "points": 1, "parent": b["parent_issue"],
+            "createdAt": parent.get("createdAt"), "statusChangedAt": parent.get("statusChangedAt"),
+            "reviewRound": 0, "bugRound": 0, "needsLead": False, "needsConfirm": False,
+            "description": f"Bug của #{b['parent_issue']} · test case {rep.get('case_id', '')}\n\n"
+                           f"Mong đợi: {rep.get('expected', '')}\nThực tế: {rep.get('actual', '')}",
+            "url": b.get("url"),
+        }
+        fix = pr.get("number") if in_pr else b.get("fix_pr")
+        if fix:
+            item["prNumber"] = fix
+        if in_pr and pr.get("head_branch"):
+            item["branch"] = pr["head_branch"]
+        if status == "Done":
+            item["doneAt"] = parent.get("statusChangedAt")
+        out.append(item)
     return out

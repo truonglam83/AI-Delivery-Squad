@@ -103,6 +103,22 @@ class GitHubRestClient:
     def request_review(self, pr_number: int, logins: list[str]) -> None:
         self._r("POST", f"/pulls/{pr_number}/requested_reviewers", {"reviewers": logins})
 
+    def ci_status(self, pr_number: int) -> tuple[str, list[str]]:
+        """CI trên commit cuối của MR: pending | success | failure | none (repo không có CI), kèm check đỏ."""
+        sha = self._r("GET", f"/pulls/{pr_number}")["head"]["sha"]
+        runs = self._r("GET", f"/commits/{sha}/check-runs?per_page=100").get("check_runs", [])
+        combined = self._r("GET", f"/commits/{sha}/status")
+        statuses = combined.get("statuses", []) if isinstance(combined, dict) else []
+        bad_conc = {"failure", "cancelled", "timed_out", "action_required", "startup_failure"}
+        failures = [f"{r['name']}: {r.get('details_url') or r.get('html_url') or ''}".rstrip(": ")
+                    for r in runs if r.get("status") == "completed" and r.get("conclusion") in bad_conc]
+        failures += [f"{s['context']}: {s.get('target_url') or ''}".rstrip(": ") for s in statuses if s.get("state") in ("failure", "error")]
+        if failures:
+            return "failure", failures
+        if any(r.get("status") != "completed" for r in runs) or any(s.get("state") == "pending" for s in statuses):
+            return "pending", []
+        return ("success" if runs or statuses else "none"), []
+
     def merge_pr(self, pr_number: int) -> str:
         return self._r("PUT", f"/pulls/{pr_number}/merge", {"merge_method": "squash"})["sha"]
 

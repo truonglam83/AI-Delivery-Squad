@@ -238,7 +238,13 @@ def test_need_confirm_label_only_while_waiting_for_a_human(eng):
     number = eng.data(task.run_id)["issue"]["number"]
     assert task.waiting["gate"] == "g_evidence"
     assert "need: confirm" in eng.github.issues[number]["labels"]
+    # người cần chốt được mention trên GitHub đúng một lần, kèm link evidence
+    who = task.waiting["actor"]
+    mentions = [b for n, b in eng.github.comments if n == number and f"@{who} cần bạn chốt" in b]
+    assert len(mentions) == 1 and "g_evidence" in mentions[0]
+    eng.view(task.run_id)
     eng.decide(task.run_id, "approve", actor="binh")
+    assert len([b for n, b in eng.github.comments if n == number and "cần bạn chốt" in b]) == 1
     assert "need: confirm" not in eng.github.issues[number]["labels"]
     labels = [t for t in eng.view(task.run_id).trace if t.get("event") == "label"]
     assert [t["on"] for t in labels] == [False]
@@ -297,3 +303,21 @@ def test_close_refuses_when_last_test_run_failed():
     task = eng.decide(task.run_id, "approve", actor="lan")
     fails = [t for t in task.trace if t.get("event") == "failed"]
     assert fails and fails[0]["node"] == "close" and "chưa pass" in fails[0]["error"]
+
+
+def test_merge_waits_for_green_ci_and_red_ci_goes_back_to_dev():
+    """Agent chỉ merge khi CI xanh. CI đỏ: comment check đỏ lên MR, Dev Agent sửa trên cùng MR rồi merge lại."""
+    eng = Engine(":memory:")
+    eng.ctx.ci_poll_seconds = 0
+    proj = yaml.safe_load((ROOT / "config" / "project.demo.yaml").read_text(encoding="utf-8"))
+    view, _ = _drive(eng, eng.start("project", {"project": proj, "source": SOURCE}, runner="fake-worker"))
+    gh = eng.github
+    first_pr = max(gh.prs) + 1 if gh.prs else 1
+    gh.ci = {n: [("pending", []), ("failure", ["lint: https://ci/1"]), ("success", [])] for n in range(1, first_pr + 30)}
+    task, _ = _drive(eng, eng.spawn_children(view.run_id)[0])
+    merges = [t for t in task.trace if t.get("event") == "skill" and t["node"] == "merge"]
+    assert len(merges) == 2  # lần đầu CI đỏ không merge, lần sau xanh mới merge
+    assert _nodes(task, "skill").count("implement") >= 2
+    pr = next(n for n, p in gh.prs.items() if p["state"] == "merged")
+    assert any(n == pr and "CI đỏ" in b and "lint" in b for n, b in gh.comments)
+    assert task.state == "done"

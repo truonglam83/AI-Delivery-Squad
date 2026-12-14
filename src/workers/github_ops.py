@@ -43,7 +43,7 @@ def open_bugs(bugs) -> list:
 def merged_branch(inputs: dict) -> str | None:
     """Branch của MR đã merge gần nhất (MR task hoặc MR bug vòng trước); None nếu MR hiện tại chưa merge."""
     pr, merge = inputs.get("pull_request"), inputs.get("merge")
-    return pr.head_branch if pr and merge and merge.pr_number == pr.number else None
+    return pr.head_branch if pr and merge and merge.merged and merge.pr_number == pr.number else None
 
 
 def open_pull_request(inputs: dict, ctx: WorkerContext) -> PullRequestRef:
@@ -78,12 +78,38 @@ def open_pull_request(inputs: dict, ctx: WorkerContext) -> PullRequestRef:
                           bug_issues=[b.number for b in bugs], parent_issue=issue.number)
 
 
+def wait_for_ci(gh, pr_number: int, ctx: WorkerContext) -> tuple[str, list[str]]:
+    """Chờ CI trên commit cuối của MR chạy xong. Trả (success | failure | none, check đỏ).
+
+    Client không đọc được CI (chạy local) thì coi như không có CI. Quá ci_wait_seconds vẫn đang chạy thì dừng báo lỗi
+    để người xem (engine đưa về cổng skill_failed), không merge khi chưa biết CI xanh hay đỏ."""
+    import time
+
+    if not hasattr(gh, "ci_status"):
+        return "none", []
+    waited = 0.0
+    while True:
+        state, failures = gh.ci_status(pr_number)
+        if state != "pending":
+            return state, failures
+        if waited >= ctx.ci_wait_seconds:
+            raise RuntimeError(f"CI của MR #{pr_number} chạy quá {int(ctx.ci_wait_seconds)} giây chưa xong, chưa merge")
+        time.sleep(ctx.ci_poll_seconds)
+        waited += ctx.ci_poll_seconds
+
+
 def merge_pull_request(inputs: dict, ctx: WorkerContext) -> MergeResult:
-    """Merge MR sau cổng G3 (debate đồng thuận hoặc H6), rồi assign tester vào issue (engine đổi label sang Need test)."""
+    """Merge MR sau cổng G3 (debate đồng thuận hoặc H6), chỉ khi CI xanh; rồi assign tester (engine đổi label sang Need test).
+
+    CI đỏ thì không merge: comment check đỏ lên MR, trả merged=false để workflow đưa về Dev Agent sửa trên cùng MR."""
     gh, pr, issue, assignment = _gh(ctx), inputs["pull_request"], inputs["issue"], inputs["assignment"]
+    state, failures = wait_for_ci(gh, pr.number, ctx)
+    if state == "failure":
+        gh.comment(pr.number, "CI đỏ, chưa merge. Dev Agent sửa rồi push lên MR này:\n" + "\n".join(f"- {f}" for f in failures))
+        return MergeResult(pr_number=pr.number, merged=False, tester=assignment.tester, ci_state="failure", ci_failures=failures)
     sha = gh.merge_pr(pr.number)
     gh.assign(issue.number, [assignment.tester])
-    return MergeResult(pr_number=pr.number, merge_sha=sha, tester=assignment.tester)
+    return MergeResult(pr_number=pr.number, merge_sha=sha, tester=assignment.tester, ci_state=state)
 
 
 def publish_bugs(inputs: dict, ctx: WorkerContext) -> BugIssueSet:

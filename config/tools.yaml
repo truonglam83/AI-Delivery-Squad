@@ -18,5 +18,6 @@ tools:
   - {id: github.comment, effect: write, description: "Viết comment lên issue hoặc PR"}
   - {id: github.read_pr, effect: read, description: "Đọc diff, commit, review của PR"}
   - {id: github.open_pr, effect: write, description: "Mở hoặc cập nhật PR"}
+  - {id: github.ci_status, effect: read, description: "Đọc kết quả CI (check run, status) trên commit cuối của PR"}
   - {id: github.merge_pr, effect: write, description: "Merge PR đã được duyệt"}
   - {id: github.close_issue, effect: write, description: "Đóng issue"}

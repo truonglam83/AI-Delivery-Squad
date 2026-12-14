@@ -123,3 +123,31 @@ def test_run_exposes_debate_minutes_for_ui():
     assert sp and all(s["stance"] in ("agree", "object") and s["agent"] for s in sp)
     assert d["rounds"][0]["judgement"]["summary"]
     assert run["confirm"]["gate"] == "g_evidence" and "evidenceUrl" in run["confirm"]
+
+
+def test_bug_issues_show_as_own_issues_linked_to_parent():
+    """Bug tester log hiện như issue riêng: type bug, link issue gốc, MR sửa bug, trạng thái theo vòng sửa."""
+    from server import mapping
+    from src.engine.core import Engine
+    from src.engine.runners import HAPPY_PATH, FakeSkillRunner
+    from tests.test_engine import PROJECT, SOURCE
+
+    eng = Engine(":memory:")
+    view = eng.start("project", {"project": PROJECT, "source": SOURCE}, runner="fake-happy")
+    d = eng.data(view.run_id)
+    inputs = {"project": d["project"], "task": d["tasks"]["tasks"][0], "issue": d["issues"]["issues"][0],
+              "assignment": d["assignments"]["assignments"][0], "spec": d["spec"]}
+    calls = {"n": 0}
+
+    def judge(dd):
+        calls["n"] += 1
+        out = HAPPY_PATH["debate-judge"](dd)
+        return {**out, "recommendation": "change_request", "summary": "Case fail là bug thật, cần log bug và sửa."} if calls["n"] == 3 else out
+
+    happy = {k: v for k, v in HAPPY_PATH.items() if k != "execute-tests"}
+    eng.runners["bug"] = FakeSkillRunner({**happy, "debate-judge": judge})
+    task = eng.start("task", inputs, runner="bug")
+    bugs = mapping.bug_issues(eng.view(task.run_id), eng.data(task.run_id))
+    parent = inputs["issue"]["number"]
+    assert bugs and all(b["type"] == "bug" and b["parent"] == parent and "type: bug" in b["labels"] for b in bugs)
+    assert all(b["status"] in ("In progress", "In review", "Need test", "Testing", "Done") for b in bugs)

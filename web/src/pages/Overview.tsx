@@ -4,6 +4,7 @@ import { STATUSES, type Issue, type RunState } from '../api'
 import { useBase, useWs } from '../state/workspace'
 import { nodeLabel, Person, StatusBadge, StepCell, TypeBadge } from '../components/common'
 import { ago, useIssues, useTick } from '../state/hooks'
+import { AutomationMetrics } from '../components/AutomationMetrics'
 
 const DAY = 86400_000
 const GATES = ['g_solution_review', 'g3_peer_review', 'g4_test_signoff', 'g_evidence', 'escalate']
@@ -171,6 +172,8 @@ export function Overview() {
           </div>
         ))}
       </div>
+
+      <AutomationMetrics runs={filtered.filter((i) => i.type === 'task').map((i) => runs[i.number]).filter(Boolean)} />
 
       <div className="grid2">
         <section className="card">

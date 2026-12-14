@@ -237,6 +237,7 @@ nodes:
     max_visits: 5
     on_max_visits: escalate
 
+  # Chỉ merge khi CI xanh. CI đỏ: comment check đỏ lên MR, Dev Agent sửa và push lên cùng MR.
   - id: merge
     type: skill
     agent: github_sync
@@ -244,7 +245,9 @@ nodes:
     bind: {pull_request: pull_request, issue: issue, assignment: assignment}
     writes: merge
     sets_status: need_test
-    next: tester_run
+    route:
+      field: merged
+      cases: {"true": tester_run, "false": implement}
 
   # Mặc định QA Runner tự chạy sau merge. Dự án bật manual_test_start thì tester phải bấm Run (H7).
   - id: tester_run
