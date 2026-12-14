@@ -1,8 +1,12 @@
-import type { RunState, WorkflowDef, WorkflowNode } from '../api'
+import { useState } from 'react'
+import type { NodeState, RunState, WorkflowDef, WorkflowNode } from '../api'
+import { TASK_GROUPS, type WorkflowGroup } from '../api/workflow'
 
 /**
  * Vẽ sơ đồ workflow từ định nghĩa (workflows/task.yaml) và tô màu theo RunState.
  *  xanh lá = xong, xanh dương nhấp nháy = agent đang chạy, vàng = đang chờ người, xám = chưa tới.
+ * Flow task được gom thành khối 1 đến 3 bước (TASK_GROUPS): mỗi khối chỉ ghi tên và một hàng chấm, mỗi chấm là một bước
+ * tô màu theo trạng thái. Hover hoặc focus vào khối thì hiện danh sách bước bên trong.
  */
 const COL_W = 172
 const ROW_H = 96
@@ -11,30 +15,66 @@ const BOX_H = 50
 const PAD_X = 44
 const PAD_Y = 76
 
-type Box = { x: number; y: number; cx: number; cy: number; n: WorkflowNode }
+type Box = { x: number; y: number; cx: number; cy: number; n: WorkflowNode; members: WorkflowNode[] }
+
+const STATE_WORD: Record<string, string> = { done: 'xong', running: 'đang chạy', waiting: 'chờ người', failed: 'lỗi', pending: 'chưa tới' }
+
+/** Gom node theo nhóm nếu mọi node của workflow đều có nhóm; không thì vẽ từng node như cũ. */
+function grouping(def: WorkflowDef): WorkflowGroup[] | undefined {
+  if (def.id !== 'task') return undefined
+  const ids = new Set(TASK_GROUPS.flatMap((g) => g.nodes))
+  if (!def.nodes.every((n) => ids.has(n.id))) return undefined
+  return TASK_GROUPS.map((g) => ({ ...g, nodes: g.nodes.filter((id) => def.nodes.some((n) => n.id === id)) }))
+}
+
 
 export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: RunState; names?: Record<string, string> }) {
+  const [hover, setHover] = useState<string>()
+  const byId = Object.fromEntries(def.nodes.map((n) => [n.id, n]))
+  const groups = grouping(def)
+  const blockOf: Record<string, string> = {}
   const boxes: Record<string, Box> = {}
-  def.nodes.forEach((n, k) => {
-    const [c, r] = n.pos ?? [k, 1]
+  const place = (id: string, n: WorkflowNode, members: WorkflowNode[], [c, r]: [number, number]) => {
     const x = PAD_X + c * COL_W
     const y = PAD_Y + r * ROW_H
-    boxes[n.id] = { x, y, cx: x + BOX_W / 2, cy: y + BOX_H / 2, n }
-  })
+    boxes[id] = { x, y, cx: x + BOX_W / 2, cy: y + BOX_H / 2, n, members }
+    members.forEach((m) => (blockOf[m.id] = id))
+  }
+  if (groups) {
+    groups.forEach((g) => {
+      const members = g.nodes.map((id) => byId[id])
+      // khối một node giữ kind của node (cổng nét đứt, end bo tròn); khối nhiều bước vẽ như agent
+      const one = members.length === 1 ? members[0] : undefined
+      place(g.id, { ...(one ?? { kind: 'agent' as const }), id: g.id, label: g.label }, members, g.pos)
+    })
+  } else {
+    def.nodes.forEach((n, k) => place(n.id, n, [n], n.pos ?? [k, 1]))
+  }
   const cols = Math.max(...Object.values(boxes).map((b) => b.x)) + BOX_W + 16
   const rows = Math.max(...Object.values(boxes).map((b) => b.y)) + BOX_H + 30
 
-  const stateOf = (id: string) => {
+  const nodeState = (id: string): NodeState => {
     const s = run?.nodeStates[id] ?? 'pending'
     if (run?.currentNode === id && run.status === 'waiting') return 'waiting'
     return s
   }
+  /** Trạng thái khối: đang chờ / đang chạy / lỗi nếu có bước như vậy; đã chạm tới và run đã đi tiếp thì xong. */
+  const stateOf = (id: string): NodeState => {
+    const st = (boxes[id]?.members ?? []).map((m) => nodeState(m.id))
+    for (const k of ['waiting', 'running', 'failed'] as const) if (st.includes(k)) return k
+    return st.includes('done') ? 'done' : 'pending'
+  }
 
-  const subCount = (id: string) => [...(run?.steps ?? [])].reverse().find((s) => s.nodeId === id && s.status === 'running')?.subagents?.length ?? 0
+  const subCount = (id: string) => [...(run?.steps ?? [])].reverse().find((s) => blockOf[s.nodeId] === id && s.status === 'running')?.subagents?.length ?? 0
 
   let backLane = 0
   let gutter = 0
-  const edges = def.edges.map((e, k) => {
+  const seen = new Set<string>()
+  const blockEdges = def.edges
+    .map((e) => ({ ...e, from: blockOf[e.from] ?? e.from, to: blockOf[e.to] ?? e.to }))
+    .filter((e) => boxes[e.from] && boxes[e.to] && e.from !== e.to && !seen.has(`${e.from}>${e.to}`) && seen.add(`${e.from}>${e.to}`))
+  const hasEdge = (f: string, t: string) => blockEdges.some((e) => e.from === f && e.to === t)
+  const edges = blockEdges.map((e, k) => {
     const a = boxes[e.from]
     const b = boxes[e.to]
     if (!a || !b) return null
@@ -45,6 +85,11 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
     if (a.y === b.y && b.x > a.x) {
       d = `M${a.x + BOX_W},${a.cy} L${b.x - 4},${b.cy}`
       lx = (a.x + BOX_W + b.x) / 2
+      ly = a.cy - 6
+    } else if (a.y === b.y && a.x - b.x === COL_W && !hasEdge(e.to, e.from)) {
+      // sang trái một ô, không có cạnh ngược lại: nối thẳng
+      d = `M${a.x},${a.cy} L${b.x + BOX_W + 4},${b.cy}`
+      lx = (a.x + b.x + BOX_W) / 2
       ly = a.cy - 6
     } else if (a.y === b.y) {
       // quay lại cùng hàng: vòng phía trên
@@ -79,12 +124,12 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
       lx = a.cx - 48
       ly = below + 12
     }
-    const forward = b.x > a.x || (b.x === a.x && b.y > a.y)
+    const forward = b.y > a.y || (b.y === a.y && b.x > a.x) || (b.y === a.y && !hasEdge(e.to, e.from))
     const active = forward && stateOf(e.from) === 'done' && ['done', 'running', 'waiting'].includes(stateOf(e.to))
     return (
       <g key={k} className={`wf-edge ${active ? 'active' : ''}`}>
         <path d={d} markerEnd="url(#arrow)" />
-        {e.label && (
+        {e.label && (!groups || (forward && e.to !== 'escalate' && !(a.y < b.y && a.x !== b.x))) && (
           <text x={lx} y={ly} textAnchor="middle">
             {e.label}
           </text>
@@ -93,66 +138,72 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
     )
   })
 
+  const tip = hover ? boxes[hover] : undefined
   return (
     <div className="wf-wrap">
-      <svg viewBox={`0 0 ${cols} ${rows}`} width="100%" style={{ maxWidth: cols, minWidth: 900 }} className="wf" role="img" aria-label={`Sơ đồ ${def.name}`}>
+      <div className="wf-canvas" style={{ maxWidth: cols, minWidth: Math.min(cols, 900) }}>
+      <svg viewBox={`0 0 ${cols} ${rows}`} width="100%" className="wf" role="img" aria-label={`Sơ đồ ${def.name}`}>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" className="wf-arrow" />
           </marker>
         </defs>
         {edges}
-        {Object.values(boxes).map(({ x, y, n }) => {
-          const st = stateOf(n.id)
-          const who = st === 'waiting' && run?.waitingFor ? (names?.[run.waitingFor] ?? run.waitingFor) : undefined
+        {Object.entries(boxes).map(([id, { x, y, n, members }]) => {
+          const st = stateOf(id)
+          const waitingGate = members.find((m) => nodeState(m.id) === 'waiting')
+          const who = waitingGate && run?.waitingFor ? (names?.[run.waitingFor] ?? run.waitingFor) : undefined
+          const stopWord = waitingGate?.gateMode === 'trigger' ? 'chờ bấm Run' : waitingGate?.gateMode === 'escalation' ? 'need: confirm' : 'chờ duyệt'
+          const subs = subCount(id)
+          const dotsW = (members.length - 1) * 13
           return (
-            <g key={n.id} className={`wf-node kind-${n.kind} s-${st}`} transform={`translate(${x},${y})`}>
-              <title>
-                {n.label}
-                {n.agent ? ` · agents/${n.agent}.yaml` : ''}
-                {n.panel ? ` · hội đồng: ${n.panel.map((p) => `${p.agent}${p.reserve ? ' (dự bị)' : ''}`).join(', ')} · trọng tài ${n.judge}` : ''} · {st}
-              </title>
+            <g key={id} className={`wf-node kind-${n.kind} s-${st}`} transform={`translate(${x},${y})`} tabIndex={0}
+              onMouseEnter={() => setHover(id)} onClick={() => setHover(hover === id ? undefined : id)} onMouseLeave={() => setHover(undefined)} onFocus={() => setHover(id)} onBlur={() => setHover(undefined)}
+              aria-label={`${n.label}: ${members.map((m) => `${m.label} ${STATE_WORD[nodeState(m.id)]}`).join(', ')}`}>
               <rect width={BOX_W} height={BOX_H} rx={n.kind === 'end' ? 25 : n.kind === 'gate' ? 4 : 10} />
-              {n.kind === 'debate' && <rect className="wf-debate-inner" x={4} y={4} width={BOX_W - 8} height={BOX_H - 8} rx={7} />}
-              <text x={BOX_W / 2} y={n.kind === 'agent' || n.kind === 'gate' || n.kind === 'debate' ? 21 : 30} textAnchor="middle" className="wf-label">
+              <text x={BOX_W / 2} y={n.kind === 'end' && members.length === 1 ? 30 : 22} textAnchor="middle" className="wf-label">
                 {n.label}
               </text>
-              {n.kind === 'debate' && (
-                <text x={BOX_W / 2} y={38} textAnchor="middle" className="wf-sub">
-                  {st === 'running' ? '● đang debate' : `⚖ ${n.panel?.filter((p) => !p.reserve).length ?? 0} agent + trọng tài`}
-                </text>
-              )}
-              {(n.kind === 'agent' || n.kind === 'gate') && (
-                <text x={BOX_W / 2} y={38} textAnchor="middle" className="wf-sub">
-                  {n.kind === 'agent'
-                    ? st === 'running'
-                      ? `● đang chạy${subCount(n.id) ? ` · ${subCount(n.id)} sub-agent` : ''}`
-                      : 'AI agent'
-                    : st === 'waiting'
-                      ? n.gateMode === 'trigger' ? 'chờ bấm Run' : n.gateMode === 'escalation' ? 'need: confirm' : 'chờ người duyệt'
-                      : n.gateMode === 'trigger'
-                        ? 'người bấm Run'
-                        : n.gateMode === 'checkpoint'
-                          ? 'checkpoint'
-                          : n.gateMode === 'escalation'
-                            ? 'dừng khi agent hỏi'
-                            : 'người duyệt'}
-                </text>
+              {!(n.kind === 'end' && members.length === 1) && members.map((m, k) => (
+                <circle key={m.id} className={`wf-dot s-${nodeState(m.id)}`} cx={BOX_W / 2 - dotsW / 2 + k * 13} cy={36} r={4} />
+              ))}
+              {subs > 0 && (
+                <text x={BOX_W - 8} y={40} textAnchor="end" className="wf-sub">×{subs}</text>
               )}
               {who && (
                 <text x={BOX_W / 2} y={BOX_H + 14} textAnchor="middle" className="wf-who">
-                  ⏸ chờ {who}
+                  ⏸ {stopWord} · {who}
                 </text>
               )}
             </g>
           )
         })}
       </svg>
+      {tip && (
+        <div className="wf-tip" role="tooltip" style={{ left: `${((tip.x + BOX_W / 2) / cols) * 100}%`, top: `${((tip.y + BOX_H + 6) / rows) * 100}%` }}>
+          <div className="wf-tip-title">{tip.n.label}</div>
+          <ul>
+            {tip.members.map((m) => {
+              const s = nodeState(m.id)
+              return (
+                <li key={m.id} className={`s-${s}`}>
+                  <i className={`dot s-${s}`} />
+                  <span>{m.label}</span>
+                  {s !== 'pending' && s !== 'done' && <em> · {STATE_WORD[s]}</em>}
+                  {m.kind === 'gate' && m.gateMode === 'escalation' && s === 'pending' && <em> · dừng khi agent hỏi</em>}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+      </div>
       <div className="wf-legend">
         <span><i className="lg s-done" /> Xong</span>
         <span><i className="lg s-running" /> Agent đang chạy</span>
         <span><i className="lg s-waiting" /> Chờ người</span>
         <span><i className="lg s-pending" /> Chưa tới</span>
+        {groups && <span className="muted">· mỗi chấm là một bước, rê chuột vào khối để xem</span>}
       </div>
     </div>
   )

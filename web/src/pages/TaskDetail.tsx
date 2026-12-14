@@ -7,7 +7,6 @@ import { ActionButtons, Person, StatusBadge, StepCell, TypeBadge } from '../comp
 import { ConfirmPanel } from '../components/ConfirmPanel'
 import { Artifacts, LogPanel, PreviewPanel, Timeline } from '../components/Panels'
 import { WorkflowDiagram } from '../components/WorkflowDiagram'
-import { StageBar } from '../components/StageBar'
 import { ago, useIssues, useRun, useTick, useWorkflow } from '../state/hooks'
 
 function ReviewerField({ issue, reviewDone }: { issue: Issue; reviewDone: boolean }) {
@@ -107,11 +106,7 @@ export function TaskDetail() {
           <h2>Workflow</h2>
           <span className="muted small">workflows/task.yaml · repo {project.repo} · {totalTokens.toLocaleString('vi-VN')} token đã dùng</span>
         </div>
-        <StageBar def={wf} run={run} />
-        <details className="wf-details">
-          <summary>Xem chi tiết {wf.nodes.length} bước của engine</summary>
-          <WorkflowDiagram def={wf} run={run} names={names} />
-        </details>
+        <WorkflowDiagram def={wf} run={run} names={names} />
       </section>
 
       <div className="grid2">

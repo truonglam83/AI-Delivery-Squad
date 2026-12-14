@@ -359,20 +359,24 @@ label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 1
 .card.confirm table.points { margin: 6px 0 8px; background: var(--surface); }
 .card.confirm .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
-/* Thanh 6 chặng: nhìn nhanh task đang ở đâu, chỗ nào có thể dừng chờ người */
-.stages { list-style: none; margin: 0 0 12px; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
-.stage { flex: 1 1 140px; min-width: 130px; border: 1px solid var(--border); border-top: 4px solid var(--pending); border-radius: 8px; padding: 8px 10px; background: var(--surface); display: flex; flex-direction: column; gap: 3px; }
-.stage-name { font-weight: 600; }
-.stage-n { display: inline-block; min-width: 18px; color: var(--text-2); font-weight: 500; }
-.stage-note { font-size: 12px; color: var(--text-2); }
-.stage-stop { font-size: 11px; color: var(--wait-ink); }
-.stage.done { border-top-color: var(--ok); }
-.stage.done .stage-note { color: var(--ok-ink); }
-.stage.now { border-top-color: var(--run); background: var(--run-soft); }
-.stage.now .stage-note { color: var(--run-ink); font-weight: 500; }
-.stage.stop { border-color: var(--warn-border); border-top-color: var(--wait); background: var(--wait-soft); }
-.stage.stop .stage-note { color: var(--wait-ink); font-weight: 600; }
-.stage.fail { border-top-color: var(--danger); }
-.stage.todo { opacity: .75; }
-.wf-details > summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 4px 0; }
-.wf-details[open] > summary { margin-bottom: 8px; }
+.wf-canvas { position: relative; }
+.wf-node { cursor: default; outline: none; }
+.wf-node:focus-visible rect { stroke-width: 3; }
+.wf-dot { fill: var(--surface); stroke: var(--pending); stroke-width: 1.5; }
+.wf-dot.s-done { fill: var(--ok); stroke: var(--ok); }
+.wf-dot.s-running { fill: var(--run); stroke: var(--run); }
+.wf-dot.s-waiting { fill: var(--wait); stroke: var(--wait); }
+.wf-dot.s-failed { fill: var(--danger); stroke: var(--danger); }
+.wf-tip { position: absolute; transform: translateX(-50%); z-index: 5; min-width: 180px; max-width: 260px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: 8px 10px; font-size: 12px; pointer-events: none; }
+.wf-tip-title { font-weight: 600; margin-bottom: 4px; }
+.wf-tip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.wf-tip li { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+.wf-tip li.s-done { color: var(--ok-ink); }
+.wf-tip li.s-running { color: var(--run-ink); font-weight: 600; }
+.wf-tip li.s-waiting { color: var(--wait-ink); font-weight: 600; }
+.wf-tip em { font-style: normal; opacity: .85; }
+.wf-tip .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--pending); flex: none; }
+.wf-tip .dot.s-done { background: var(--ok); border-color: var(--ok); }
+.wf-tip .dot.s-running { background: var(--run); border-color: var(--run); }
+.wf-tip .dot.s-waiting { background: var(--wait); border-color: var(--wait); }
+.wf-tip .dot.s-failed { background: var(--danger); border-color: var(--danger); }
