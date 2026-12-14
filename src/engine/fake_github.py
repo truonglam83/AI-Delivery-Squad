@@ -56,6 +56,13 @@ class FakeGitHub:
         self.prs[pr_number]["reviewers"] += logins
         self.calls.append(("request_review", pr_number, tuple(logins)))
 
+    def ci_status(self, pr_number):
+        """CI giả: mặc định xanh; test đặt self.ci[pr] = [("failure", ["lint: ..."]), ...] để thử CI đỏ hoặc đang chạy."""
+        seq = getattr(self, "ci", {}).get(pr_number)
+        if seq:
+            return seq.pop(0) if len(seq) > 1 else seq[0]
+        return "success", []
+
     def merge_pr(self, pr_number):
         self.prs[pr_number]["state"] = "merged"
         self.calls.append(("merge_pr", pr_number))

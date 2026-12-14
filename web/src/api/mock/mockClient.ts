@@ -238,7 +238,7 @@ const SCRIPTS: Record<string, NodeScript> = {
   },
   merge: {
     durationMs: 1500,
-    logs: (i, _r, p) => [`MR #${i.prNumber} qua cổng G3`, `Squash merge vào ${p.defaultBranch}`, 'Đổi label: status: Need test', `Assign tester ${i.tester} trên GitHub`],
+    logs: (i, _r, p) => [`MR #${i.prNumber} qua cổng G3`, `Chờ CI trên commit cuối của MR #${i.prNumber}: xanh (CI đỏ thì không merge, Dev Agent sửa)`, `Squash merge vào ${p.defaultBranch}`, 'Đổi label: status: Need test', `Assign tester ${i.tester} trên GitHub`],
     summary: (i) => `Merge MR #${i.prNumber}, assign tester ${i.tester}`,
   },
   run_tests: {
@@ -526,7 +526,7 @@ class MockEngine implements WorkspaceApi {
     this.db.issues.push(issue)
     this.db.runs[s.number] = freshRun(s.number)
     this.syncLabels(issue)
-    const order = ['todo', 'dev_running', 'g2', 'g3', 'ready', 'qa_running', 'g4', 'done']
+    const order = ['todo', 'dev_running', 'g2', 'g3', 'ready', 'qa_running', 'g4', 'evidence', 'done']
     const steps = s.phase === 'solution' ? 1 : order.indexOf(s.phase === 'bug_wait' ? 'g4' : s.phase)
     // Seed ép leo thang để có sẵn việc chờ người: H4 (solution), H6 (g3), H8 (bug_wait: tester xác nhận bug)
     const force = { solution: 'g_solution_review', g3: 'g3_peer_review', bug_wait: 'g4_test_signoff' }[s.phase as string]
@@ -557,10 +557,11 @@ class MockEngine implements WorkspaceApi {
         this.trigger(n, 'tester_run', false, 'run_tests')
       } else this.trigger(n, 'tester_run', false)
     }
-    if (s.phase === 'done') {
+    if (s.phase === 'done' || s.phase === 'evidence') {
       this.vclock = changed
       this.passIfWaiting(n, 'g4_test_signoff', s.tester)
-      this.passIfWaiting(n, 'g_evidence', this.lead ?? s.reviewer)
+      // evidence: dừng ở H11 chờ Lead duyệt (trang Duyệt evidence có sẵn việc)
+      if (s.phase === 'done') this.passIfWaiting(n, 'g_evidence', this.lead ?? s.reviewer)
     }
     if (s.phase === 'bug_wait') {
       this.vclock = changed
@@ -635,7 +636,10 @@ class MockEngine implements WorkspaceApi {
     run.waitingNote = note
     if (node(nodeId)?.kind === 'gate') run.nodeStates[nodeId] = 'waiting'
     // Dừng chờ người chốt (không phải nút bấm Run): gắn need: confirm và câu hỏi của agent
-    if (node(nodeId)?.gateMode !== 'trigger') run.confirm = confirmFor(nodeId, this.issue(n), note, this.project.webBase)
+    if (node(nodeId)?.gateMode !== 'trigger') {
+      run.confirm = confirmFor(nodeId, this.issue(n), note, this.project.webBase)
+      if (who) this.log(n, nodeId, `Mention @${who} trên GitHub issue #${n}: cần bạn chốt (need: confirm)`)
+    }
     else delete run.confirm
   }
 

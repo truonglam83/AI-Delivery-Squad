@@ -127,6 +127,7 @@ function WsNav() {
       <nav>
         <NavLink to={b} end>My Tasks</NavLink>
         <NavLink to={`${b}/issues`}>Task &amp; Bug</NavLink>
+        {has('lead') && <NavLink to={`${b}/evidence`}>Duyệt evidence</NavLink>}
         {has('pm', 'lead', 'ba') && <NavLink to={`${b}/overview`}>PM Overview</NavLink>}
         <NavLink to={`${b}/settings`}>Repo &amp; thành viên</NavLink>
       </nav>

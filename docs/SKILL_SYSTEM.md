@@ -67,7 +67,7 @@ python -m src.registry prompt dev implement-task   # xem prompt thật agent nh�
 | Gate record, evidence | Mỗi cổng ghi `GateDecision`; `ac_evidence`, `case_map`, `evidence` trong contract |
 | MR: self-review + reviewer khác tác giả | Review Agent, `debate_code`, rồi `g3_peer_review` (escalation); Assigner không bao giờ để reviewer trùng dev |
 | Tester khác tác giả, bug theo root cause | `debate_test` rồi `g4_test_signoff` (escalation); `ImplementationResult.root_causes` bắt buộc cho mọi bug đã sửa; bug quay về lập kế hoạch và viết test tái hiện |
-| Chốt DONE bằng tool | `close-issue` gọi `done_verified`, từ chối nếu lần test gần nhất chưa pass, kể cả khi người đã bấm duyệt; trước đó `g_evidence` chặn nếu gói bằng chứng thiếu |
+| Chốt DONE bằng tool | `close-issue` gọi `done_verified`, từ chối nếu lần test gần nhất chưa pass, kể cả khi người đã bấm duyệt; trước đó Lead phải approve evidence ở H11 (`g_evidence`) |
 | Delivery tách riêng | Chưa làm, để workflow riêng sau |
 
 ## Thêm một skill mới

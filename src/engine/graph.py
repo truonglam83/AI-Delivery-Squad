@@ -170,6 +170,38 @@ class GraphBuilder:
             ev["error"] = f"đổi label lỗi: {e}"
         return ev
 
+    def _mention(self, node: Node, data: dict, payload: dict, visit: int) -> None:
+        """Mention trên GitHub người cần chốt khi task dừng ở cổng người (need: confirm), để họ được GitHub báo.
+
+        Một lần cho mỗi lần dừng (issue, cổng, lượt): node chạy lại khi resume nên nhớ trong ctx để không mention lặp."""
+        number = (data.get("issue") or {}).get("number")
+        if self.ctx is None or self.ctx.github is None or not number:
+            return
+        key = (number, node.id, visit)
+        if key in self.ctx.mentioned:
+            return
+        self.ctx.mentioned.add(key)
+        who = payload.get("actor")
+        verdict = data.get(node.debate) if node.debate else None
+        question = (verdict or {}).get("question") or (node.assist.question if node.assist else "") or node.id
+        lines = [f"{'@' + who if who else 'Cần người'} cần bạn chốt ở cổng `{node.id}` (label `{self.ctx.confirm_label}`).",
+                 "", f"**Câu hỏi:** {question}"]
+        reasons = list(payload.get("escalation") or [])
+        ev = data.get("evidence") or {}
+        if node.id == "g_evidence" and ev.get("evidence_url"):
+            lines.append(f"**Evidence:** {ev['evidence_url']}")
+        if reasons:
+            lines += ["**Vì sao agent không tự chạy tiếp:**", *[f"- {r}" for r in reasons]]
+        lines += ["", "Mở workspace để xem biên bản debate, sửa nhận xét agent soạn sẵn rồi chốt."]
+        body = "\n".join(lines)
+        try:
+            self.ctx.github.comment(number, body)
+            pr = (data.get("pull_request") or {}).get("number")
+            if node.id == "g3_peer_review" and pr:  # reviewer làm việc trên MR: báo cả ở MR
+                self.ctx.github.comment(pr, body)
+        except Exception:  # noqa: BLE001 - mention lỗi không được làm dừng run
+            self.ctx.mentioned.discard(key)
+
     # ------------------------------------------------------------ nodes
     def _skill_node(self, node: Node):
         def run(state: RunState) -> dict:
@@ -211,7 +243,8 @@ class GraphBuilder:
                 trace.append({"event": "escalate", "node": node.id, "reason": "hết lượt chạy lại, check vẫn chặn"})
             upd: dict = {"data": {node.writes: output.model_dump(mode="json")}, "visits": {node.id: n},
                          "trace": trace, "next": nxt, "spent": usage["cost_usd"]}
-            if node.sets_status:
+            # MR chưa merge vì CI đỏ (merged=false) thì giữ trạng thái cũ, không chuyển Need test
+            if node.sets_status and getattr(output, "merged", True) is not False:
                 upd["status"] = node.sets_status
                 trace.append({**self._set_status(node.sets_status, {**data, node.writes: upd["data"][node.writes]}), "node": node.id})
             return upd
@@ -307,6 +340,7 @@ class GraphBuilder:
                     payload["debate"] = node.debate
                 if node.mode != "trigger":
                     self._confirm_label(data, state.get("status"), True)  # chạy lại khi resume: add là idempotent
+                    self._mention(node, data, payload, n)
                 resp = interrupt(payload)
             resp = resp or {}
             trace = [{"event": "gate", "node": node.id, "mode": node.mode, "visit": n,

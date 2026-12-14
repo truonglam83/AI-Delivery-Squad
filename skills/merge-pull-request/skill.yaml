@@ -12,9 +12,10 @@ output: {contract: MergeResult, description: "SHA merge và tester được assi
 preconditions:
   - Cổng G3 Approve
 steps:
-  - {id: 1, action: "Merge PR bằng squash"}
-  - {id: 2, action: "Assign tester đã chia sẵn vào issue gốc"}
-tools: [github.merge_pr, github.assign]
+  - {id: 1, action: "Chờ CI của MR xong; đỏ thì không merge, comment check đỏ, trả merged=false"}
+  - {id: 2, action: "CI xanh thì merge PR bằng squash"}
+  - {id: 3, action: "Assign tester đã chia sẵn vào issue gốc"}
+tools: [github.ci_status, github.merge_pr, github.assign, github.comment]
 checks:
   - {id: SK-MRG-01, method: schema, severity: blocker, description: "Có merge_sha"}
 definition_of_done:

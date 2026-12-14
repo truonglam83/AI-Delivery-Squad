@@ -1,6 +1,6 @@
 # Workspace (web)
 
-Giao diện cho AI Delivery Squad. Agent làm việc và tự debate để chốt; người chỉ chốt khi hội đồng leo thang và kiểm gói bằng chứng cuối task (xem [docs/DYNAMIC_WORKFLOW.md](../docs/DYNAMIC_WORKFLOW.md)).
+Giao diện cho AI Delivery Squad. Agent làm việc và tự debate để chốt; người chỉ chốt khi hội đồng leo thang, và Lead duyệt evidence cuối task (trang Duyệt evidence) (xem [docs/DYNAMIC_WORKFLOW.md](../docs/DYNAMIC_WORKFLOW.md)).
 
 - **Workspace**: nhiều workspace, mỗi workspace bắt buộc gắn một repo git qua SSH (deploy key). Vào workspace nào chỉ thấy task của repo đó.
 - Trong workspace: **My Tasks** (việc cần bạn chốt, agent đang làm), **Task & Bug**, **Task Detail** (sơ đồ workflow sống, sub-agent, log, timeline, artifact, chạy thử project), **PM Overview**, **Repo & thành viên**.
@@ -43,11 +43,11 @@ Bản demo chạy đúng flow mặc định: task và test tự chạy, hội đ
 
 Demo từ đầu tới cuối trong workspace Tính thuế, đăng nhập `Tom` (PM, Lead):
 1. My Tasks → **Chạy thử với tài liệu mẫu**. Flow dự án tự đi: đọc tài liệu → hội đồng debate yêu cầu → Tech Lead chia task → hội đồng debate kế hoạch → tạo 3 issue.
-2. Ba task tự chạy ngay (không ai bấm Run). Task 2 và 3 point đi thẳng tới Done: hướng xử lý, code, review, MR, hội đồng code review, merge, QA Runner, hội đồng kết quả test, gói bằng chứng.
-3. Task 5 point dừng ở H4 với label `need: confirm`. Mở task: khối **Agent cần bạn chốt** có câu hỏi, lý do, điểm còn bất đồng và nhận xét soạn sẵn. Sửa nhận xét nếu cần, bấm **Chốt hướng xử lý**: task tự chạy tiếp tới Done.
+2. Ba task tự chạy ngay (không ai bấm Run). Task 2 và 3 point đi thẳng tới H11: hướng xử lý, code, review, MR, hội đồng code review, chờ CI rồi merge, QA Runner, hội đồng kết quả test, evidence đẩy lên git. Vào **Duyệt evidence**, approve để Done.
+3. Task 5 point dừng ở H4 với label `need: confirm`. Mở task: khối **Agent cần bạn chốt** có câu hỏi, lý do, điểm còn bất đồng và nhận xét soạn sẵn. Sửa nhận xét nếu cần, bấm **Chốt hướng xử lý**: task tự chạy tiếp tới H11.
 4. Dòng tài liệu `user_stories.xlsx` đang chờ PM chốt G1 (hội đồng leo thang): chốt xong flow dự án chạy tiếp và tạo thêm issue.
 
-Dữ liệu mẫu có sẵn vài task đang chờ người (#113 ở H4, #109 ở H6) và vài task tự chạy khi mở trang. Nút **Reset dữ liệu mẫu** đưa mọi thứ về ban đầu.
+Dữ liệu mẫu có sẵn vài task đang chờ người (#113 ở H4, #109 ở H6, #104 và #105 chờ Lead duyệt evidence) và vài task tự chạy khi mở trang. Nút **Reset dữ liệu mẫu** đưa mọi thứ về ban đầu.
 
 ## Nối backend ở địa chỉ khác
 

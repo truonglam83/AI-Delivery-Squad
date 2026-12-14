@@ -439,6 +439,9 @@ class Validator:
             for n in wf.nodes:
                 out = {n.sets_status} if n.sets_status else st_in[n.id]
                 hops = [(t, out) for t in _normal_targets(n)]
+                if n.sets_status and n.route and n.route.field == "merged":
+                    # merge CI đỏ (merged=false): engine giữ trạng thái cũ, không đặt sets_status
+                    hops = [(t, st_in[n.id] if k == "false" else out) for k, t in n.route.cases.items()]
                 if n.on_max_visits:
                     hops.append((n.on_max_visits, st_in[n.id]))
                 for t, carried in hops:

@@ -8,8 +8,35 @@ Cách cũ chậm vì mỗi bước đều chờ người review. Cách mới **t
 
 1. **Người bấm một lần** (PM tải tài liệu và bấm chạy flow dự án).
 2. **Các agent tự debate** với nhau để phân tích và chốt từng kết quả quan trọng: yêu cầu, kế hoạch, hướng xử lý, code, kết quả test.
-3. **Người chỉ nhúng tay khi cần**: debate không tự chốt được (hết vòng, rủi ro cao, còn agent phản đối, độ tin cậy thấp), hoặc bằng chứng cuối task còn thiếu.
-4. **Người verify bằng chứng**: mỗi task kết thúc bằng một gói bằng chứng (ảnh, JSON, file test case pass, link MR và commit) post lên issue.
+3. **Người chỉ nhúng tay khi cần**: debate không tự chốt được (hết vòng, rủi ro cao, còn agent phản đối, độ tin cậy thấp). Khi đó issue gắn label `need: confirm` và người cần chốt được mention trên GitHub.
+4. **Đầu ra cuối là người**: mỗi task kết thúc bằng evidence (ảnh, JSON, file test case pass, link MR và commit) đẩy lên git; Lead review và approve ở H11 thì task mới Done.
+
+Sơ đồ khối của task (UI vẽ đúng các khối này):
+
+```mermaid
+flowchart LR
+    classDef debate fill:#ece8fc,stroke:#4b33b8,color:#4b33b8
+    classDef human fill:#fff3d6,stroke:#b77900,color:#6b4a00
+    classDef agent fill:#e4f4e8,stroke:#1d8a3a,color:#156b2c
+    S[Bắt đầu<br/>test case, H3 tự chạy]:::agent --> C[Checkpoint<br/>A5 đề xuất hướng xử lý]:::agent
+    C --> D1{{⚖ Debate hướng xử lý}}:::debate
+    D1 -- cần sửa --> C
+    D1 -- đồng thuận --> T[Viết test → Code → Review]:::agent
+    D1 -. gọi người .-> H4[H4 · Lead chốt]:::human --> T
+    T --> MR[Mở MR]:::agent --> D2{{⚖ Debate code}}:::debate
+    D2 -- cần sửa --> T
+    D2 -. gọi người .-> H6[H6 · Reviewer chốt]:::human
+    D2 -- đồng thuận --> CI[Chờ CI xanh rồi merge]:::agent
+    H6 --> CI
+    CI -- CI đỏ --> T
+    CI --> RT[QA Runner chạy test]:::agent --> D3{{⚖ Debate kết quả test}}:::debate
+    D3 -. gọi người .-> H8[H8 · Tester chốt]:::human
+    D3 -- pass --> EV[Evidence: xlsx, ảnh, JSON<br/>đẩy lên git, gửi link]:::agent
+    H8 --> EV
+    D3 -- bug thật --> BUG[Log bug issue<br/>MR mới cho bug]:::agent --> C
+    EV --> H11[H11 · Lead duyệt evidence]:::human -- approve --> DONE([Done: đóng bug, rồi issue gốc]):::agent
+    H11 -- thiếu --> RT
+```
 
 ## 2. Hội đồng debate (node `type: debate`)
 
@@ -79,7 +106,7 @@ Khi người góp ý ở cổng (Change request), debate mở **lượt mới**:
 | 10 | **Hội đồng kết quả test**: QA Runner; có case fail thì thêm Dev và QA Designer cãi lỗi ở code hay ở test case | debate | |
 | 11 | H8 (escalation): đồng thuận "bug thật" thì tự log bug và quay vòng sửa. Mỗi vòng bug sửa ở branch mới `bug/<BUG-ID>-…` và mở **MR mới**, MR link tới bug và issue gốc | Tester | Chỉ khi hội đồng gọi |
 | 12 | Xuất xlsx test case, **gói evidence và đẩy lên git** (branch `evidence/<TASK-ID>`), gửi link vào issue | W4 | |
-| 13 | H10: **Lead review evidence** trên git rồi approve thì mới Done (đầu ra cuối luôn là người); thiếu thì chạy lại test | Lead | Luôn luôn |
+| 13 | H11: **Lead review evidence** trên git rồi approve thì mới Done (đầu ra cuối luôn là người); thiếu thì chạy lại test | Lead | Luôn luôn |
 | 14 | Đóng issue (tool vẫn kiểm test pass). Bug đã test lại pass đóng trước, **issue gốc chỉ đóng khi mọi bug đã đóng** | W2 | |
 
 H9 (vòng sửa quá giới hạn) giữ nguyên: luôn là người quyết.
@@ -110,9 +137,9 @@ Post lên issue và lưu `artifacts/test-evidence/<TASK>/evidence.json`:
 ## 7. Đề xuất làm tiếp
 
 1. **Chạy task song song.** Task giờ tự chạy ngay sau flow dự án nhưng engine đang chạy lần lượt trong một luồng. Nên có hàng đợi (worker pool, giới hạn N task cùng lúc theo ngân sách) để đúng tinh thần "đội agent làm song song".
-2. **Hộp thư "cần người chốt"** trên Workspace: một trang gom mọi cổng escalation và gói bằng chứng thiếu, sắp theo rủi ro, mỗi dòng có lý do gọi người. Người không phải vào từng task.
+2. **Hộp thư "cần người chốt"** gom mọi cổng escalation, sắp theo rủi ro. (Đã có: My Tasks hiện việc `need: confirm`, người được mention trên GitHub, Lead có trang **Duyệt evidence** để approve nhiều task một lượt; PM Overview có khối **Hiệu quả tự động hoá**: tỷ lệ debate tự chốt, token mỗi debate, thời gian chờ ở từng cổng.)
 3. **Ngân sách theo debate.** Mỗi vòng debate tốn 3 đến 5 lần gọi LLM. Nên đặt trần chi phí riêng cho debate và dùng model rẻ cho thành viên, model mạnh cho trọng tài; task nhỏ (1 đến 2 điểm) có thể dùng hội đồng 2 người.
 4. **Học từ người chốt.** Mỗi lần người sửa kết luận của hội đồng là dữ liệu tốt cho A10 Skill Coach: đưa các ca này vào bộ ví dụ hồi quy để chỉnh skill và ngưỡng `min_confidence`.
-5. **Verify bằng chứng bằng máy trước.** Thêm check tự động cho ảnh (ảnh có thật, đúng màn hình, có khung khoanh) và so `evidence.json` với GitHub (commit có trong `develop`, CI xanh) trước khi người xem.
+5. **Verify bằng chứng bằng máy trước.** Thêm check tự động cho ảnh (ảnh có thật, đúng màn hình, có khung khoanh) và so `evidence.json` với GitHub (commit có trong `develop`) trước khi Lead xem. (CI xanh trước khi merge đã có.)
 6. **Mở rộng `always_human` theo nhãn**, ví dụ issue có nhãn `security` hoặc đụng migration thì luôn cần người ở H6, thay vì bật cho mọi task.
-7. **Chạy thử với Claude thật** trên một repo mẫu để chỉnh câu chữ của hội đồng và ngưỡng `min_confidence`; giai đoạn đầu có thể đặt `always_human: [g3_peer_review]`. (Bản demo trong trình duyệt đã chạy flow mới: debate, cổng tự qua, gói bằng chứng.)
+7. **Chạy thử với Claude thật** trên một repo mẫu để chỉnh câu chữ của hội đồng và ngưỡng `min_confidence`; giai đoạn đầu có thể đặt `always_human: [g3_peer_review]`. (Bản demo trong trình duyệt đã chạy flow mới: debate kèm biên bản, cổng tự qua, Lead duyệt evidence.)

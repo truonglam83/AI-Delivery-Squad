@@ -35,7 +35,7 @@ export const PROJECT: ProjectConfig = {
  *  - 'bug_wait'      In progress, tester đã log bug, chờ bug con Done
  *  - 'done'          Done
  */
-export type SeedPhase = 'todo' | 'solution' | 'dev_running' | 'g2' | 'g3' | 'ready' | 'qa_running' | 'g4' | 'bug_wait' | 'done'
+export type SeedPhase = 'todo' | 'solution' | 'dev_running' | 'g2' | 'g3' | 'ready' | 'qa_running' | 'g4' | 'bug_wait' | 'evidence' | 'done'
 
 export interface SeedIssue {
   number: number
@@ -66,6 +66,7 @@ export const PHASE_STATUS: Record<SeedPhase, Status> = {
   qa_running: 'Testing',
   g4: 'Testing',
   bug_wait: 'In progress',
+  evidence: 'Testing',
   done: 'Done',
 }
 
@@ -76,8 +77,8 @@ export const SEED_ISSUES: SeedIssue[] = [
   { number: 101, title: 'Model dữ liệu người nộp thuế và người phụ thuộc', type: 'task', phase: 'done', assignee: 'an', reviewer: 'binh', tester: 'dung', points: 3, milestone: M1, createdDaysAgo: 14, statusHoursAgo: 260, description: 'Bảng taxpayer, dependent; migration V1/U1.' },
   { number: 102, title: 'Tính giảm trừ gia cảnh theo số người phụ thuộc', type: 'task', phase: 'done', assignee: 'binh', reviewer: 'chi', tester: 'em', points: 3, milestone: M1, createdDaysAgo: 14, statusHoursAgo: 200, description: 'Giảm trừ bản thân 11tr, mỗi người phụ thuộc 4.4tr.' },
   { number: 103, title: 'Biểu thuế lũy tiến từng phần 7 bậc', type: 'task', phase: 'done', assignee: 'chi', reviewer: 'an', tester: 'dung', points: 5, milestone: M1, createdDaysAgo: 13, statusHoursAgo: 150, description: 'BVA tại các ngưỡng 5tr, 10tr, 18tr, 32tr, 52tr, 80tr.' },
-  { number: 104, title: 'API POST /tax/calculate', type: 'task', phase: 'done', assignee: 'an', reviewer: 'chi', tester: 'em', points: 3, milestone: M1, createdDaysAgo: 12, statusHoursAgo: 96, description: 'Nhận thu nhập gộp, bảo hiểm, số người phụ thuộc; trả thuế phải nộp.' },
-  { number: 105, title: 'Khấu trừ bảo hiểm bắt buộc (BHXH, BHYT, BHTN)', type: 'task', phase: 'done', assignee: 'binh', reviewer: 'an', tester: 'dung', points: 2, milestone: M1, createdDaysAgo: 11, statusHoursAgo: 70, description: 'Áp trần lương đóng BHXH 20 lần lương cơ sở.' },
+  { number: 104, title: 'API POST /tax/calculate', type: 'task', phase: 'evidence', assignee: 'an', reviewer: 'chi', tester: 'em', points: 3, milestone: M1, createdDaysAgo: 12, statusHoursAgo: 96, description: 'Nhận thu nhập gộp, bảo hiểm, số người phụ thuộc; trả thuế phải nộp.' },
+  { number: 105, title: 'Khấu trừ bảo hiểm bắt buộc (BHXH, BHYT, BHTN)', type: 'task', phase: 'evidence', assignee: 'binh', reviewer: 'an', tester: 'dung', points: 2, milestone: M1, createdDaysAgo: 11, statusHoursAgo: 70, description: 'Áp trần lương đóng BHXH 20 lần lương cơ sở.' },
   { number: 106, title: 'Màn hình nhập thu nhập tháng', type: 'task', phase: 'bug_wait', assignee: 'chi', reviewer: 'binh', tester: 'em', points: 3, milestone: M1, createdDaysAgo: 9, statusHoursAgo: 5, description: 'Form React, validate số âm, định dạng tiền VND.' },
   { number: 107, title: 'Quyết toán thuế năm', type: 'task', phase: 'qa_running', assignee: 'an', reviewer: 'binh', tester: 'dung', points: 5, milestone: M1, createdDaysAgo: 8, statusHoursAgo: 1, description: 'Cộng 12 tháng, so với thuế đã khấu trừ, ra số phải nộp/hoàn.' },
   { number: 108, title: 'Lịch sử tính thuế theo người dùng', type: 'task', phase: 'ready', assignee: 'binh', reviewer: 'chi', tester: 'em', points: 2, milestone: M1, createdDaysAgo: 7, statusHoursAgo: 30, description: 'Lưu mỗi lần tính, phân trang 20 dòng.' },

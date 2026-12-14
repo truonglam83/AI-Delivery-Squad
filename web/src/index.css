@@ -416,3 +416,9 @@ label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 1
 .sev.major { color: var(--wait-ink); }
 .judge { background: var(--sunken); border-radius: 6px; padding: 6px 10px; font-size: 13px; margin-top: 4px; }
 @media (max-width: 640px) { .speech { grid-template-columns: 1fr; } }
+
+.evidence-table td { vertical-align: top; }
+.evidence-table tr.warn-row td { background: var(--warn-row); }
+.card .kpis + .grid2 { margin-top: 12px; }
+.evidence-table .outcome { white-space: nowrap; }
+.evidence-table td.small > div { white-space: nowrap; }

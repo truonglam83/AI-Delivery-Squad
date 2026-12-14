@@ -45,7 +45,7 @@ export const TASK_WORKFLOW: WorkflowDef = {
     { id: 'g4_test_signoff', label: 'H8 · Tester chốt', kind: 'gate', gateMode: 'escalation', gateRole: 'tester', status: 'Testing', pos: [7, 3] },
     { id: 'export_report', label: 'Xuất báo cáo test', kind: 'worker', agent: 'test_reporter', status: 'Testing', pos: [6, 3] },
     { id: 'build_evidence', label: 'Đẩy evidence lên git', kind: 'worker', agent: 'test_reporter', status: 'Testing', pos: [5, 3] },
-    { id: 'g_evidence', label: 'H10 · Lead duyệt evidence', kind: 'gate', gateMode: 'approval', gateRole: 'lead', status: 'Testing', pos: [4, 3] },
+    { id: 'g_evidence', label: 'H11 · Lead duyệt evidence', kind: 'gate', gateMode: 'approval', gateRole: 'lead', status: 'Testing', pos: [4, 3] },
     { id: 'close', label: 'Đóng issue', kind: 'worker', agent: 'github_sync', status: 'Done', pos: [3, 3] },
     { id: 'done', label: 'Done', kind: 'end', status: 'Done', pos: [2, 3] },
     { id: 'draft_bugs', label: 'QA · soạn bug', kind: 'agent', agent: 'qa_runner', status: 'Testing', pos: [7, 4] },
@@ -100,7 +100,7 @@ export const TASK_WORKFLOW: WorkflowDef = {
 
 /**
  * Gom 31 bước của task thành khối để sơ đồ đỡ rối. Mỗi khối 1 đến 3 bước liền nhau; 3 hội đồng debate (⚖) và cổng
- * người (H4, H6, H8, H9, H10) đứng riêng để nhìn là thấy. Hover vào khối thì hiện danh sách bước; bấm khối ⚖ xem biên bản.
+ * người (H4, H6, H8, H9, H11) đứng riêng để nhìn là thấy. Hover vào khối thì hiện danh sách bước; bấm khối ⚖ xem biên bản.
  */
 export interface WorkflowGroup { id: string; label: string; nodes: string[]; pos: [number, number] }
 export const TASK_GROUPS: WorkflowGroup[] = [
@@ -122,7 +122,7 @@ export const TASK_GROUPS: WorkflowGroup[] = [
   { id: 'escalate', label: 'H9 · Lead xử lý', nodes: ['escalate'], pos: [1, 2] },
   { id: 'b_bug', label: 'Bug', nodes: ['draft_bugs', 'log_bugs', 'analyze_root_cause'], pos: [2, 2] },
   { id: 'b_done', label: 'Done', nodes: ['close', 'done'], pos: [4, 2] },
-  { id: 'g_evidence', label: 'H10 · Lead duyệt', nodes: ['g_evidence'], pos: [5, 2] },
+  { id: 'g_evidence', label: 'H11 · Lead duyệt', nodes: ['g_evidence'], pos: [5, 2] },
   { id: 'b_evidence', label: 'Evidence', nodes: ['export_report', 'build_evidence'], pos: [6, 2] },
 ]
 

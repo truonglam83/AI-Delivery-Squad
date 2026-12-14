@@ -848,8 +848,19 @@ class ReviewRequest(Contract):
 
 class MergeResult(Contract):
     pr_number: int = Field(ge=1)
-    merge_sha: str = Field(min_length=7)
+    merged: bool = Field(default=True, description="false khi CI đỏ: không merge, Dev Agent sửa theo ci_failures")
+    merge_sha: str = Field(default="", description="Có khi đã merge")
     tester: str = Field(description="Tester được assign vào issue khi chuyển sang Need test")
+    ci_state: Literal["success", "failure", "none"] = Field(default="success", description="Kết quả CI trên commit cuối của MR")
+    ci_failures: list[str] = Field(default=[], description="Check CI đỏ: tên check và link log")
+
+    @model_validator(mode="after")
+    def _sha(self) -> "MergeResult":
+        if self.merged and len(self.merge_sha) < 7:
+            raise ValueError("Đã merge thì phải có merge_sha")
+        if not self.merged and not self.ci_failures:
+            raise ValueError("Không merge thì phải nêu check CI nào đỏ")
+        return self
 
 
 class CloseResult(Contract):

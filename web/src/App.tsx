@@ -5,6 +5,7 @@ import { Shell, WorkspaceShell } from './components/Layout'
 import { Connect } from './pages/Connect'
 import { Issues } from './pages/Issues'
 import { MyTasks } from './pages/MyTasks'
+import { EvidenceReview } from './pages/EvidenceReview'
 import { Overview } from './pages/Overview'
 import { Settings } from './pages/Settings'
 import { TaskDetail } from './pages/TaskDetail'
@@ -40,6 +41,7 @@ export default function App() {
               <Route path="issues" element={<Issues />} />
               <Route path="tasks/:n" element={<TaskDetail />} />
               <Route path="overview" element={<Overview />} />
+              <Route path="evidence" element={<EvidenceReview />} />
               <Route path="settings" element={<Settings />} />
             </Route>
           </Route>
