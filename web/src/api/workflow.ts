@@ -10,7 +10,7 @@ export const TASK_WORKFLOW: WorkflowDef = {
   id: 'task',
   name: 'Graph Task',
   nodes: [
-    { id: 'dev_run', label: 'H3 · Bắt đầu task', kind: 'gate', gateMode: 'trigger', gateRole: 'dev', status: 'In progress', pos: [0, 0] },
+    { id: 'dev_run', label: 'H3 · Task tự chạy', kind: 'gate', gateMode: 'trigger', gateRole: 'dev', status: 'In progress', pos: [0, 0] },
     { id: 'propose_solution', label: 'A5 Solution Agent', kind: 'agent', agent: 'solution', status: 'In progress', pos: [1, 0] },
     { id: 'debate_solution', label: 'Debate hướng xử lý', kind: 'debate', panel: [
       { agent: 'tech_lead', lens: 'Kiến trúc, đơn giản nhất, rủi ro' }, { agent: 'qa_designer', lens: 'Test phủ đủ AC' },
@@ -35,7 +35,7 @@ export const TASK_WORKFLOW: WorkflowDef = {
     ], judge: 'Debate Moderator', status: 'In review', pos: [1, 2] },
     { id: 'g3_peer_review', label: 'H6 · Reviewer chốt', kind: 'gate', gateMode: 'escalation', gateRole: 'reviewer', status: 'In review', pos: [2, 2] },
     { id: 'merge', label: 'Merge · assign tester', kind: 'worker', agent: 'github_sync', status: 'Need test', pos: [3, 2] },
-    { id: 'tester_run', label: 'H7 · Bắt đầu test', kind: 'gate', gateMode: 'trigger', gateRole: 'tester', status: 'Testing', pos: [4, 2] },
+    { id: 'tester_run', label: 'H7 · QA tự chạy', kind: 'gate', gateMode: 'trigger', gateRole: 'tester', status: 'Testing', pos: [4, 2] },
     { id: 'run_tests', label: 'QA Runner', kind: 'agent', agent: 'qa_runner', status: 'Testing', pos: [5, 2] },
     { id: 'verify_fixes', label: 'QA · verify bug', kind: 'agent', agent: 'qa_runner', status: 'Testing', pos: [6, 2] },
     { id: 'debate_test', label: 'Debate kết quả test', kind: 'debate', panel: [

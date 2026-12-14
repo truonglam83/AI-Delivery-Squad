@@ -34,13 +34,13 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mock backend chạy hoàn toàn trong trình duyệt.
  * Mô phỏng LangGraph theo workflows/task.yaml v2 của engine: chạy node, tự đi qua node tự động và hội đồng debate,
  * cổng escalation tự qua khi hội đồng đồng thuận, chỉ dừng chờ người khi leo thang. Phát sự kiện như SSE.
- * Bản demo giữ cổng bấm Run (H3, H7) như dự án bật manual_task_start / manual_test_start, để thử từng bước trên UI.
+ * Task và test tự chạy như mặc định của engine (manual_task_start / manual_test_start = false): không có nút bấm Run.
  * Luật leo thang của mock: task từ 5 point coi là rủi ro cao, hội đồng hướng xử lý gọi Lead chốt (H4) một lần;
  * seed có thể ép một cổng leo thang (DB.forced) để có sẵn việc chờ người.
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v8'
+const VERSION = 'v9'
 const HOUR = 3600_000
 
 interface DB {
@@ -853,8 +853,12 @@ class MockEngine implements WorkspaceApi {
     const openBugs = this.db.issues.filter((b) => b.parent === n && b.status !== 'Done')
     if (nodeId === 'dev_run' && openBugs.length) throw new Error(`Đang chờ bug ${openBugs.map((b) => '#' + b.number).join(', ')} Done`)
     for (const id of nodeId === 'dev_run' ? DEV_CHAIN : TEST_CHAIN) run.nodeStates[id] = 'pending'
-    const actor = nodeId === 'dev_run' ? i.assignee : i.tester
-    this.gateStep(n, nodeId, actor ?? '?', nodeId === 'dev_run' ? 'Bắt đầu task' : 'Bắt đầu test')
+    const manual = nodeId === 'dev_run' ? this.project.manualTaskStart : this.project.manualTestStart
+    const actor = manual ? (nodeId === 'dev_run' ? i.assignee : i.tester) ?? '?' : 'Tự qua'
+    const note = manual
+      ? (nodeId === 'dev_run' ? 'Bắt đầu task' : 'Bắt đầu test')
+      : nodeId === 'dev_run' ? 'task tự chạy (manual_task_start = false)' : 'QA Runner tự chạy sau merge (manual_test_start = false)'
+    this.gateStep(n, nodeId, actor, note)
     this.setStatus(i, nodeId === 'dev_run' ? 'In progress' : 'Testing')
     this.chain(n, nodeId === 'dev_run' ? 'propose_solution' : 'run_tests', live, stopAt)
   }

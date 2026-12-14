@@ -183,7 +183,7 @@ Lead duyệt evidence nhiều task một lượt; PM Overview đo hiệu quả t
 | # | Bước | Ai làm | Trạng thái issue | Người |
 |---|---|---|---|---|
 | 1 | Viết test case từ AC | A4 QA Designer | Todo | |
-| 2 | H3 · Bắt đầu task: tự chạy (`manual_task_start: true` để dev bấm Run như cũ) ● kiểm version | engine | | Không |
+| 2 | H3 · Task tự chạy (`manual_task_start: true` để dev bấm Run như cũ) ● kiểm version | engine | | Không |
 | 3 | Đề xuất hướng xử lý: cách làm, file đụng tới, rủi ro (chỉ đọc code) | A5 Solution Agent | In progress | |
 | 4 | **Hội đồng hướng xử lý**: Tech Lead, QA Designer, Review (chỉ khi impact cao), Solution bảo vệ | debate | | |
 | 5 | H4 · Lead chốt hướng xử lý ● kiểm version | escalation | | Chỉ khi hội đồng gọi |
@@ -192,7 +192,7 @@ Lead duyệt evidence nhiều task một lượt; PM Overview đo hiệu quả t
 | 8 | **Hội đồng code review**: Tech Lead, Review Agent, QA dự bị, Dev Agent bảo vệ. Revise thì A7 tự sửa và push lên cùng MR | debate | | |
 | 9 | H6 · Reviewer chốt MR ● kiểm version | escalation | | Chỉ khi hội đồng gọi |
 | 10 | **Chờ CI xanh** rồi merge vào `develop`, assign tester. CI đỏ: comment check đỏ lên MR, Dev Agent sửa trên cùng MR | W2 | Need test | |
-| 11 | H7 · Bắt đầu test: tự chạy (`manual_test_start: true` để tester bấm Run) | engine | | Không |
+| 11 | H7 · QA tự chạy (`manual_test_start: true` để tester bấm Run) | engine | | Không |
 | 12 | Chạy test case, chụp màn hình khoanh chỗ được test, kiểm lại bug đã sửa | A9 QA Runner | Testing | |
 | 13 | **Hội đồng kết quả test**: QA Runner; có case fail thì thêm Dev và QA Designer cãi lỗi ở code hay ở test case | debate | | |
 | 14 | H8 · Tester chốt kết quả test. Đồng thuận "bug thật" thì tự log bug issue, sửa ở branch `bug/<BUG-ID>` với **MR mới** link bug và issue gốc | escalation | | Chỉ khi hội đồng gọi |
