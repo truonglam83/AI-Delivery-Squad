@@ -75,5 +75,6 @@ Mọi path dưới đây có tiền tố `/api/workspaces/:id`.
 - Node `type: debate` export với `kind: debate`, `panel` (agent, lens, reserve, when), `judge`. Khi chờ người ở cổng escalation, `waitingNote` có lý do hội đồng gọi người; `ProjectRun.escalation` là danh sách lý do.
 - `sets_status` (`todo`, `in_progress`, ...) được đổi sang nhãn hiển thị (`Todo`, `In progress`, ...).
 - `RunState.nodeStates[id]`: `pending | running | waiting | done | failed`. Node chờ người có `status: waiting`, `currentNode`, `waitingFor` (GitHub login), `waitingNote`.
+- **Label `need: confirm`.** Engine gắn label này lên issue khi task dừng ở cổng người (không tính nút bấm Run) và gỡ khi người đã chốt. API trả `Issue.needsConfirm` và `RunState.confirm` = `{gate, question, reasons[], points[{id, target, claim, severity, suggestion}], summary, recommendation, draft}`. UI chỉ hiện khối "Agent cần bạn chốt" (sửa `draft` rồi gửi kèm quyết định) khi có `confirm`; không có thì agent tự chạy, không hiện nút.
 - `RunStep.subagents[]`: các sub-agent một agent sinh ra (tên, trạng thái, tóm tắt). Server đẩy `snapshot` mỗi khi sub-agent đổi trạng thái.
 - Quyền: server kiểm tra `actor` đúng người được chờ (`waitingFor`).
