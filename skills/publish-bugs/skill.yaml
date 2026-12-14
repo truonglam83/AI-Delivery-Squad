@@ -7,12 +7,16 @@ implementation: src.workers.github_ops:publish_bugs
 inputs:
   - {name: test_run, contract: TestRunResult, description: "Kết quả test có bug nháp"}
   - {name: bug_reports, contract: BugReportSet, required: false, description: "Bug A9 đã viết lại kèm ảnh; có thì dùng thay bug nháp"}
+  - {name: bugs, contract: BugIssueSet, required: false, description: "Bug các vòng trước: giữ lại, bug đã test lại pass thì đóng"}
+  - {name: bug_fix, contract: BugFixVerification, required: false, description: "A9 kiểm lại bug vòng trước"}
+  - {name: pull_request, contract: PullRequestRef, required: false, description: "MR sửa bug vừa merge"}
 output: {contract: BugIssueSet, description: "Bug issue đã tạo"}
 preconditions:
   - Tester chọn có bug ở cổng G4
 steps:
   - {id: 1, action: "Tạo issue cho từng bug với label type bug, severity, status Todo, body link issue gốc"}
-tools: [github.create_issue]
+  - {id: 2, action: "Giữ bug các vòng trước; bug test lại đã fixed thì đóng, comment MR đã sửa"}
+tools: [github.create_issue, github.close_issue]
 checks:
   - {id: SK-PBUG-01, method: schema, severity: blocker, description: "Mỗi bug nháp có một issue"}
 definition_of_done:

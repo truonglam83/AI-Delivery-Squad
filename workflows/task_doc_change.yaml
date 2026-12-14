@@ -1,6 +1,6 @@
 id: task_doc_change
-version: 1.0.0
-description: Issue đang làm bị gắn label doc-changed - A5 đánh giá ảnh hưởng, không ảnh hưởng thì chạy tiếp; có ảnh hưởng thì A4 sửa test case, A5 đề xuất lại, Lead duyệt ở H4, A6 sửa test, A7 sửa code rồi quay về sub-agent review như task thường.
+version: 2.0.0
+description: Issue đang làm bị gắn label doc-changed - A5 đánh giá ảnh hưởng, không ảnh hưởng thì chạy tiếp; có ảnh hưởng thì A4 sửa test case, A5 đề xuất lại, hội đồng debate hướng xử lý mới (H4 chỉ khi hội đồng gọi người), A6 sửa test, A7 sửa code rồi quay về sub-agent review như task thường.
 scope: issue
 state:
   project: ProjectConfig
@@ -18,6 +18,7 @@ state:
   suite_update: TestSuiteUpdate
   new_solution: SolutionProposal
   solution_decision: GateDecision
+  solution_debate: DebateVerdict
   new_test_code: TestCodeResult
   new_implementation: ImplementationResult
   escalation: GateDecision
@@ -51,19 +52,40 @@ nodes:
     type: skill
     agent: solution
     skill: propose-solution
-    bind: {task: task, project: project, assignment: assignment, spec: spec, test_suite: suite_update.suite, lead_feedback: solution_decision}
+    bind: {task: task, project: project, assignment: assignment, spec: spec, test_suite: suite_update.suite, lead_feedback: solution_decision, debate: solution_debate}
     writes: new_solution
-    next: g_solution_review
+    next: debate_solution
 
-  # H4: Lead duyệt hướng xử lý mới theo tài liệu bản mới
+  # Hội đồng debate hướng xử lý mới theo tài liệu bản mới (như flow task)
+  - id: debate_solution
+    post_to: issue
+    type: debate
+    subject: [task, version_impact, suite_update, new_solution]
+    question: "Hướng xử lý mới đã theo đúng tài liệu bản mới, test case đã sửa đủ AC đổi, code cũ trên branch được dùng lại hợp lý chưa?"
+    panel:
+      - {agent: tech_lead, lens: "Kiến trúc: đúng thiết kế đã sửa, đơn giản nhất, dùng lại code cũ khi được"}
+      - {agent: qa_designer, lens: "Test: test case đã sửa phủ đủ AC đổi"}
+      - {agent: reviewer, lens: "Bảo mật và dữ liệu khi thay đổi lớn", when: {state: new_solution, field: impact, values: [high]}}
+      - {agent: solution, lens: "Bảo vệ hướng xử lý mới"}
+    judge: moderator
+    feedback: solution_decision
+    writes: solution_debate
+    route:
+      field: outcome
+      cases: {consensus: g_solution_review, revise: repropose, escalate: g_solution_review}
+    max_visits: 6
+    on_max_visits: g_solution_review
+
+  # H4: chỉ gọi Lead khi hội đồng không tự chốt được hướng xử lý mới
   - id: g_solution_review
     post_to: issue
     type: gate
-    mode: approval
+    mode: escalation
+    debate: solution_debate
     role: lead
     actor: lead
-    shows: [version_impact, suite_update, new_solution]
-    assist: {agent: reviewer, skill: draft-gate-review, question: "Hướng xử lý mới đã theo đúng tài liệu bản mới, test case đã sửa đủ AC đổi chưa?"}
+    shows: [version_impact, suite_update, new_solution, solution_debate]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hội đồng agent không tự chốt được hướng xử lý mới theo tài liệu bản mới. Đọc lý do: duyệt để sửa code, hay đề xuất lại?"}
     options: [approve, change_request]
     writes: solution_decision
     route:

@@ -5,8 +5,8 @@ import { useSession } from '../state/session'
 import { useWs } from '../state/workspace'
 
 const GATE_LABEL: Record<string, string> = {
-  g1_requirements: 'H1 · Duyệt bộ yêu cầu',
-  g1b_plan: 'H2 · Duyệt thiết kế và danh sách task',
+  g1_requirements: 'H1 · Hội đồng agent cần người chốt bộ yêu cầu',
+  g1b_plan: 'H2 · Hội đồng agent cần người chốt thiết kế và danh sách task',
   budget_limit: 'Chạm trần chi phí',
   skill_failed: 'Một bước của agent bị lỗi',
 }
@@ -43,9 +43,16 @@ export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => vo
 
   return (
     <div className="project-gate">
-      <strong>{GATE_LABEL[run.gate] ?? run.gate}</strong>
+      <span className="badge warn">need: confirm</span> <strong>{GATE_LABEL[run.gate] ?? run.gate}</strong>
       {run.waitingRole && <span className="muted small"> · cần role {run.waitingRole}</span>}
       {run.budget ? <span className="muted small"> · đã tiêu {run.spent?.toFixed(2)}/{run.budget.toFixed(2)} USD</span> : null}
+      {!!run.escalation?.length && (
+        <ul className="small escalation">
+          {run.escalation.map((r) => (
+            <li key={r}>⚑ {r}</li>
+          ))}
+        </ul>
+      )}
       {!!run.shows?.length && (
         <div className="small">
           Xem kết quả:{' '}
@@ -60,9 +67,9 @@ export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => vo
       <textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} disabled={!canAct} />
       {canAct ? (
         <span className="actions">
-          <button className="btn primary" disabled={!!busy} onClick={() => submit('approve')}>{busy === 'approve' ? <Spinner label="Đang gửi, agent chạy tiếp…" /> : '✓ Approve'}</button>
+          <button className="btn primary" disabled={!!busy} onClick={() => submit('approve')}>{busy === 'approve' ? <Spinner label="Đang gửi, agent chạy tiếp…" /> : '✓ Chốt'}</button>
           {run.options?.includes('change_request') && (
-            <button className="btn" disabled={!!busy || !text.trim()} onClick={() => submit('change_request')}>{busy === 'change_request' ? <Spinner label="Đang gửi…" /> : '↩ Change request'}</button>
+            <button className="btn" disabled={!!busy || !text.trim()} onClick={() => submit('change_request')}>{busy === 'change_request' ? <Spinner label="Đang gửi…" /> : '↩ Yêu cầu sửa'}</button>
           )}
           {run.options?.includes('reject') && (
             <button className="btn danger" disabled={!!busy} onClick={() => submit('reject')}>{busy === 'reject' ? <Spinner label="Đang dừng…" /> : '■ Dừng'}</button>

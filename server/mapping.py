@@ -10,10 +10,14 @@ STATUS_LABEL = {"todo": "Todo", "in_progress": "In progress", "in_review": "In r
                 "need_test": "Need test", "testing": "Testing", "done": "Done"}
 ARTIFACT_KIND = {"design_tests": "test_cases", "design_regression": "test_cases", "update_tests": "test_cases",
                  "propose_solution": "spec", "review_ai": "review", "open_pr": "pr", "run_tests": "test_result",
-                 "verify_fixes": "test_result", "log_bugs": "bug", "analyze_root_cause": "bug", "implement": "code"}
-GATE_NOTE = {"dev_run": "Chờ dev bấm Run Dev Agent", "g_solution_review": "Chờ Lead duyệt hướng xử lý (H4)",
-             "g3_peer_review": "Chờ reviewer duyệt MR (H6)", "tester_run": "Chờ tester bấm Run QA Runner",
-             "g4_test_signoff": "Chờ tester xác nhận kết quả test (H8)", "escalate": "Chờ Lead quyết tiếp tục hay dừng (H9)"}
+                 "verify_fixes": "test_result", "log_bugs": "bug", "analyze_root_cause": "bug", "implement": "code",
+                 "debate_solution": "review", "debate_code": "review", "debate_test": "review",
+                 "build_evidence": "test_result"}
+GATE_NOTE = {"dev_run": "Chờ dev bấm Bắt đầu task (H3)", "g_solution_review": "Hội đồng chưa tự chốt được hướng xử lý: chờ Lead (H4)",
+             "g3_peer_review": "Hội đồng chưa tự chốt được MR: chờ reviewer (H6)", "tester_run": "Chờ tester bấm Bắt đầu test (H7)",
+             "g4_test_signoff": "Hội đồng chưa tự chốt được kết quả test: chờ tester (H8)",
+             "g_evidence": "Evidence đã đẩy lên git: chờ Lead review và approve để Done",
+             "escalate": "Chờ Lead quyết tiếp tục hay dừng (H9)"}
 
 
 def _first(trace: list, event: str) -> str:
@@ -39,9 +43,17 @@ def run_state(view: RunView, wf: WorkflowSpec, issue_number: int) -> dict:
             steps.append({"id": f"{nid}-{i}", "nodeId": nid, "label": f"{t['agent']} · {t['skill']}", "agent": nodes[nid].agent,
                           "startedAt": at, "endedAt": at, "status": "done",
                           "summary": f"{len(problems)} lỗi check" if problems else "Đạt contract và check"})
+        elif t["event"] == "debate":
+            states[nid] = "done"
+            label = {"consensus": "đồng thuận", "revise": "cần sửa", "escalate": "cần người chốt"}[t["outcome"]]
+            steps.append({"id": f"{nid}-{i}", "nodeId": nid, "label": f"Hội đồng debate · vòng {t['round']}",
+                          "agent": "moderator", "startedAt": at, "endedAt": at, "status": "done",
+                          "summary": f"{label}, tin cậy {t['confidence']:.2f}, rủi ro {t['risk']}"
+                                     + (f" · {'; '.join(t['reasons'])}" if t.get("reasons") else "")})
         elif t["event"] == "gate":
             steps.append({"id": f"{nid}-{i}", "nodeId": nid, "label": nid, "startedAt": at, "endedAt": at, "status": "done",
-                          "summary": f"{t.get('actor') or ''}: {t.get('decision')}" + (f" · {t['comment']}" if t.get("comment") else "")})
+                          "summary": (f"Tự qua: {t.get('comment') or t.get('decision')}" if t.get("auto")
+                                      else f"{t.get('actor') or ''}: {t.get('decision')}" + (f" · {t['comment']}" if t.get("comment") else ""))})
         elif t["event"] == "comment":
             artifacts.append({"kind": ARTIFACT_KIND.get(nid, "spec"), "title": t.get("title") or nid,
                               "body": t.get("body"), "createdAt": at})
@@ -51,10 +63,69 @@ def run_state(view: RunView, wf: WorkflowSpec, issue_number: int) -> dict:
     if view.waiting:
         gate = view.waiting["gate"]
         states[gate] = "waiting"
-        out.update(currentNode=gate, waitingFor=view.waiting.get("actor"), waitingNote=GATE_NOTE.get(gate, f"Chờ duyệt {gate}"))
+        note = GATE_NOTE.get(gate, f"Chờ duyệt {gate}")
+        if view.waiting.get("escalation"):
+            note += ". Lý do: " + "; ".join(view.waiting["escalation"])
+        out.update(currentNode=gate, waitingFor=view.waiting.get("actor"), waitingNote=note)
         if view.waiting.get("draft", {}) and view.waiting["draft"].get("text"):
             artifacts.append({"kind": "review", "title": f"Bản review A8 soạn sẵn cho {gate}",
                               "body": view.waiting["draft"]["text"], "createdAt": last_at})
+    return out
+
+
+def confirm(view: RunView, data: dict) -> dict | None:
+    """Khối "Agent cần bạn chốt" cho UI: chỉ có khi task dừng ở cổng người (label need: confirm).
+
+    Gồm lý do dừng, câu hỏi, các điểm hội đồng chưa tự chốt (kèm đề xuất của agent) và bản nhận xét soạn sẵn để người sửa.
+    """
+    w = view.waiting
+    if not w or w.get("mode") == "trigger":
+        return None
+    verdict = data.get(w["debate"]) if w.get("debate") else None
+    points = [{"id": p["id"], "target": p["target"], "claim": p["claim"], "severity": p["severity"],
+               "suggestion": p["suggestion"]} for p in (verdict or {}).get("unresolved", [])]
+    reasons = list(w.get("escalation") or [])
+    ev = data.get("evidence") or {}
+    if w["gate"] == "g_evidence":
+        reasons = ["Đầu ra cuối là người: Lead review evidence rồi approve thì task mới Done"]
+        reasons += [f"Thiếu bằng chứng: {m}" for m in ev.get("missing", [])]
+    draft = (w.get("draft") or {}).get("text") or ""
+    if not draft and verdict:
+        draft = verdict.get("summary", "")
+    return {"gate": w["gate"], "question": (verdict or {}).get("question") or GATE_NOTE.get(w["gate"], ""),
+            "reasons": reasons, "points": points, "summary": (verdict or {}).get("summary", ""),
+            "recommendation": (verdict or {}).get("recommendation"), "draft": draft,
+            **({"evidenceUrl": ev.get("evidence_url") or ev.get("bundle_json") or ""} if w["gate"] == "g_evidence" else {})}
+
+
+DEBATE_KEYS = {"debate_solution": "solution_debate", "debate_code": "code_debate", "debate_test": "test_debate",
+               "debate_requirements": "requirements_debate", "debate_plan": "plan_debate"}
+
+
+def debates(data: dict) -> list[dict]:
+    """Biên bản các hội đồng debate cho UI: từng vòng, từng agent nói gì, trọng tài kết luận ra sao."""
+    out = []
+    for node, key in DEBATE_KEYS.items():
+        v = data.get(key)
+        if not v or v.get("debate_id") != node:
+            continue
+        rounds = []
+        for r in v.get("rounds", []):
+            j = r.get("judgement") or {}
+            rounds.append({"round": r["round"], "cycle": r.get("cycle", 1), "speeches": [
+                {"agent": s["agent"], "lens": s.get("lens", ""), "stance": s["turn"]["stance"], "note": s["turn"].get("note", ""),
+                 "points": [{"id": p["id"], "severity": p["severity"], "target": p["target"], "claim": p["claim"],
+                             "suggestion": p["suggestion"]} for p in s["turn"].get("points", [])],
+                 "resolved": s["turn"].get("resolved", []),
+                 "rebuttals": [{"ref": b.get("objection_ref"), "reason": b.get("reason", "")} for b in s["turn"].get("rebuttals", [])]}
+                for s in r.get("speeches", [])],
+                "judgement": {"outcome": j.get("outcome"), "confidence": j.get("confidence"), "risk": j.get("risk"),
+                              "summary": j.get("summary", "")} if j else None})
+        out.append({"nodeId": node, "question": v.get("question", ""), "outcome": v["outcome"],
+                    "confidence": v.get("confidence"), "risk": v.get("risk"), "summary": v.get("summary", ""),
+                    "escalation": v.get("escalation_reasons", []), "rounds": rounds,
+                    "unresolved": [{"id": p["id"], "severity": p["severity"], "target": p["target"], "claim": p["claim"],
+                                    "suggestion": p["suggestion"]} for p in v.get("unresolved", [])]})
     return out
 
 
@@ -75,8 +146,12 @@ def issue(view: RunView, data: dict) -> dict:
         "points": task.get("estimate_points", 0), "createdAt": created, "statusChangedAt": status_at or created,
         "reviewRound": max(0, visits.get("implement", 0) - 1), "bugRound": visits.get("log_bugs", 0),
         "needsLead": bool(view.waiting and view.waiting.get("gate") == "escalate"),
+        # Dừng chờ người (không tính cổng bấm Run): UI chỉ hiện chỗ agent hỏi khi có label này
+        "needsConfirm": bool(view.waiting and view.waiting.get("mode") != "trigger"),
         "description": task.get("description"),
     }
+    if out["needsConfirm"]:
+        out["labels"].append("need: confirm")
     if (data.get("pull_request") or {}).get("number"):
         out["prNumber"] = data["pull_request"]["number"]
     if (data.get("implementation") or {}).get("branch"):

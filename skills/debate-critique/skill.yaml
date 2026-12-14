@@ -1,0 +1,23 @@
+id: debate-critique
+version: 1.0.0
+name: Phản biện trong hội đồng debate
+description: "Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc kết quả đang được debate theo góc nhìn (lens) của mình, nêu điểm phản biện có bằng chứng, xác nhận điểm vòng trước đã được xử lý, hoặc bác điểm của người khác có lý do. Người đề xuất cũng dùng skill này để bảo vệ đề xuất của mình."
+kind: llm
+inputs:
+  - {name: context, contract: DebateContext, description: "Câu hỏi, góc nhìn, nội dung đang debate, các vòng trước và lượt đã nói trong vòng này"}
+output: {contract: DebateTurn, description: "Quan điểm (agree/object), điểm phản biện, điểm đã xử lý, rebuttal"}
+steps:
+  - {id: 1, action: "Đọc câu hỏi, góc nhìn của mình và toàn bộ subject; đọc phán quyết vòng trước và các lượt đã nói trong vòng này"}
+  - {id: 2, action: "Với mỗi điểm còn mở của vòng trước: nếu subject đã sửa thì ghi id vào resolved, nếu chưa thì nêu lại"}
+  - {id: 3, action: "Nêu điểm mới chỉ trong góc nhìn của mình, mỗi điểm có target, claim, evidence trích từ subject, severity, suggestion"}
+  - {id: 4, action: "Điểm của người khác mà mình thấy sai thì bác bằng rebuttal có lý do; không lặp lại điểm người khác đã nêu"}
+  - {id: 5, action: "Chọn stance: còn điểm blocker thì object, không thì agree; viết note một hai câu"}
+rules: [debate_rules]
+tools: []
+checks:
+  - {id: SK-DEB-01, method: schema, severity: blocker, description: "Output là DebateTurn; agree thì không có blocker; object thì có point hoặc rebuttal"}
+  - {id: SK-DEB-02, method: script, script: "src.checks.debate:turn_grounded", severity: blocker, description: "Id điểm đúng vòng hiện tại, không trùng; resolved và rebuttal chỉ trỏ tới điểm có thật"}
+  - {id: SK-DEB-03, method: llm, severity: major, evidence_required: true, description: "Mỗi điểm nằm trong góc nhìn của người nói và evidence trích được từ subject"}
+definition_of_done:
+  - Trọng tài đọc lượt nói là biết người này đồng ý hay chặn, vì sao, và cần sửa gì
+failure: {max_attempts: 2, on_exhausted: fail}

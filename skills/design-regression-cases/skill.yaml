@@ -1,7 +1,7 @@
 id: design-regression-cases
 version: 1.0.0
 name: Thêm case hồi quy cho phần code cũ bị đụng
-description: Sau khi Lead duyệt hướng xử lý, thêm case regression cho tính năng khác dùng chung file hoặc module mà task sẽ sửa.
+description: Sau khi hướng xử lý được chốt (hội đồng debate đồng thuận hoặc Lead chốt ở H4), thêm case regression cho tính năng khác dùng chung file hoặc module mà task sẽ sửa.
 kind: llm
 inputs:
 - name: task
@@ -9,7 +9,7 @@ inputs:
   description: Task
 - name: solution
   contract: SolutionProposal
-  description: Hướng xử lý đã duyệt ở H4, có danh sách file
+  description: Hướng xử lý đã chốt, có danh sách file
 - name: test_suite
   contract: TestSuite
   description: Bộ test case hiện tại
@@ -20,7 +20,7 @@ output:
   contract: TestSuite
   description: Bộ test cũ cộng case regression
 preconditions:
-- H4 Approve
+- Hướng xử lý đã chốt (debate đồng thuận hoặc H4 Approve)
 steps:
 - id: 1
   action: Đọc danh sách file sửa trong hướng xử lý, đối chiếu thành phần dùng chung trong TechSpec

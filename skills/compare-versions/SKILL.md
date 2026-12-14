@@ -4,6 +4,8 @@
 Lập change request khi khách gửi tài liệu mới, để PM hoặc BA quyết ở H1 trước khi đụng tới task.
 
 ## Cách làm
+Có `debate` (quay lại từ hội đồng debate change request) thì xử lý hết `debate.unresolved` trước, mỗi điểm sửa đúng target được nêu.
+
 - **Bước 1.** Với mỗi `diff.changes`, tìm REQ có `source_ref` trỏ vào heading đó. Đoạn đổi chữ mà không đổi nghĩa thì ghi vào `unaffected` kèm lý do.
 - **Bước 2.** Từ REQ tìm story, AC trong `requirements.backlog`, rồi task trong `tasks` và issue trong `issues`.
 - **Bước 3.** Issue Todo: `update_todo`. Đang làm: `flag_in_progress`. Done: `new_change_request`, không mở lại.

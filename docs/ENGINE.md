@@ -70,7 +70,7 @@ Agent SDK làm được: vòng tool, sub-agent song song, giới hạn độ sâ
 | Agent team của Claude Code | Squad |
 |---|---|
 | Team lead | Engine và Lead của task |
-| Task list chung, tự nhận việc | GitHub issue, W3 chia việc, dev bấm Run |
+| Task list chung, tự nhận việc | GitHub issue, W3 chia việc, task tự chạy |
 | Mailbox giữa agent | Comment trên issue và MR (`post_to`) |
 | Hook chặn khi xong việc | Check của skill và cổng người duyệt |
 
@@ -78,35 +78,31 @@ Nguồn: [Agent SDK subagents](https://code.claude.com/docs/en/agent-sdk/subagen
 
 ## 5. Ví dụ một task đi qua flow
 
-Issue #12 "[TASK-003] Tính thuế theo bậc". Dev An, reviewer Chi, Lead Lan, tester Bình. [LangGraph] = điều phối, [SDK] = agent Claude, [Worker] = code Python, [Người].
+Issue #12 "[TASK-003] Tính thuế theo bậc". Dev An, reviewer Chi, Lead Lan, tester Bình. [LangGraph] = điều phối, [SDK] = agent Claude, [Worker] = code Python, [Hội đồng] = node debate, [Người].
 
-**Thứ hai 9:00**
-1. [LangGraph] Tạo run cho #12, node đầu `design_tests`.
-2. [SDK] A4 viết 6 test case dạng spec. [Worker] kiểm `TestSuite`, comment bảng test case lên #12.
-3. [LangGraph] Tới `dev_run` (cổng trigger) thì dừng. Workspace hiện nút Run cho An.
+**Thứ hai 9:00** (ngay sau khi flow dự án tạo issue)
+1. [LangGraph] Tạo run cho #12, node đầu `design_tests`. [SDK] A4 viết 6 test case dạng spec, comment lên #12.
+2. [LangGraph] `dev_run` tự qua (`manual_task_start: false`). [SDK] A5 chỉ đọc code, đề xuất sửa `app/tax/brackets.py` và thêm migration.
+3. [Hội đồng] `debate_solution` vòng 1: Tech Lead phản đối vì thiếu index cho cột bậc thuế (blocker); QA đồng ý; Review Agent vào vì impact cao, không có điểm chặn; A5 nhận điểm của Tech Lead. Moderator: revise.
+4. [SDK] A5 sửa đề xuất. [Hội đồng] vòng 2: mọi người đồng ý, Moderator consensus, tin cậy 0.86, rủi ro medium. H4 tự qua, biên bản debate được comment lên #12.
+
+**Thứ hai 11:00**
+
+5. [SDK] A4 thêm case hồi quy; A6 viết test, test đỏ; A7 code tới khi xanh, tự soát diff; A8 soát bảo mật, chất lượng test, AI review PASSED.
+6. [Worker] W2 mở MR vào `develop`, assign An, add Chi làm reviewer.
+7. [Hội đồng] `debate_code`: Review Agent chỉ ra một chỗ làm tròn sai (blocker), Dev Agent nhận; Moderator revise. [SDK] A7 tự sửa, push cùng MR. Vòng 2 consensus. H6 tự qua. [Worker] W2 merge, assign Bình, label "Need test".
 
 **Thứ hai 14:00**
 
-4. [Người] An bấm Run. [LangGraph] nạp state, chạy tiếp.
-5. [SDK] A5 chỉ đọc code, đề xuất sửa `app/tax/brackets.py` và thêm migration, viết thư "Dear @lan, …", comment lên #12.
-6. [LangGraph] Tới H4 thì dừng. [SDK] A8 soạn sẵn nhận xét cho Lan.
+8. [LangGraph] `tester_run` tự qua. [SDK] A9 chạy app, 7 case, chụp ảnh khoanh chỗ kiểm. 1 case fail.
+9. [Hội đồng] `debate_test`: QA Runner, Dev và QA Designer vào vì có case fail. Dev chỉ ra case TC-005 viết sai mong đợi so với AC-004; QA Designer đồng ý một phần. Moderator escalate: "cần người chốt AC-004 nói gì". **Bình được gọi ở H8**, kèm lý do và biên bản.
+10. [Người] Bình xác nhận đó là bug thật (Change request). [SDK] A9 viết bug kèm ảnh, [Worker] W2 tạo bug #31, [SDK] A5 tìm nguyên nhân gốc, đi lại toàn bộ, các hội đồng tự chốt.
 
-**Thứ ba 10:00**
+**Thứ ba**
 
-7. [Người] Lan Approve. [SDK] A4 thêm case hồi quy; A6 viết test trong worktree `task/TASK-003`, test đỏ; A7 code tới khi xanh, tự soát diff.
-8. [SDK] A8 chạy song song soát bảo mật và chất lượng test, rồi chấm 100 điểm: 88, PASSED.
-9. [Worker] W2 mở MR vào `develop`, assign An, add Chi làm reviewer, label "In review". [LangGraph] dừng ở H6.
+11. Lần test sau pass hết, hội đồng test consensus, H8 tự qua. [Worker] W4 xuất xlsx có ảnh, gom **gói bằng chứng** (MR, commit, test, ảnh, xlsx, `evidence.json`) post lên #12. Đủ bằng chứng nên `g_evidence` tự qua. W2 đóng #31 và #12. Bình verify gói bằng chứng trên issue sau.
 
-**Thứ ba 15:00**
-
-10. [Người] Chi bấm Check, sửa nhận xét A8 soạn, Submit "Kết quả: Change request". Comment lên MR, ping An.
-11. [Người] An bấm Run. [SDK] A7 sửa, push cùng MR, A8 review lại. Quay lại H6, Chi Approve. [Worker] W2 merge, assign Bình, label "Need test".
-
-**Thứ tư**
-
-12. [Người] Bình bấm Run. [SDK] A9 chạy app, 7 case, chụp ảnh khoanh chỗ kiểm. 1 case fail.
-13. [Người] H8 Change request. [SDK] A9 viết bug kèm ảnh, [Worker] W2 tạo bug #31, [SDK] A5 tìm nguyên nhân gốc. Quay lại H4 rồi đi lại.
-14. Lần test sau pass hết, Bình Approve. [Worker] W4 xuất xlsx có ảnh, W2 đóng #31 và #12. Run kết thúc.
+Cả task chỉ có một lần người được gọi (bước 9). Cách cũ có 5 lần chờ: H3, H4, H6, H7, H8.
 
 ## 6. Thứ tự làm
 
@@ -158,7 +154,9 @@ uvicorn server.app:app --port 8080                 # lần đầu tự chạy fl
 cd web && npm ci && npm run dev  # mở http://localhost:5173
 ```
 
-Chọn "Đăng nhập với: An", mở issue #12, bấm **Run Dev Agent**: engine Python chạy A5 rồi dừng ở H4. Đổi sang Lan để duyệt, sang Chi để duyệt MR, sang Bình để test. Chạy lại từ đầu: xoá `.runs/server.sqlite`.
+Với agent giả, mọi hội đồng đồng thuận nên #12, #13 tự chạy tới Done ngay khi server bật. Mở issue để xem sơ đồ, biên bản từng hội đồng và gói bằng chứng. Muốn thử các cổng người: trong `config/project.demo.yaml` đặt `manual_task_start: true` (dev bấm Run) hoặc thêm cổng vào `autonomy.always_human`, rồi xoá `.runs/server.sqlite` và chạy lại.
+
+Ảnh dưới chụp từ flow cũ (dev bấm Run, dừng ở H4); giờ chỉ thấy cảnh này khi bật `manual_task_start` và `always_human: [g_solution_review]`.
 
 ![Bấm Run trên UI, engine chạy A5 rồi dừng ở H4 chờ Lan](img/server-demo.png)
 
@@ -176,20 +174,22 @@ sequenceDiagram
     participant GH as GitHub
     actor Lead as Lead Lan
 
-    Dev->>Web: Bấm Run trên task #12
-    Web->>API: POST /issues/12/run {actor: an}
-    API->>Eng: decide(run, "run", actor=an)
-    Eng->>DB: Đọc state đang dừng ở H3
+    Note over Eng: Flow dự án xong, engine mở run cho #12 và chạy luôn (không chờ dev bấm Run)
     Eng->>Ag: A5 propose-solution (task, spec, test case)
     Ag-->>Eng: SolutionProposal (JSON)
-    Eng->>Eng: Kiểm contract và check
     Eng->>GH: Comment hướng xử lý lên issue, label In progress
-    Eng->>DB: Lưu state, dừng ở H4 (interrupt)
-    Eng-->>API: Đang chờ g_solution_review, người duyệt: lan
-    API-->>Web: SSE snapshot: sơ đồ sáng tới H4
-    Web-->>Dev: "Đang chờ Lead duyệt"
+    loop Hội đồng debate_solution, mỗi vòng
+        Eng->>Ag: Tech Lead, QA, (Review nếu impact cao), A5 bảo vệ: debate-critique
+        Eng->>Ag: Moderator: debate-judge
+        Eng->>Eng: Áp luật autonomy (vòng, tin cậy, rủi ro, phản đối)
+    end
+    Eng->>GH: Comment biên bản debate
+    Eng->>DB: Hội đồng gọi người: dừng ở H4 (interrupt), kèm lý do
+    Eng-->>API: Đang chờ g_solution_review, người chốt: lan
+    API-->>Web: SSE snapshot: sơ đồ sáng tới H4, hiện lý do
+    Web-->>Dev: "Hội đồng chưa tự chốt được, chờ Lead"
 
-    Lead->>Web: Mở "Việc cần duyệt", bấm Check
+    Lead->>Web: Mở "Việc cần duyệt", đọc lý do và biên bản, bấm Check
     Web->>API: GET /issues/12/run
     API-->>Web: Bản review A8 soạn sẵn
     Lead->>Web: Sửa Nội dung, bấm Submit (Approve)
@@ -204,8 +204,9 @@ sequenceDiagram
         API-->>Web: Sơ đồ sống cập nhật
     end
     Eng->>GH: Mở MR, assign An, add reviewer Chi
-    Eng->>DB: Dừng ở H6 chờ Chi
-    API-->>Web: Chi thấy MR trong "Việc cần duyệt"
+    Eng->>Ag: Hội đồng debate_code (Tech Lead, Review, Dev bảo vệ; Moderator)
+    Eng->>DB: Đồng thuận: H6 tự qua, merge; không đồng thuận: dừng ở H6 chờ Chi
+    API-->>Web: Chi chỉ thấy MR trong "Việc cần duyệt" khi hội đồng gọi
 ```
 
 Tóm tắt từng tầng:
@@ -262,15 +263,15 @@ cd web && npm run dev                # mở http://localhost:5173
 | Lúc | Trên GitHub |
 |---|---|
 | Bật workspace | Tạo label hệ thống (status, type, severity, doc-changed, change-request), tạo branch `develop` từ branch mặc định nếu chưa có. Server clone repo vào `.runs/repos/<workspace>` |
-| PM chạy flow dự án, duyệt H2 | Tạo issue `[TASK-xxx]` label `status: Todo`, `type: task`; assign dev (reviewer, tester, lead ghi trong issue và gắn vào PR, issue khi tới lượt) |
-| Dev bấm Run | Tạo branch `task/TASK-xxx` từ `develop` và push ngay; agent code, commit, push trên branch đó |
+| PM chạy flow dự án, hội đồng kế hoạch chốt (H2 khi cần) | Tạo issue `[TASK-xxx]` label `status: Todo`, `type: task`; assign dev (reviewer, tester, lead ghi trong issue và gắn vào PR, issue khi tới lượt) |
+| Task bắt đầu (tự chạy, hoặc dev bấm Run nếu bật `manual_task_start`) | Tạo branch `task/TASK-xxx` từ `develop` và push ngay; agent code, commit, push trên branch đó |
 | Mỗi bước | Comment kết quả lên issue/PR; đổi label status theo `workflows/statuses.yaml` |
 | Mở MR | PR `task/TASK-xxx → develop`, `Refs #issue`, assign dev, request review người khác |
-| H6 duyệt | Squash merge, assign tester, label `status: Need test` |
-| Tester thấy bug | Tạo issue `type: bug`, `severity: …`, link issue gốc; issue gốc về In progress |
-| Pass hết | Đóng bug và issue gốc, label `status: Done` |
+| Hội đồng code review chốt (H6 khi cần) | Squash merge, assign tester, label `status: Need test` |
+| Hội đồng test chốt bug thật (H8 khi cần) | Tạo issue `type: bug`, `severity: …`, link issue gốc; issue gốc về In progress |
+| Pass hết, đủ bằng chứng | Comment gói bằng chứng, đóng bug và issue gốc, label `status: Done` |
 
-Claude thật chạy nền: bấm Run hay duyệt thì UI trả lời ngay, run hiện "Agent đang chạy…" tới khi xong bước.
+Claude thật chạy nền: bấm chạy hay chốt cổng thì UI trả lời ngay, run hiện "Agent đang chạy…" tới khi xong bước.
 
 Muốn đăng nhập GitHub thật: tạo OAuth App (callback `http://localhost:5173/api/auth/github/callback`), đặt thêm `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` cho server, và viết `members` trong file dự án bằng GitHub login. Chi tiết ở `web/README.md`.
 
@@ -278,7 +279,7 @@ Muốn đăng nhập GitHub thật: tạo OAuth App (callback `http://localhost:
 ![Bật repo thành workspace](img/ws-enable.png)
 ![Collaborator thấy workspace](img/ws-collaborator.png)
 
-Trên Workspace: đăng nhập Mai (PM) để duyệt H1, Lan (Lead) duyệt H2, rồi engine tạo issue và giao task. Mỗi task, dev bấm Run Dev Agent. Mọi bước dừng ở cổng chờ người, và dừng ở `budget_limit` nếu chạm trần.
+Trên Workspace: Mai (PM) tải tài liệu và bấm chạy. Các hội đồng tự debate; Mai chỉ chốt H1, Lan chỉ chốt H2 khi hội đồng gọi. Engine tạo issue, task tự chạy. Run chỉ dừng khi một hội đồng cần người chốt, khi gói bằng chứng thiếu, ở H9, hoặc ở `budget_limit` nếu chạm trần.
 
 `preflight --online` chỉ gọi API miễn phí: `models.retrieve` của Anthropic và đọc repo, branch trên GitHub. Không gọi model sinh chữ.
 

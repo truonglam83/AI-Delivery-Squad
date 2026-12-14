@@ -72,6 +72,22 @@ class GitHubRestClient:
         self._r("POST", "/git/refs", {"ref": f"refs/heads/{branch}", "sha": sha})
         return True
 
+    def put_file(self, branch: str, path: str, content: bytes, message: str) -> str:
+        """Ghi một file lên branch (tạo mới hoặc ghi đè), trả link xem file trên GitHub."""
+        import base64
+        import urllib.error
+
+        body = {"message": message, "content": base64.b64encode(content).decode(), "branch": branch}
+        try:
+            cur = self._r("GET", f"/contents/{path}?ref={branch}")
+            if isinstance(cur, dict) and cur.get("sha"):
+                body["sha"] = cur["sha"]
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+        d = self._r("PUT", f"/contents/{path}", body)
+        return d["content"]["html_url"]
+
     def delete_branch(self, branch: str) -> None:
         self._r("DELETE", f"/git/refs/heads/{branch}")
 

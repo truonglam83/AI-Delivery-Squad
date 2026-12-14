@@ -8,6 +8,9 @@ inputs:
   - {name: implementation, contract: ImplementationResult, description: "Kết quả code Dev Agent vừa làm, mọi test tự động pass"}
   - {name: issue, contract: PublishedIssue, description: "Issue của task"}
   - {name: assignment, contract: Assignment, description: "Dev đã code và reviewer đã chia sẵn"}
+  - {name: bugs, contract: BugIssueSet, required: false, description: "Bug đã log; task đã merge thì MR này là MR sửa bug, link tới bug còn mở"}
+  - {name: pull_request, contract: PullRequestRef, required: false, description: "MR trước đó của task"}
+  - {name: merge, contract: MergeResult, required: false, description: "Lần merge gần nhất"}
 output: {contract: PullRequestRef, description: "PR đã mở hoặc cập nhật"}
 steps:
   - {id: 1, action: "Tìm PR đang mở cho branch, có thì dùng lại"}

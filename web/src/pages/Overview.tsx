@@ -6,7 +6,7 @@ import { nodeLabel, Person, StatusBadge, StepCell, TypeBadge } from '../componen
 import { ago, useIssues, useTick } from '../state/hooks'
 
 const DAY = 86400_000
-const GATES = ['g2_dev_accept', 'g3_peer_review', 'g4_test_signoff', 'escalate', 'g_solution_review']
+const GATES = ['g_solution_review', 'g3_peer_review', 'g4_test_signoff', 'g_evidence', 'escalate']
 
 function isStuck(i: Issue, r?: RunState) {
   if (i.status === 'Done') return false

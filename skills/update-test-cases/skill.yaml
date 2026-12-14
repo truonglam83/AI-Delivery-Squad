@@ -25,7 +25,7 @@ steps:
 - id: 2
   action: 'AC bỏ: bỏ case; AC sửa: sửa case; AC mới: thêm case kèm biên và negative'
 - id: 3
-  action: Ghi danh sách thêm, sửa, bỏ để H4 thấy
+  action: Ghi danh sách thêm, sửa, bỏ để hội đồng debate hướng xử lý (và H4 khi leo thang) thấy
 rules:
 - testing_standards
 tools: []

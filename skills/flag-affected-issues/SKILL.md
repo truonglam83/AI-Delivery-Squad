@@ -5,7 +5,7 @@
 
 ## Cách làm
 - **Bước 1.** Comment mở đầu bằng "Tài liệu đã lên vN", liệt kê REQ thêm, sửa, bỏ. Task có trong `tasks_modify` thì kèm mô tả mới.
-- **Bước 2.** Thêm label `doc-changed`, giữ các label cũ. Dev không merge theo bản cũ cho tới khi Lead duyệt lại hướng xử lý.
+- **Bước 2.** Thêm label `doc-changed`, giữ các label cũ. Dev không merge theo bản cũ cho tới khi hướng xử lý mới được chốt lại (hội đồng debate đồng thuận hoặc Lead chốt ở H4).
 - **Bước 3.** Issue mới có label `change-request`, mở đầu "Change request cho #N (đã Done)". Issue cũ nhận comment trỏ sang issue mới.
 - **Bước 4.** Task trong `tasks_cancel` chỉ được comment, không tự đóng. Task trong `tasks_add` tạo issue Todo, W3 chia việc ở lượt sau.
 

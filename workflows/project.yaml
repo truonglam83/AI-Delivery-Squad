@@ -1,6 +1,6 @@
 id: project
-version: 1.0.0
-description: Từ bộ tài liệu tới issue đã phân công. Chạy một lần cho mỗi bộ tài liệu, kết thúc bằng việc mở một workflow task cho từng issue.
+version: 2.0.0
+description: Từ bộ tài liệu tới issue đã phân công. PM bấm chạy là đủ; hội đồng agent tự debate yêu cầu và kế hoạch, người chỉ chốt khi debate cần. Kết thúc bằng việc mở một workflow task cho từng issue.
 scope: project
 state:
   project: ProjectConfig
@@ -9,7 +9,7 @@ state:
   scope: ScopeAnalysis
   rules: BusinessRuleSet
   backlog: StoryBacklog
-  debate_log: DebateLog
+  requirements_debate: DebateVerdict
   requirements: RequirementsPackage
   g1_decision: GateDecision
   data_dictionary: DataDictionary
@@ -18,6 +18,7 @@ state:
   api_contract: ApiContract
   tasks: TaskPlan
   g1b_decision: GateDecision
+  plan_debate: DebateVerdict
   release_plan: ReleasePlan
   issues: IssueSet
   assignments: AssignmentPlan
@@ -54,49 +55,60 @@ nodes:
     skill: write-user-stories
     bind: {documents: documents, scope: scope}
     writes: backlog
-    next: pm_critique
+    next: debate_requirements
 
-  # Debate PM ⇄ BA: tối đa 3 vòng, hết vòng thì chốt kèm điểm còn bất đồng
-  - id: pm_critique
-    type: skill
-    agent: pm
-    skill: critique-requirements
-    bind: {scope: scope, backlog: backlog, debate_log: debate_log}
-    writes: debate_log
+  # Hội đồng debate yêu cầu: BA bảo vệ backlog, PM, Tech Lead, QA phản biện theo góc nhìn riêng,
+  # Moderator độc lập chấm. Đồng thuận thì tự đi tiếp, không cần người.
+  - id: debate_requirements
+    type: debate
+    subject: [scope, rules, backlog]
+    question: "Backlog đã đúng phạm vi tài liệu, đủ AC kiểm chứng được và làm được để chuyển sang thiết kế chưa?"
+    panel:
+      - {agent: pm, lens: "Phạm vi và giá trị: đúng tài liệu, không thừa, không thiếu REQ, ưu tiên hợp lý"}
+      - {agent: qa_designer, lens: "Khả năng test: mỗi AC đo được, có biên, có case lỗi"}
+      - {agent: tech_lead, lens: "Khả thi kỹ thuật: story làm được, không mâu thuẫn, không mơ hồ về dữ liệu"}
+      - {agent: ba, lens: "Bảo vệ backlog: nhận điểm đúng, bác điểm sai bằng trích dẫn tài liệu"}
+    judge: moderator
+    feedback: g1_decision
+    writes: requirements_debate
     route:
-      field: consensus
-      cases: {"true": consolidate, "false": ba_revise}
-    max_visits: 3
+      field: outcome
+      cases: {consensus: consolidate, revise: ba_revise, escalate: consolidate}
+    max_visits: 6
     on_max_visits: consolidate
 
   - id: ba_revise
     type: skill
     agent: ba
     skill: revise-user-stories
-    bind: {scope: scope, backlog: backlog, debate_log: debate_log, human_feedback: g1_decision}
+    bind: {scope: scope, backlog: backlog, debate: requirements_debate, human_feedback: g1_decision}
     writes: backlog
-    next: pm_critique
+    next: debate_requirements
 
   - id: consolidate
     type: skill
     agent: pm
     skill: consolidate-requirements
-    bind: {scope: scope, backlog: backlog, debate_log: debate_log}
+    bind: {scope: scope, backlog: backlog, debate: requirements_debate}
     writes: requirements
     next: g1_requirements
 
+  # H1 chỉ hỏi người khi hội đồng không tự chốt được (hết vòng, rủi ro cao, còn phản đối, độ tin cậy thấp)
   - id: g1_requirements
     type: gate
-    mode: approval
+    mode: escalation
+    debate: requirements_debate
     role: pm
     actor: any
-    shows: [requirements]
-    assist: {agent: reviewer, skill: draft-gate-review, question: "Bộ yêu cầu đã đủ, đúng phạm vi, AC kiểm chứng được để chuyển sang thiết kế chưa?"}
+    shows: [requirements, requirements_debate]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hội đồng agent không tự chốt được bộ yêu cầu. Đọc lý do và các điểm còn mở: duyệt để sang thiết kế, hay yêu cầu BA sửa?"}
     options: [approve, change_request]
     writes: g1_decision
     route:
       field: decision
       cases: {approve: build_dictionary, change_request: ba_revise}
+    max_visits: 4
+    on_max_visits: blocked
 
   - id: build_dictionary
     type: skill
@@ -134,18 +146,39 @@ nodes:
     type: skill
     agent: tech_lead
     skill: breakdown-tasks
-    bind: {requirements: requirements, spec: spec, lead_feedback: g1b_decision}
+    bind: {requirements: requirements, spec: spec, lead_feedback: g1b_decision, debate: plan_debate}
     writes: tasks
-    next: g1b_plan
+    next: debate_plan
+
+  # Hội đồng debate kế hoạch: Tech Lead bảo vệ thiết kế và danh sách task; Dev, PM, QA phản biện.
+  # Review bảo mật chỉ được mời khi trọng tài thấy cần (dự bị).
+  - id: debate_plan
+    type: debate
+    subject: [requirements, spec, data_model, api_contract, tasks]
+    question: "Thiết kế và danh sách task đã phủ mọi AC, đơn giản nhất, chia đủ nhỏ, phụ thuộc hợp lý để tạo issue chưa?"
+    panel:
+      - {agent: dev, lens: "Khả thi khi code: task đủ rõ để làm ngay, không over-engineering, DB và API dễ hiện thực"}
+      - {agent: pm, lens: "Phạm vi: không thêm tính năng ngoài yêu cầu, mọi story must có task"}
+      - {agent: qa_designer, lens: "Khả năng test: mỗi task có AC để viết test case, không task nào chỉ test được khi xong task khác"}
+      - {agent: reviewer, lens: "Bảo mật và dữ liệu: phân quyền, dữ liệu nhạy cảm, migration không đảo ngược", reserve: true}
+      - {agent: tech_lead, lens: "Bảo vệ thiết kế: giải trình đánh đổi, nhận điểm đúng, bác điểm sai"}
+    judge: moderator
+    feedback: g1b_decision
+    writes: plan_debate
+    route:
+      field: outcome
+      cases: {consensus: g1b_plan, revise: breakdown, escalate: g1b_plan}
+    max_visits: 6
+    on_max_visits: g1b_plan
 
   - id: g1b_plan
     type: gate
-    mode: approval
+    mode: escalation
+    debate: plan_debate
     role: lead
     actor: any
-    optional_flag: plan_review_gate
-    shows: [spec, data_model, api_contract, tasks]
-    assist: {agent: reviewer, skill: draft-gate-review, question: "Danh sách task đã phủ mọi AC, chia đủ nhỏ, phụ thuộc hợp lý để tạo issue chưa?"}
+    shows: [spec, data_model, api_contract, tasks, plan_debate]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hội đồng agent không tự chốt được kế hoạch. Đọc lý do và điểm còn mở: tạo issue được chưa, hay yêu cầu Tech Lead sửa?"}
     options: [approve, change_request]
     writes: g1b_decision
     route:

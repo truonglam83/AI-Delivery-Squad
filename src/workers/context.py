@@ -20,6 +20,9 @@ class GitHubClient(Protocol):
     def read_issue(self, number: int) -> dict: ...
     def comment(self, number: int, body: str) -> str: ...
     def read_pr(self, number: int) -> dict: ...
+    # Tuỳ chọn: đẩy evidence lên git (client nào không có thì evidence chỉ nằm ở máy chạy engine)
+    # def create_branch(self, branch: str, base: str) -> bool
+    # def put_file(self, branch: str, path: str, content: bytes, message: str) -> str
 
 
 @dataclass
@@ -30,4 +33,5 @@ class WorkerContext:
     evidence_dir: str = "artifacts/test-evidence"  # nơi lưu ảnh chụp và file xlsx test case
     skill_runner: Callable[[str, str, dict], Any] | None = None  # (skill_id, version, inputs) -> output; A10 chạy hồi quy skill
     doc_changed_label: str = "doc-changed"  # issue đang làm dở mà tài liệu đổi
+    confirm_label: str = "need: confirm"  # task đang dừng chờ người chốt (hội đồng leo thang, bằng chứng thiếu, vượt số vòng)
     type_labels: dict[str, str] = field(default_factory=lambda: {"task": "type: task", "bug": "type: bug"})

@@ -8,6 +8,7 @@ tools:
   - {id: app.run, effect: read, description: "Khởi động app từ branch đã merge để tester kiểm tra"}
   - {id: app.screenshot, effect: read, description: "Chụp màn hình app và khoanh (highlight) đúng phần tử hoặc vùng đang được test"}
   - {id: report.write_xlsx, effect: write, description: "Ghi file xlsx test case kèm ảnh bằng chứng"}
+  - {id: report.write_evidence, effect: write, description: "Ghi gói bằng chứng JSON của task cho người verify"}
   - {id: git.commit, effect: write, description: "Commit thay đổi trong worktree"}
   - {id: git.push, effect: write, description: "Push branch của task lên remote"}
   - {id: github.read_issue, effect: read, description: "Đọc issue, label, comment"}

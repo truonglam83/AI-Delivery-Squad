@@ -19,7 +19,7 @@ interface Session {
 const Ctx = createContext<Session>({ login: '', people: [], setLogin: () => {} })
 
 export function SessionProvider({ people, user, children }: { people: Member[]; user?: AuthUser; children: ReactNode }) {
-  const [picked, setPicked] = useState(() => store.get('ads-login') ?? 'an')
+  const [picked, setPicked] = useState(() => store.get('ads-login') ?? 'tom')
   const setLogin = (l: string) => {
     store.set('ads-login', l)
     setPicked(l)

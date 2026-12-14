@@ -15,7 +15,7 @@ inputs:
   description: Phần code phải đổi
 - name: solution
   contract: SolutionProposal
-  description: Hướng xử lý mới đã duyệt ở H4
+  description: Hướng xử lý mới đã chốt (debate đồng thuận hoặc H4)
 - name: test_code
   contract: TestCodeResult
   description: Test đã cập nhật theo AC mới
@@ -23,7 +23,7 @@ output:
   contract: ImplementationResult
   description: Code theo tài liệu bản mới, thư cho reviewer nêu đã đổi gì
 preconditions:
-- H4 duyệt hướng xử lý mới
+- Hướng xử lý mới đã chốt (debate đồng thuận hoặc H4)
 steps:
 - id: 1
   action: Sửa phần code A5 nêu

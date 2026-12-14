@@ -1,7 +1,7 @@
 # Thêm case hồi quy cho phần code cũ bị đụng
 
 ## Mục tiêu
-Bảo vệ tính năng cũ khi task sửa code dùng chung. Chạy sau H4, trước khi A6 viết test.
+Bảo vệ tính năng cũ khi task sửa code dùng chung. Chạy sau khi hướng xử lý được chốt (debate solution đồng thuận hoặc H4), trước khi A6 viết test.
 
 ## Cách làm
 - **Bước 1.** File `modify` nằm trong thành phần mà nhiều story dùng là phần dùng chung.

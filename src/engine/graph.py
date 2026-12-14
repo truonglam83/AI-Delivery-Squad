@@ -16,11 +16,14 @@ from langgraph.graph import END, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel
 
-from src.contracts.artifacts import GateContext, GateDecision
+from src.contracts.artifacts import (
+    DebateContext, DebateRoundRecord, DebateSpeech, DebateVerdict, GateContext, GateDecision,
+)
+from src.engine import debate as D
 from src.engine.runners import SkillRunner
 from src.engine.samples import contract
 from src.registry.loader import Registry
-from src.registry.specs import Node, WorkflowSpec
+from src.registry.specs import DEBATE_CRITIQUE_SKILL, DEBATE_JUDGE_SKILL, Node, WorkflowSpec
 
 
 def _merge(a: dict, b: dict) -> dict:
@@ -151,6 +154,22 @@ class GraphBuilder:
                 ev["error"] = f"đổi label lỗi: {e}"
         return ev
 
+    def _confirm_label(self, data: dict, status: str | None, on: bool) -> dict | None:
+        """Gắn label need: confirm khi task dừng chờ người, gỡ khi người đã chốt. Không có label này thì task tự chạy."""
+        number = (data.get("issue") or {}).get("number")
+        if self.ctx is None or self.ctx.github is None or not number:
+            return None
+        ev = {"event": "label", "label": self.ctx.confirm_label, "on": on, "at": _now()}
+        try:
+            if on:
+                self.ctx.github.add_labels(number, [self.ctx.confirm_label])
+            else:  # gỡ bằng cách đặt lại label trạng thái
+                self.ctx.github.set_labels(number, [self.ctx.status_labels.get(status or "", f"status: {status}"),
+                                                    self.ctx.type_labels["task"]])
+        except Exception as e:
+            ev["error"] = f"đổi label lỗi: {e}"
+        return ev
+
     # ------------------------------------------------------------ nodes
     def _skill_node(self, node: Node):
         def run(state: RunState) -> dict:
@@ -252,11 +271,17 @@ class GraphBuilder:
             auto = None
             if node.optional_flag and not (data.get("project") or {}).get(node.optional_flag, True):
                 auto = f"cổng tắt ({node.optional_flag}=false)"
-            if node.auto_when and _get(data, f"{node.auto_when.state}.{node.auto_when.field}") in node.auto_when.values:
+            if (node.auto_when and _route_key(_get(data, f"{node.auto_when.state}.{node.auto_when.field}")) in node.auto_when.values
+                    and node.id not in D.policy_of(data)[0].always_human):
                 auto = f"tự duyệt ({node.auto_when.state}.{node.auto_when.field})"
+            auto_decision = "approve"
+            if node.mode == "escalation" and not auto:
+                hit = D.gate_auto(node, data)
+                if hit:
+                    auto_decision, auto = hit
 
             if auto:
-                resp = {"decision": "approve", "actor": "engine", "comment": auto}
+                resp = {"decision": auto_decision, "actor": "engine", "comment": auto}
             else:
                 draft = None
                 if node.assist:
@@ -271,15 +296,26 @@ class GraphBuilder:
                                                 {"context": ctx}).model_dump(mode="json")
                     except Exception as e:
                         draft = {"error": str(e)}
-                resp = interrupt({
+                payload = {
                     "gate": node.id, "mode": node.mode, "role": node.role,
                     "actor": self._actor(node, data), "options": node.options,
                     "shows": [k for k in node.shows if k in data], "draft": draft,
-                })
+                }
+                if node.mode == "escalation":
+                    # Vì sao debate không tự chốt được: người đọc dòng này trước khi đọc chi tiết
+                    payload["escalation"] = D.escalation_reasons(node, data)
+                    payload["debate"] = node.debate
+                if node.mode != "trigger":
+                    self._confirm_label(data, state.get("status"), True)  # chạy lại khi resume: add là idempotent
+                resp = interrupt(payload)
             resp = resp or {}
             trace = [{"event": "gate", "node": node.id, "mode": node.mode, "visit": n,
                       "decision": resp.get("decision", "run"), "actor": resp.get("actor"),
-                      "comment": resp.get("comment", ""), "at": _now()}]
+                      "comment": resp.get("comment", ""), "auto": bool(auto), "at": _now()}]
+            if not auto and node.mode != "trigger":
+                off = self._confirm_label(data, state.get("status"), False)
+                if off:
+                    trace.append(off)
             upd: dict = {"visits": {node.id: n}, "trace": trace}
             # Cổng xử lý vượt giới hạn (H9) quyết tiếp tục: đếm lại vòng của các node dẫn tới nó
             reset = {o.id: 0 for o in self.wf.nodes if o.on_max_visits == node.id}
@@ -302,6 +338,89 @@ class GraphBuilder:
             return upd
         return run
 
+    def _call(self, agent, skill, inputs: dict, usage: dict):
+        """Gọi một skill có check: blocker thì cho chạy lại với feedback (runner thật). Trả (output, problems)."""
+        attempts = skill.failure.max_attempts if getattr(self.runner, "retries_help", False) else 1
+        feedback, output, problems = None, None, []
+        for attempt in range(1, attempts + 1):
+            output = self.runner.run(agent, skill, inputs, feedback)
+            self._add_usage(usage)
+            problems = self._checks(skill.id, output, inputs)
+            blockers = [p for p in problems if "(blocker)" in p]
+            if not blockers or attempt == attempts:
+                break
+            feedback = blockers
+        return output, problems
+
+    def _debate_node(self, node: Node):
+        """Hội đồng agent tranh luận một vòng: từng thành viên nói lần lượt, trọng tài chấm, engine áp luật."""
+
+        def run(state: RunState) -> dict:
+            n, jump = self._visit(node, state)
+            if jump:
+                return {"visits": {node.id: n}, "next": jump,
+                        "trace": [{"event": "max_visits", "node": node.id, "to": jump, "at": _now()}]}
+            guard = self._failure_guard(node, state) or self._budget_guard(node, state)
+            if guard is not None:
+                return guard
+            data = state.get("data") or {}
+            raw_prev = data.get(node.writes)
+            previous = DebateVerdict.model_validate(raw_prev) if raw_prev else None
+            if previous and previous.debate_id != node.id:
+                previous = None
+            fb = data.get(node.feedback) if node.feedback else None
+            fb_at = str((fb or {}).get("decided_at") or "")
+            rnd, cycle, in_cycle = D.round_info(previous, fb_at)
+            policy, max_rounds = D.policy_of(data)
+            max_rounds = min(max_rounds, node.max_visits or max_rounds)
+            subject = {k: data[k] for k in node.subject if k in data}
+            history = list(previous.rounds) if previous else []
+            active, reserve = D.panel_for(node, data, previous)
+            usage = {"input_tokens": 0, "output_tokens": 0, "cache_read": 0, "cost_usd": 0.0, "calls": 0, "model": ""}
+            critique, judge_skill = self.reg.skills[DEBATE_CRITIQUE_SKILL], self.reg.skills[DEBATE_JUDGE_SKILL]
+
+            def ctx(speaker: str, lens: str, current: list) -> DebateContext:
+                return DebateContext(
+                    debate_id=node.id, question=node.question or "", round=rnd, max_rounds=max_rounds,
+                    speaker=speaker, lens=lens, subject=subject, history=history, current=current,
+                    human_feedback=(fb or {}).get("comment", "") if fb_at else "", reserve=reserve)
+
+            trace: list[dict] = [{"event": "debate_start", "node": node.id, "round": rnd, "cycle": cycle,
+                                  "panel": [p.agent for p in active], "reserve": reserve, "at": _now()}]
+            speeches: list[DebateSpeech] = []
+            try:
+                for p in active:
+                    turn, problems = self._call(self.reg.agents[p.agent], critique, {"context": ctx(p.agent, p.lens, speeches)}, usage)
+                    speeches.append(DebateSpeech(agent=p.agent, lens=p.lens, turn=turn))
+                    trace.append({"event": "debate_turn", "node": node.id, "round": rnd, "agent": self.reg.agents[p.agent].name,
+                                  "agent_id": p.agent, "stance": turn.stance, "points": len(turn.points),
+                                  "blockers": sum(1 for x in turn.points if x.severity == "blocker"),
+                                  "resolved": len(turn.resolved), "rebuttals": len(turn.rebuttals),
+                                  "note": turn.note, "problems": problems, "at": _now()})
+                judgement, problems = self._call(self.reg.agents[node.judge], judge_skill, {"context": ctx("judge", "", speeches)}, usage)
+            except Exception as e:
+                trace.append({"event": "failed", "node": node.id, "skill": "debate", "error": str(e)[:500], "usage": usage, "at": _now()})
+                return {"trace": trace, "failure": {"node": node.id, "error": str(e)[:1000]}, "next": node.id,
+                        "spent": usage["cost_usd"]}
+            record = DebateRoundRecord(round=rnd, cycle=cycle, feedback_at=fb_at, speeches=speeches, judgement=judgement)
+            outcome, reasons = D.apply_policy(judgement, speeches, in_cycle, max_rounds, policy)
+            v = D.verdict(node, previous, record, judgement, outcome, reasons)
+            trace.append({"event": "debate", "node": node.id, "round": rnd, "cycle": cycle, "judge": self.reg.agents[node.judge].name,
+                          "judge_outcome": judgement.outcome, "outcome": outcome, "confidence": judgement.confidence,
+                          "risk": judgement.risk, "unresolved": len(judgement.unresolved), "invite": judgement.invite,
+                          "reasons": reasons, "summary": judgement.summary, "problems": problems, "usage": usage,
+                          "writes": node.writes, "visit": n, "at": _now()})
+            posted = self._post(node, v, data)
+            if posted:
+                trace.append(posted)
+            upd: dict = {"data": {node.writes: v.model_dump(mode="json")}, "visits": {node.id: n}, "trace": trace,
+                         "next": self._route(node, outcome), "spent": usage["cost_usd"]}
+            if node.sets_status:
+                upd["status"] = node.sets_status
+                trace.append({**self._set_status(node.sets_status, data), "node": node.id})
+            return upd
+        return run
+
     def _end_node(self, node: Node):
         def run(state: RunState) -> dict:
             upd: dict = {"outcome": node.outcome or "success", "next": END,
@@ -317,7 +436,8 @@ class GraphBuilder:
     def build(self, checkpointer=None):
         g = StateGraph(RunState)
         for node in self.wf.nodes:
-            make = {"skill": self._skill_node, "gate": self._gate_node, "end": self._end_node}[node.type]
+            make = {"skill": self._skill_node, "gate": self._gate_node, "end": self._end_node,
+                    "debate": self._debate_node}[node.type]
             g.add_node(node.id, make(node))
         g.set_entry_point(self.wf.start)
         targets = {nid: nid for nid in self.nodes} | {END: END}

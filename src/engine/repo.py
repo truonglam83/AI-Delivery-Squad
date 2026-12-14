@@ -44,5 +44,6 @@ def standard_labels(status_labels: dict[str, str]) -> dict[str, str]:
               "testing": "5319e7", "done": "0e8a16"}
     out = {name: colors.get(k, "ededed") for k, name in status_labels.items()}
     out.update({"type: task": "0052cc", "type: bug": "d73a4a", "severity: critical": "b60205", "severity: major": "d93f0b",
-                "severity: minor": "fbca04", "severity: trivial": "fef2c0", "doc-changed": "e99695", "change-request": "c2e0c6"})
+                "severity: minor": "fbca04", "severity: trivial": "fef2c0", "doc-changed": "e99695", "change-request": "c2e0c6",
+                "need: confirm": "d93f0b"})
     return out

@@ -4,7 +4,7 @@
 Biến câu hỏi mở thành danh sách gửi khách dễ trả lời. PM là người gửi.
 
 ## Cách làm
-- **Bước 1.** Lấy mọi `scope.open_questions`, và objection mức blocker ở vòng cuối của `debate_log` nếu chưa đồng thuận. Câu trùng ý thì gộp. `source_question` chép nguyên câu gốc.
+- **Bước 1.** Lấy mọi `scope.open_questions`, và điểm mức blocker trong `debate.unresolved` (hội đồng debate chưa tự chốt được). Câu trùng ý thì gộp. `source_question` chép nguyên câu gốc.
 - **Bước 2.** `context` trích 1 đến 2 câu trong tài liệu làm phát sinh câu hỏi. `options` là 2 đến 3 cách hiểu hợp lý để khách chọn. `blocks` ghi REQ chưa làm được nếu chưa có trả lời.
 - **Bước 3.** Câu chặn REQ must đứng trước. Viết như nói với khách: không dùng tên bảng, API hay mã nội bộ trừ mã REQ.
 

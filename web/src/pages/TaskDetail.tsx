@@ -4,8 +4,10 @@ import { API_MODE, type Issue } from '../api'
 import { useSession } from '../state/session'
 import { useBase, useWs } from '../state/workspace'
 import { ActionButtons, Person, StatusBadge, StepCell, TypeBadge } from '../components/common'
+import { ConfirmPanel } from '../components/ConfirmPanel'
 import { Artifacts, LogPanel, PreviewPanel, Timeline } from '../components/Panels'
 import { WorkflowDiagram } from '../components/WorkflowDiagram'
+import { DebatePanel } from '../components/DebatePanel'
 import { ago, useIssues, useRun, useTick, useWorkflow } from '../state/hooks'
 
 function ReviewerField({ issue, reviewDone }: { issue: Issue; reviewDone: boolean }) {
@@ -43,6 +45,7 @@ export function TaskDetail() {
   const base = useBase()
   useTick(10000)
   const n = Number(useParams().n)
+  const [debate, setDebate] = useState<string>()
   const { run, issue } = useRun(n)
   const wf = useWorkflow('task')
   const { issues } = useIssues()
@@ -51,6 +54,11 @@ export function TaskDetail() {
   const names = Object.fromEntries(project.members.map((m) => [m.login, m.name]))
   const children = issues.filter((b) => b.parent === n)
   const totalTokens = run.steps.reduce((s, x) => s + (x.tokens ?? 0), 0)
+  // Chỉ dừng ở chỗ có label need: confirm; còn lại agent tự chạy tiếp
+  const confirm = run.status === 'waiting' && !!run.confirm
+  // Mặc định mở biên bản của hội đồng vừa gọi người (cổng đang chờ), không thì hội đồng chạy gần nhất
+  const GATE_DEBATE: Record<string, string> = { g_solution_review: 'debate_solution', g3_peer_review: 'debate_code', g4_test_signoff: 'debate_test' }
+  const defaultDebate = (run.currentNode && GATE_DEBATE[run.currentNode]) || run.debates?.[run.debates.length - 1]?.nodeId
 
   return (
     <div className="stack">
@@ -62,7 +70,7 @@ export function TaskDetail() {
         <div className="row gap wrap">
           <TypeBadge t={issue.type} />
           <StatusBadge s={issue.status} />
-          {issue.labels.filter((l) => l.startsWith('needs')).map((l) => <span key={l} className="badge warn">{l}</span>)}
+          {issue.labels.filter((l) => l.startsWith('need')).map((l) => <span key={l} className="badge warn">{l}</span>)}
           <span className="muted small">{issue.milestone}</span>
         </div>
         <h1>
@@ -80,25 +88,36 @@ export function TaskDetail() {
           )}
           <span>Review: lần {issue.reviewRound + 1}/{project.loopLimit}</span>
           <span>Bug: {issue.bugRound}</span>
-          {issue.parent && <span>Bug của <Link to={`${base}/tasks/${issue.parent}`}>#{issue.parent}</Link></span>}
+          {issue.parent && <span>Bug của <Link to={`${base}/tasks/${issue.parent}`}>#{issue.parent}</Link>{issue.prNumber ? ` · MR #${issue.prNumber} link về #${issue.parent}` : ''}</span>}
         </div>
-        <div className="now">
-          <div>
-            <div className="muted small">{run.status === 'running' ? 'Agent đang làm' : run.status === 'waiting' ? 'Cần người' : 'Trạng thái'}</div>
-            <StepCell run={run} />
-            {run.waitingFor && run.status === 'waiting' && <span className="small"> · người cần làm: <Person login={run.waitingFor} /></span>}
+        {!confirm && (
+          <div className="now">
+            <div>
+              <div className="muted small">
+                {run.status === 'running' ? 'Agent đang tự chạy, không cần người' : run.status === 'waiting' ? 'Chờ bấm bắt đầu' : 'Trạng thái'}
+              </div>
+              <StepCell run={run} />
+              {run.waitingFor && run.status === 'waiting' && <span className="small"> · người bấm: <Person login={run.waitingFor} /></span>}
+            </div>
+            <ActionButtons issue={issue} run={run} />
           </div>
-          <ActionButtons issue={issue} run={run} />
-        </div>
+        )}
       </section>
+
+      {confirm && <ConfirmPanel key={`${run.confirm!.gate}-${run.steps.length}`} issue={issue} run={run} />}
 
       <section className="card">
         <div className="card-head">
           <h2>Workflow</h2>
           <span className="muted small">workflows/task.yaml · repo {project.repo} · {totalTokens.toLocaleString('vi-VN')} token đã dùng</span>
         </div>
-        <WorkflowDiagram def={wf} run={run} names={names} />
+        <WorkflowDiagram def={wf} run={run} names={names} selected={debate ?? defaultDebate} onSelect={(id) => {
+          setDebate(id)
+          document.getElementById('debate-minutes')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        }} />
       </section>
+
+      <DebatePanel def={wf} debates={run.debates ?? []} selected={debate ?? defaultDebate} onSelect={setDebate} />
 
       <div className="grid2">
         <section className="card">
@@ -118,10 +137,20 @@ export function TaskDetail() {
           {children.length > 0 && (
             <>
               <h3>Bug con</h3>
+              <p className="muted small">
+                Mỗi bug có MR sửa riêng, link về issue này. Issue chỉ đóng khi mọi bug đã đóng
+                {children.some((b) => b.status !== 'Done') ? ` (còn ${children.filter((b) => b.status !== 'Done').length} bug mở).` : '.'}
+              </p>
               <ul className="plain">
                 {children.map((b) => (
                   <li key={b.number}>
-                    <Link to={`${base}/tasks/${b.number}`}>#{b.number} {b.title}</Link> <StatusBadge s={b.status} /> <span className="muted small">{ago(b.statusChangedAt)}</span>
+                    <Link to={`${base}/tasks/${b.number}`}>#{b.number} {b.title}</Link> <StatusBadge s={b.status} />
+                    {b.prNumber && (
+                      <>
+                        {' '}<a className="small" href={project.webBase ? `${project.webBase}/pull/${b.prNumber}` : undefined} target="_blank" rel="noreferrer">MR #{b.prNumber} ↗</a>
+                      </>
+                    )}
+                    {' '}<span className="muted small">{ago(b.statusChangedAt)}</span>
                   </li>
                 ))}
               </ul>

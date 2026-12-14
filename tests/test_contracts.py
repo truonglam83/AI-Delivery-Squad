@@ -539,3 +539,44 @@ def test_group4_skill_coach_patch_and_regression(tmp_path, monkeypatch):
         RegressionResult(skill_id="s", from_version="1.0.0", to_version="1.1.0", examples=2, better=1, same=0, worse=1)
     with pytest.raises(RuntimeError, match="skill_runner"):
         skill_regression.run({"patch": patch}, WorkerContext())
+
+
+def test_bug_round_opens_new_mr_linked_to_bug_and_parent_and_parent_closes_last():
+    """Bug sau khi task đã merge: MR mới từ branch riêng, link bug và issue gốc; issue gốc chỉ đóng khi mọi bug đã đóng."""
+    from src.contracts.artifacts import (Assignment, BugIssueSet, ImplementationResult, MergeResult, PublishedBug,
+                                         PublishedIssue, PullRequestRef)
+    from src.engine.fake_github import FakeGitHub
+
+    gh = FakeGitHub()
+    ctx = WorkerContext(github=gh)
+    parent, _ = gh.create_issue("[TASK-001] Tính thuế", "x", [])
+    issue = PublishedIssue(task_id="TASK-001", number=parent, url="u", labels=[])
+    assignment = Assignment.model_construct(task_id="TASK-001", developer="an", reviewer="chi", tester="dung")
+    first_pr, _ = gh.open_pr("task/TASK-001-x", "t", "b")
+    old = PullRequestRef(number=first_pr, url="u", head_branch="task/TASK-001-x", created=True)
+    merge = MergeResult(pr_number=first_pr, merge_sha="abc1234", tester="dung")
+    bug_no, _ = gh.create_issue("[BUG-001] Sai bậc thuế", "Bug của #12", [])
+    bugs = BugIssueSet(bugs=[PublishedBug(bug_id="BUG-001", number=bug_no, url="u", parent_issue=parent)])
+
+    def impl(branch):
+        return ImplementationResult.model_construct(task_id="TASK-001", branch=branch, summary="Sửa bậc thuế", message="Dear @chi,\nSửa bug.\nThanks,\nAn",
+                                                    test_command="pytest", fixed_bugs=[bug_no])
+    base = {"issue": issue, "assignment": assignment, "bugs": bugs, "pull_request": old, "merge": merge}
+    # đẩy tiếp lên branch đã merge thì không được
+    with pytest.raises(RuntimeError, match="MR mới"):
+        github_ops.open_pull_request({**base, "implementation": impl("task/TASK-001-x")}, ctx)
+    assert code.bug_fix_on_new_branch(impl("task/TASK-001-x"), base)
+    assert not code.bug_fix_on_new_branch(impl("bug/BUG-001-fix"), base)
+
+    pr = github_ops.open_pull_request({**base, "implementation": impl("bug/BUG-001-fix")}, ctx)
+    assert pr.created and pr.number != first_pr and pr.bug_issues == [bug_no] and pr.parent_issue == parent
+    body = gh.prs[pr.number]["body"]
+    assert f"#{bug_no}" in body and f"Issue gốc: #{parent}" in body and "Closes" not in body
+    assert {n for n, _ in gh.comments} >= {bug_no, parent}  # bug và issue gốc đều có link MR sửa bug
+
+    run = TestRunResult.model_construct(verdict="pass", executions=[])
+    out = github_ops.close_issue({"issue": issue, "test_run": run, "bugs": bugs, "pull_request": pr}, ctx)
+    assert out.closed_bugs == [bug_no]
+    assert gh.issues[bug_no]["state"] == "closed" and gh.issues[parent]["state"] == "closed"
+    closing = [c for n, c in gh.comments if n in (bug_no, parent)]
+    assert any(f"MR #{pr.number}" in c for c in closing)

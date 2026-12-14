@@ -90,6 +90,12 @@ class FakeGitHub:
         self.calls.append(("create_branch", branch, base))
         return new
 
+    def put_file(self, branch, path, content, message):
+        self.files = getattr(self, "files", {})
+        self.files[(branch, path)] = content
+        self.calls.append(("put_file", branch, path))
+        return f"https://github.com/{self.repo}/blob/{branch}/{path}"
+
     def delete_branch(self, branch):
         self.branches.discard(branch)
         self.calls.append(("delete_branch", branch))

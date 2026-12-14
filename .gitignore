@@ -26,3 +26,6 @@ web/dist/
 .runs/
 # Log các lần agent gọi tool qua MCP
 logs/
+
+# Gói bằng chứng JSON sinh ra khi chạy engine
+artifacts/test-evidence/*/evidence.json

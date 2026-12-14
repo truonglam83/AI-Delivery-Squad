@@ -183,6 +183,10 @@ class Workspace:
         rid = self.run_id(n)
         view = self.engine.view(rid)
         r = mapping.run_state(view, self.engine.reg.workflows[view.workflow], n)
+        confirm = mapping.confirm(view, self.engine.data(rid))
+        if confirm:
+            r["confirm"] = confirm
+        r["debates"] = mapping.debates(self.engine.data(rid))
         if rid in self.busy:
             r["status"] = "running"
         if rid in self.errors:
@@ -245,11 +249,11 @@ class Workspace:
         w = v.waiting or {}
         gate = w.get("gate")
         stage = {"g1_requirements": "g1", "g1b_plan": "g1b"}.get(gate, "issues_created" if v.state == "done" else "debate")
-        rounds = sum(1 for t in v.trace if t.get("node") == "pm_critique" and t.get("event") == "skill")
+        rounds = sum(1 for t in v.trace if t.get("node") == "debate_requirements" and t.get("event") == "debate")
         return {"id": rid, "document": row[3], "stage": stage, "debateRound": rounds,
                 "waitingFor": w.get("actor"), "updatedAt": row[5], "state": "running" if rid in self.busy else v.state,
                 "gate": gate, "waitingRole": w.get("role"), "options": w.get("options") or [],
-                "draft": (w.get("draft") or {}).get("text"), "shows": w.get("shows") or [],
+                "draft": (w.get("draft") or {}).get("text"), "shows": w.get("shows") or [], "escalation": w.get("escalation") or [],
                 "spent": round(v.spent, 3), "budget": v.budget, "running": rid in self.busy,
                 "error": self.errors.get(rid),
                 "logs": [t for t in (mapping.run_state(v, self.engine.reg.workflows["project"], 0)["logs"])][-40:]}
@@ -637,9 +641,13 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
             paths.append(str(folder / name))
         label = ", ".join(Path(p).name for p in paths)
         rid = f"project-{uuid.uuid4().hex[:6]}"
-        # chạy tới cổng đầu (H1); chạy nền khi dùng Claude thật
-        w.execute(rid, lambda: w.engine.start("project", {"project": w.project, "source": {"paths": paths}},
-                                             label=label, runner=w.runner, run_id=rid))
+        # Hội đồng agent debate và tự chốt; chỉ dừng khi cần người (H1/H2 escalation). Chạy nền khi dùng Claude thật.
+        # Không cần người thì xong luôn: mở task cho từng issue, task tự chạy.
+        def go():
+            view = w.engine.start("project", {"project": w.project, "source": {"paths": paths}},
+                                  label=label, runner=w.runner, run_id=rid)
+            w.engine.spawn_children(view.run_id)
+        w.execute(rid, go)
         return {"runId": rid}
 
     @app.get("/api/workspaces/{wid}/project-runs/{rid}/data/{key}")

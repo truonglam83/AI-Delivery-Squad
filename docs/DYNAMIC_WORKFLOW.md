@@ -1,0 +1,118 @@
+# Dynamic workflow: agent tự debate, người chỉ chốt khi cần và verify bằng chứng
+
+Bản chốt ngày 14/12/2026. Thay cho cách cũ "agent làm một bước, người duyệt một bước" (H1, H2, H4, H6, H8 luôn chờ người).
+
+## 1. Mục tiêu
+
+Cách cũ chậm vì mỗi bước đều chờ người review. Cách mới **trao quyền cho agent**:
+
+1. **Người bấm một lần** (PM tải tài liệu và bấm chạy flow dự án).
+2. **Các agent tự debate** với nhau để phân tích và chốt từng kết quả quan trọng: yêu cầu, kế hoạch, hướng xử lý, code, kết quả test.
+3. **Người chỉ nhúng tay khi cần**: debate không tự chốt được (hết vòng, rủi ro cao, còn agent phản đối, độ tin cậy thấp), hoặc bằng chứng cuối task còn thiếu.
+4. **Người verify bằng chứng**: mỗi task kết thúc bằng một gói bằng chứng (ảnh, JSON, file test case pass, link MR và commit) post lên issue.
+
+## 2. Hội đồng debate (node `type: debate`)
+
+```
+            ┌──────────── vòng N ────────────┐
+subject ──▶ │ thành viên 1 nói (theo lens)    │
+            │ thành viên 2 nói (thấy lượt 1)  │──▶ trọng tài độc lập ──▶ luật dự án ──▶ consensus / revise / escalate
+            │ ...  người đề xuất bảo vệ       │       (moderator)        (AutonomyPolicy)
+            └─────────────────────────────────┘
+```
+
+- **Thành viên** nói lần lượt bằng skill `debate-critique`, mỗi người một góc nhìn (`lens`). Người đề xuất ngồi cuối để bảo vệ: nhận điểm đúng, bác điểm sai có lý do.
+- **Trọng tài** là agent riêng `moderator` (skill `debate-judge`, model verifier, chỉ đọc, không ngồi trong hội đồng). Trọng tài kết luận, chấm `confidence` và `risk`, khuyến nghị `approve` hay `change_request` cho cổng sau.
+- **Hội đồng thay đổi theo dữ liệu** (dynamic):
+  - `when`: thành viên chỉ vào khi điều kiện đúng. Ví dụ Review Agent soi bảo mật chỉ vào debate hướng xử lý khi `solution.impact = high`; Dev và QA Designer chỉ vào debate kết quả test khi có case fail.
+  - `reserve`: thành viên dự bị, chỉ vào vòng sau khi trọng tài mời (`invite`). Ví dụ QA Designer ở debate code review.
+- **Kết quả** ghi vào state kiểu `DebateVerdict` (toàn bộ các vòng, ai nói gì, điểm còn mở, lý do gọi người) và post lên issue hoặc MR.
+  - `consensus`: tự đi tiếp, cổng sau tự qua.
+  - `revise`: quay lại người đề xuất sửa (agent tự sửa, không cần người), rồi debate vòng mới.
+  - `escalate`: tới cổng người, kèm lý do.
+
+## 3. Luật cứng: khi nào gọi người (`ProjectConfig.autonomy`)
+
+Engine áp luật này lên kết luận của trọng tài (LLM không tự quyết hết):
+
+| Luật | Mặc định | Ý nghĩa |
+|---|---|---|
+| `debate_max_rounds` | 3 | Hết số vòng mà còn điểm chặn thì gọi người |
+| `min_confidence` | 0.7 | Trọng tài đồng thuận nhưng tin cậy thấp hơn thì gọi người |
+| `escalate_risk` | `[high]` | Rủi ro ở mức này (tiền, bảo mật, dữ liệu, migration) luôn cần người |
+| `escalate_on_dissent` | true | Còn agent phản đối ở vòng cuối thì gọi người |
+| `always_human` | `[]` | Cổng luôn cần người, ví dụ `[g3_peer_review]` nếu muốn người duyệt mọi merge |
+| `manual_task_start` | false | true thì dev phải bấm Run (H3) như cũ |
+| `manual_test_start` | false | true thì tester phải bấm Run (H7) như cũ |
+
+Khi người góp ý ở cổng (Change request), debate mở **lượt mới**: hội đồng nghe góp ý (`human_feedback`) và đếm lại số vòng.
+
+## 4. Flow mới
+
+### Dự án
+
+| # | Bước | Ai | Người? |
+|---|---|---|---|
+| 1 | PM tải tài liệu, bấm chạy | PM | **Có, một lần** |
+| 2 | Đọc tài liệu, phân tích phạm vi, BR, viết story | W1, A1, A2 | |
+| 3 | **Hội đồng yêu cầu**: PM (phạm vi), QA (test được), Tech Lead (khả thi), BA bảo vệ | debate | |
+| 4 | Gộp bộ yêu cầu | A1 | |
+| 5 | H1 (escalation) | PM | Chỉ khi hội đồng gọi |
+| 6 | Data dictionary, thiết kế, data model, API, chia task | A2, A3 | |
+| 7 | **Hội đồng kế hoạch**: Dev (khả thi), PM (phạm vi), QA (test được), Review bảo mật dự bị, Tech Lead bảo vệ | debate | |
+| 8 | H2 (escalation) | Lead | Chỉ khi hội đồng gọi |
+| 9 | Lập release, tạo issue, chia việc; mở task và **task tự chạy** | A1, W2, W3 | |
+
+### Task
+
+| # | Bước | Ai | Người? |
+|---|---|---|---|
+| 1 | Test case dạng spec | A4 | |
+| 2 | Đề xuất hướng xử lý | A5 | |
+| 3 | **Hội đồng hướng xử lý**: Tech Lead, QA, Review (khi impact cao), Solution bảo vệ | debate | |
+| 4 | H4 (escalation) | Lead | Chỉ khi hội đồng gọi |
+| 5 | Case hồi quy, viết test trước, code, self-review, soát bảo mật và chất lượng test, AI review | A4, A6, A7, A8 | |
+| 6 | Mở MR | W2 | |
+| 7 | **Hội đồng code review**: Tech Lead, Review, QA dự bị, Dev bảo vệ; revise thì Dev Agent tự sửa và push lên cùng MR | debate | |
+| 8 | H6 (escalation) | Reviewer | Chỉ khi hội đồng gọi |
+| 9 | Merge, QA Runner tự chạy test case, kiểm lại bug | W2, A9 | |
+| 10 | **Hội đồng kết quả test**: QA Runner; có case fail thì thêm Dev và QA Designer cãi lỗi ở code hay ở test case | debate | |
+| 11 | H8 (escalation): đồng thuận "bug thật" thì tự log bug và quay vòng sửa. Mỗi vòng bug sửa ở branch mới `bug/<BUG-ID>-…` và mở **MR mới**, MR link tới bug và issue gốc | Tester | Chỉ khi hội đồng gọi |
+| 12 | Xuất xlsx test case, **gói evidence và đẩy lên git** (branch `evidence/<TASK-ID>`), gửi link vào issue | W4 | |
+| 13 | H10: **Lead review evidence** trên git rồi approve thì mới Done (đầu ra cuối luôn là người); thiếu thì chạy lại test | Lead | Luôn luôn |
+| 14 | Đóng issue (tool vẫn kiểm test pass). Bug đã test lại pass đóng trước, **issue gốc chỉ đóng khi mọi bug đã đóng** | W2 | |
+
+H9 (vòng sửa quá giới hạn) giữ nguyên: luôn là người quyết.
+
+## 5. Gói bằng chứng (`EvidencePack`, skill `build-evidence-pack`)
+
+Post lên issue và lưu `artifacts/test-evidence/<TASK>/evidence.json`:
+
+- **Source**: link MR, branch, commit, merge SHA, file đã đổi.
+- **Test tự động**: lệnh chạy, pass hay không, test mới, bảng AC → test chứng minh.
+- **Test case**: số pass/tổng, file xlsx (cột Evidence nhúng ảnh), link từng ảnh.
+- **Debate**: kết luận từng hội đồng (số vòng, tin cậy, rủi ro, tóm tắt).
+- **JSON đầy đủ**: mọi output của các bước để đối chiếu.
+- `missing`: thiếu gì (MR, test chưa pass, AC chưa có bằng chứng, case không có ảnh, chưa có xlsx). Có thiếu thì cổng `g_evidence` gọi tester.
+
+## 6. Code
+
+| Ở đâu | Là gì |
+|---|---|
+| `src/contracts/artifacts.py` | `AutonomyPolicy`, `DebateContext`, `DebateTurn`, `DebateJudgement`, `DebateVerdict`, `EvidencePack` |
+| `src/registry/specs.py` | node `type: debate` (`subject`, `question`, `panel`, `judge`, `feedback`), cổng `mode: escalation` (`debate`) |
+| `src/registry/validator.py` | kiểm hội đồng: agent có skill debate, trọng tài không ngồi panel và chỉ đọc, route phủ đủ outcome, subject có sẵn trên mọi đường |
+| `src/engine/debate.py` | chọn hội đồng theo dữ liệu, đếm vòng và lượt, áp luật dự án |
+| `src/engine/graph.py` | chạy node debate, cổng escalation tự qua khi đồng thuận |
+| `skills/debate-critique`, `skills/debate-judge`, `agents/moderator.yaml` | thành viên và trọng tài |
+| `skills/build-evidence-pack`, `src/workers/evidence.py` | gói bằng chứng |
+
+## 7. Đề xuất làm tiếp
+
+1. **Chạy task song song.** Task giờ tự chạy ngay sau flow dự án nhưng engine đang chạy lần lượt trong một luồng. Nên có hàng đợi (worker pool, giới hạn N task cùng lúc theo ngân sách) để đúng tinh thần "đội agent làm song song".
+2. **Hộp thư "cần người chốt"** trên Workspace: một trang gom mọi cổng escalation và gói bằng chứng thiếu, sắp theo rủi ro, mỗi dòng có lý do gọi người. Người không phải vào từng task.
+3. **Ngân sách theo debate.** Mỗi vòng debate tốn 3 đến 5 lần gọi LLM. Nên đặt trần chi phí riêng cho debate và dùng model rẻ cho thành viên, model mạnh cho trọng tài; task nhỏ (1 đến 2 điểm) có thể dùng hội đồng 2 người.
+4. **Học từ người chốt.** Mỗi lần người sửa kết luận của hội đồng là dữ liệu tốt cho A10 Skill Coach: đưa các ca này vào bộ ví dụ hồi quy để chỉnh skill và ngưỡng `min_confidence`.
+5. **Verify bằng chứng bằng máy trước.** Thêm check tự động cho ảnh (ảnh có thật, đúng màn hình, có khung khoanh) và so `evidence.json` với GitHub (commit có trong `develop`, CI xanh) trước khi người xem.
+6. **Mở rộng `always_human` theo nhãn**, ví dụ issue có nhãn `security` hoặc đụng migration thì luôn cần người ở H6, thay vì bật cho mọi task.
+7. **Chạy thử với Claude thật** trên một repo mẫu để chỉnh câu chữ của hội đồng và ngưỡng `min_confidence`; giai đoạn đầu có thể đặt `always_human: [g3_peer_review]`. (Bản demo trong trình duyệt đã chạy flow mới: debate, cổng tự qua, gói bằng chứng.)

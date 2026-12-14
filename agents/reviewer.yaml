@@ -6,5 +6,5 @@ model: verifier
 access: read
 temperature: 0.1
 triggered_by: system
-skills: [review-pull-request, review-security, review-test-quality, draft-gate-review]
+skills: [review-pull-request, review-security, review-test-quality, draft-gate-review, debate-critique]
 tools_allowed: [github.read_pr, repo.read]

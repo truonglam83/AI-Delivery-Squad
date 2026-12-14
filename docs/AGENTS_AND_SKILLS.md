@@ -2,27 +2,28 @@
 
 File này sinh tự động từ `agents/`, `skills/`, `workflows/` bằng `python -m src.registry catalog > docs/AGENTS_AND_SKILLS.md`. Sửa YAML rồi chạy lại, không sửa tay.
 
-Tổng: 15 agent, 50 skill, 5 workflow.
+Tổng: 16 agent, 52 skill, 5 workflow.
 
 ## Bảng agent
 
 | Mã | Agent | Model | Quyền | Skill |
 |---|---|---|---|---|
-| A1 | PM Agent (`pm`) | Suy luận | Đọc | [analyze-scope](#analyze-scope), [draft-client-questions](#draft-client-questions), [critique-requirements](#critique-requirements), [consolidate-requirements](#consolidate-requirements), [plan-release](#plan-release), [compare-versions](#compare-versions) |
-| A2 | BA Agent (`ba`) | Suy luận | Đọc | [extract-business-rules](#extract-business-rules), [write-user-stories](#write-user-stories), [build-data-dictionary](#build-data-dictionary), [revise-user-stories](#revise-user-stories), [update-requirements](#update-requirements) |
-| A3 | Tech Lead Agent (`tech_lead`) | Suy luận | Đọc | [design-solution](#design-solution), [design-data-model](#design-data-model), [design-api-contract](#design-api-contract), [breakdown-tasks](#breakdown-tasks), [update-design](#update-design) |
-| A4 | QA Designer Agent (`qa_designer`) | Thực thi | Đọc | [design-test-cases](#design-test-cases), [design-regression-cases](#design-regression-cases), [update-test-cases](#update-test-cases) |
-| A5 | A5 Solution Agent (`solution`) | Suy luận | Đọc | [propose-solution](#propose-solution), [analyze-root-cause](#analyze-root-cause), [assess-version-impact](#assess-version-impact) |
+| A1 | PM Agent (`pm`) | Suy luận | Đọc | [analyze-scope](#analyze-scope), [draft-client-questions](#draft-client-questions), [consolidate-requirements](#consolidate-requirements), [plan-release](#plan-release), [compare-versions](#compare-versions), [debate-critique](#debate-critique) |
+| A2 | BA Agent (`ba`) | Suy luận | Đọc | [extract-business-rules](#extract-business-rules), [write-user-stories](#write-user-stories), [build-data-dictionary](#build-data-dictionary), [revise-user-stories](#revise-user-stories), [update-requirements](#update-requirements), [debate-critique](#debate-critique) |
+| A3 | Tech Lead Agent (`tech_lead`) | Suy luận | Đọc | [design-solution](#design-solution), [design-data-model](#design-data-model), [design-api-contract](#design-api-contract), [breakdown-tasks](#breakdown-tasks), [update-design](#update-design), [debate-critique](#debate-critique) |
+| A4 | QA Designer Agent (`qa_designer`) | Thực thi | Đọc | [design-test-cases](#design-test-cases), [design-regression-cases](#design-regression-cases), [update-test-cases](#update-test-cases), [debate-critique](#debate-critique) |
+| A5 | A5 Solution Agent (`solution`) | Suy luận | Đọc | [propose-solution](#propose-solution), [analyze-root-cause](#analyze-root-cause), [assess-version-impact](#assess-version-impact), [debate-critique](#debate-critique) |
 | A6 | Test Writer Agent (`test_writer`) | Thực thi | Ghi | [write-tests](#write-tests), [write-bug-repro-test](#write-bug-repro-test), [write-e2e-tests](#write-e2e-tests) |
-| A7 | Dev Agent (`dev`) | Thực thi | Ghi | [implement-task](#implement-task), [write-migration](#write-migration), [self-review](#self-review), [update-implementation](#update-implementation) |
-| A8 | Review Agent (`reviewer`) | Verifier (khác họ) | Đọc | [review-pull-request](#review-pull-request), [review-security](#review-security), [review-test-quality](#review-test-quality), [draft-gate-review](#draft-gate-review) |
-| A9 | QA Runner Agent (`qa_runner`) | Verifier (khác họ) | Đọc | [execute-tests](#execute-tests), [draft-bug-report](#draft-bug-report), [verify-bug-fix](#verify-bug-fix) |
+| A7 | Dev Agent (`dev`) | Thực thi | Ghi | [implement-task](#implement-task), [write-migration](#write-migration), [self-review](#self-review), [update-implementation](#update-implementation), [debate-critique](#debate-critique) |
+| A8 | Review Agent (`reviewer`) | Verifier (khác họ) | Đọc | [review-pull-request](#review-pull-request), [review-security](#review-security), [review-test-quality](#review-test-quality), [draft-gate-review](#draft-gate-review), [debate-critique](#debate-critique) |
+| A9 | QA Runner Agent (`qa_runner`) | Verifier (khác họ) | Đọc | [execute-tests](#execute-tests), [draft-bug-report](#draft-bug-report), [verify-bug-fix](#verify-bug-fix), [debate-critique](#debate-critique) |
 | A10 | A10 Skill Coach (`skill_coach`) | Suy luận | Đọc | [analyze-run-feedback](#analyze-run-feedback), [propose-skill-patch](#propose-skill-patch) |
 | W1 | W1 Ingestor (`ingestor`) | Không dùng LLM | Đọc | [ingest-documents](#ingest-documents), [diff-documents](#diff-documents) |
 | W2 | W2 GitHub Sync (`github_sync`) | Không dùng LLM | Ghi | [publish-issues](#publish-issues), [open-pull-request](#open-pull-request), [merge-pull-request](#merge-pull-request), [publish-bugs](#publish-bugs), [close-issue](#close-issue), [flag-affected-issues](#flag-affected-issues) |
 | W3 | W3 Assigner (`assigner`) | Không dùng LLM | Ghi | [assign-work](#assign-work), [rebalance-load](#rebalance-load) |
-| W4 | W4 Test Report (`test_reporter`) | Không dùng LLM | Ghi | [export-test-report](#export-test-report) |
+| W4 | W4 Test Report (`test_reporter`) | Không dùng LLM | Ghi | [export-test-report](#export-test-report), [build-evidence-pack](#build-evidence-pack) |
 | W5 | W5 Skill Regression (`skill_regression`) | Không dùng LLM | Đọc | [run-skill-regression](#run-skill-regression) |
+|  | Debate Moderator (`moderator`) | Verifier (khác họ) | Đọc | [debate-judge](#debate-judge) |
 
 ## A1 PM Agent
 
@@ -62,13 +63,13 @@ PM đọc tài liệu, chốt mục tiêu, danh sách yêu cầu in-scope có ư
 
 ### draft-client-questions
 
-**Soạn câu hỏi gửi khách** · v1.0.0 · LLM
+**Soạn câu hỏi gửi khách** · v2.0.0 · LLM
 
 PM gom câu hỏi mở của phạm vi và điểm còn bất đồng sau debate thành danh sách câu hỏi gửi khách, mỗi câu có bối cảnh, phương án gợi ý và REQ bị chặn.
 
 **Mục tiêu:** Biến câu hỏi mở thành danh sách gửi khách dễ trả lời. PM là người gửi.
 
-- **Đầu vào:** `scope` (ScopeAnalysis), `documents` (DocumentBundle), `debate_log` (DebateLog, không bắt buộc)
+- **Đầu vào:** `scope` (ScopeAnalysis), `documents` (DocumentBundle), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `ClientQuestionList`: Danh sách câu hỏi Q-xx
 - **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
 - **Các bước:**
@@ -83,40 +84,15 @@ PM gom câu hỏi mở của phạm vi và điểm còn bất đồng sau debate
     - Không tự gửi khách. PM gửi.
     - Không tự chọn đáp án thay khách.
 
-### critique-requirements
-
-**Phản biện yêu cầu (một vòng debate)** · v1.0.0 · LLM
-
-PM phản biện backlog của BA so với phạm vi và tài liệu, ghi một vòng debate và kết luận đã đồng thuận hay chưa.
-
-**Mục tiêu:** Là người giữ phạm vi, PM tìm chỗ backlog lệch khỏi mục tiêu, thừa hoặc thiếu, trước khi đưa cho người duyệt. Mỗi lần chạy là đúng một vòng. Workflow giới hạn tối đa 3 vòng, sau đó chuyển phần còn bất đồng cho người quyết.
-
-- **Đầu vào:** `scope` (ScopeAnalysis), `backlog` (StoryBacklog), `debate_log` (DebateLog, không bắt buộc)
-- **Đầu ra:** `DebateLog`: Toàn bộ log debate với vòng mới ở cuối
-- **Dùng ở:** `project#pm_critique`
-- **Các bước:**
-    1. Đọc rebuttals của BA cho các objection vòng trước, chấp nhận hoặc giữ ý kiến
-    2. Soi backlog theo 4 hướng phạm vi, giá trị, mâu thuẫn, khả năng kiểm thử
-    3. Ghi objection mới kèm đề xuất sửa và mức độ
-    4. Kết luận consensus, nối vòng mới vào log
-- **Check:**
-    - `SK-CRIT-01` (schema, blocker): Output là DebateLog hợp lệ, vòng đánh số liên tục, không consensus khi còn blocker
-    - `SK-CRIT-02` (llm, blocker): Giữ nguyên các vòng cũ, chỉ nối thêm đúng một vòng
-    - `SK-CRIT-03` (llm, major): Mỗi objection chỉ đúng target_id và có proposal làm được
-- **Không được làm:**
-    - Không tự sửa backlog, chỉ phản biện.
-    - Không xoá hay viết lại vòng cũ.
-    - Không đặt consensus=true để thoát vòng khi còn vấn đề lớn.
-
 ### consolidate-requirements
 
 **Chốt bộ yêu cầu** · v1.0.0 · LLM
 
-PM gộp phạm vi, backlog và kết quả debate thành bộ yêu cầu để người duyệt ở cổng G1.
+PM gộp phạm vi, backlog và kết quả debate thành bộ yêu cầu. Cổng G1 tự qua khi debate đồng thuận, chỉ cần người chốt khi leo thang.
 
 **Mục tiêu:** Tạo đúng một gói để người PM hoặc BA thật duyệt ở cổng G1. Gói phải cho biết ngay cần quyết gì.
 
-- **Đầu vào:** `scope` (ScopeAnalysis), `backlog` (StoryBacklog), `debate_log` (DebateLog)
+- **Đầu vào:** `scope` (ScopeAnalysis), `backlog` (StoryBacklog), `debate` (DebateVerdict)
 - **Đầu ra:** `RequirementsPackage`: Bộ yêu cầu chờ duyệt
 - **Dùng ở:** `project#consolidate`
 - **Các bước:**
@@ -162,7 +138,7 @@ PM map từng đoạn đổi của tài liệu về REQ, tìm story, AC, task v�
 
 **Mục tiêu:** Lập change request khi khách gửi tài liệu mới, để PM hoặc BA quyết ở H1 trước khi đụng tới task.
 
-- **Đầu vào:** `diff` (DocumentDiff), `requirements` (RequirementsPackage), `tasks` (TaskPlan), `issues` (IssueSet), `pm_feedback` (GateDecision, không bắt buộc)
+- **Đầu vào:** `diff` (DocumentDiff), `requirements` (RequirementsPackage), `tasks` (TaskPlan), `issues` (IssueSet), `pm_feedback` (GateDecision, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `ChangeRequest`: REQ đổi, issue bị ảnh hưởng, ước lượng làm lại
 - **Dùng ở:** `change_request#compare`
 - **Các bước:**
@@ -177,6 +153,32 @@ PM map từng đoạn đổi của tài liệu về REQ, tìm story, AC, task v�
 - **Không được làm:**
     - Không sửa baseline. H1 quyết.
     - Không mở lại issue đã Done.
+
+### debate-critique
+
+**Phản biện trong hội đồng debate** · v1.0.0 · LLM
+
+Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc kết quả đang được debate theo góc nhìn (lens) của mình, nêu điểm phản biện có bằng chứng, xác nhận điểm vòng trước đã được xử lý, hoặc bác điểm của người khác có lý do. Người đề xuất cũng dùng skill này để bảo vệ đề xuất của mình.
+
+**Mục tiêu:** Hệ thống tự động: sau khi người bấm chạy, các agent tự tranh luận để ra kết quả tốt nhất, người chỉ chốt khi thật sự cần. Bạn là **một thành viên hội đồng**. Bạn nhìn kết quả đang debate (`context.subject`) qua **góc nhìn riêng** (`context.lens`), ví dụ phạm vi nghiệp vụ, tính khả thi, khả năng test, bảo mật. Người đề xuất cũng ngồi trong hội đồng để bảo vệ đề xuất: khi đó lens của bạn là "bảo vệ đề xuất", việc chính là bác điểm sai bằng rebuttal và nhận điểm đúng.
+
+- **Đầu vào:** `context` (DebateContext)
+- **Đầu ra:** `DebateTurn`: Quan điểm (agree/object), điểm phản biện, điểm đã xử lý, rebuttal
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
+- **Các bước:**
+    1. Đọc câu hỏi, góc nhìn của mình và toàn bộ subject; đọc phán quyết vòng trước và các lượt đã nói trong vòng này
+    2. Với mỗi điểm còn mở của vòng trước: nếu subject đã sửa thì ghi id vào resolved, nếu chưa thì nêu lại
+    3. Nêu điểm mới chỉ trong góc nhìn của mình, mỗi điểm có target, claim, evidence trích từ subject, severity, suggestion
+    4. Điểm của người khác mà mình thấy sai thì bác bằng rebuttal có lý do; không lặp lại điểm người khác đã nêu
+    5. Chọn stance: còn điểm blocker thì object, không thì agree; viết note một hai câu
+- **Check:**
+    - `SK-DEB-01` (schema, blocker): Output là DebateTurn; agree thì không có blocker; object thì có point hoặc rebuttal
+    - `SK-DEB-02` (script, blocker): Id điểm đúng vòng hiện tại, không trùng; resolved và rebuttal chỉ trỏ tới điểm có thật
+    - `SK-DEB-03` (llm, major): Mỗi điểm nằm trong góc nhìn của người nói và evidence trích được từ subject
+- **Không được làm:**
+    - Không nêu điểm ngoài góc nhìn của mình hoặc không có trong subject.
+    - Không tự sửa subject. Người đề xuất sửa sau khi trọng tài kết luận.
+    - Không `agree` khi còn điểm blocker; không `object` chỉ vì điểm minor.
 
 ## A2 BA Agent
 
@@ -263,11 +265,11 @@ BA liệt kê thực thể và trường dữ liệu khách nhắc tới trong s
 
 **Sửa backlog theo phản biện** · v1.0.0 · LLM
 
-BA sửa backlog theo objection của PM hoặc góp ý của người duyệt G1, bác bỏ có lý do những điểm không đồng ý.
+BA sửa backlog theo điểm còn mở của hội đồng debate yêu cầu hoặc góp ý của người chốt G1, bác bỏ có lý do những điểm không đồng ý.
 
 **Mục tiêu:** Đưa backlog về trạng thái PM chấp nhận được, nhưng BA vẫn có quyền bác bỏ nếu có lý do nghiệp vụ. Góp ý của người thật ở cổng G1 thì luôn phải làm theo.
 
-- **Đầu vào:** `scope` (ScopeAnalysis), `backlog` (StoryBacklog), `debate_log` (DebateLog), `human_feedback` (GateDecision, không bắt buộc)
+- **Đầu vào:** `scope` (ScopeAnalysis), `backlog` (StoryBacklog), `debate` (DebateVerdict), `human_feedback` (GateDecision, không bắt buộc)
 - **Đầu ra:** `StoryBacklog`: Backlog đã sửa, kèm rebuttals
 - **Dùng ở:** `project#ba_revise`
 - **Các bước:**
@@ -307,6 +309,32 @@ Sau khi H1 duyệt change request, BA sửa story, AC, quy tắc theo tài liệ
 - **Không được làm:**
     - Không sửa story không liên quan tới change request.
     - Không đổi mã story hay AC đang có.
+
+### debate-critique
+
+**Phản biện trong hội đồng debate** · v1.0.0 · LLM
+
+Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc kết quả đang được debate theo góc nhìn (lens) của mình, nêu điểm phản biện có bằng chứng, xác nhận điểm vòng trước đã được xử lý, hoặc bác điểm của người khác có lý do. Người đề xuất cũng dùng skill này để bảo vệ đề xuất của mình.
+
+**Mục tiêu:** Hệ thống tự động: sau khi người bấm chạy, các agent tự tranh luận để ra kết quả tốt nhất, người chỉ chốt khi thật sự cần. Bạn là **một thành viên hội đồng**. Bạn nhìn kết quả đang debate (`context.subject`) qua **góc nhìn riêng** (`context.lens`), ví dụ phạm vi nghiệp vụ, tính khả thi, khả năng test, bảo mật. Người đề xuất cũng ngồi trong hội đồng để bảo vệ đề xuất: khi đó lens của bạn là "bảo vệ đề xuất", việc chính là bác điểm sai bằng rebuttal và nhận điểm đúng.
+
+- **Đầu vào:** `context` (DebateContext)
+- **Đầu ra:** `DebateTurn`: Quan điểm (agree/object), điểm phản biện, điểm đã xử lý, rebuttal
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
+- **Các bước:**
+    1. Đọc câu hỏi, góc nhìn của mình và toàn bộ subject; đọc phán quyết vòng trước và các lượt đã nói trong vòng này
+    2. Với mỗi điểm còn mở của vòng trước: nếu subject đã sửa thì ghi id vào resolved, nếu chưa thì nêu lại
+    3. Nêu điểm mới chỉ trong góc nhìn của mình, mỗi điểm có target, claim, evidence trích từ subject, severity, suggestion
+    4. Điểm của người khác mà mình thấy sai thì bác bằng rebuttal có lý do; không lặp lại điểm người khác đã nêu
+    5. Chọn stance: còn điểm blocker thì object, không thì agree; viết note một hai câu
+- **Check:**
+    - `SK-DEB-01` (schema, blocker): Output là DebateTurn; agree thì không có blocker; object thì có point hoặc rebuttal
+    - `SK-DEB-02` (script, blocker): Id điểm đúng vòng hiện tại, không trùng; resolved và rebuttal chỉ trỏ tới điểm có thật
+    - `SK-DEB-03` (llm, major): Mỗi điểm nằm trong góc nhìn của người nói và evidence trích được từ subject
+- **Không được làm:**
+    - Không nêu điểm ngoài góc nhìn của mình hoặc không có trong subject.
+    - Không tự sửa subject. Người đề xuất sửa sau khi trọng tài kết luận.
+    - Không `agree` khi còn điểm blocker; không `object` chỉ vì điểm minor.
 
 ## A3 Tech Lead Agent
 
@@ -394,7 +422,7 @@ Tech Lead chia bộ yêu cầu và thiết kế thành task nhỏ có ước lư
 
 **Mục tiêu:** Mỗi task là một PR: một dev làm trong 1 đến 3 ngày, review được trong một lần đọc, test được bằng AC của nó.
 
-- **Đầu vào:** `requirements` (RequirementsPackage), `spec` (TechSpec), `lead_feedback` (GateDecision, không bắt buộc)
+- **Đầu vào:** `requirements` (RequirementsPackage), `spec` (TechSpec), `lead_feedback` (GateDecision, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `TaskPlan`: Danh sách task
 - **Dùng ở:** `project#breakdown`
 - **Các bước:**
@@ -434,6 +462,32 @@ Tech Lead sửa thiết kế bị chạm khi yêu cầu đổi, và quyết từ
     - Không mở lại task đã Done.
     - Không chia task theo FE và BE.
 
+### debate-critique
+
+**Phản biện trong hội đồng debate** · v1.0.0 · LLM
+
+Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc kết quả đang được debate theo góc nhìn (lens) của mình, nêu điểm phản biện có bằng chứng, xác nhận điểm vòng trước đã được xử lý, hoặc bác điểm của người khác có lý do. Người đề xuất cũng dùng skill này để bảo vệ đề xuất của mình.
+
+**Mục tiêu:** Hệ thống tự động: sau khi người bấm chạy, các agent tự tranh luận để ra kết quả tốt nhất, người chỉ chốt khi thật sự cần. Bạn là **một thành viên hội đồng**. Bạn nhìn kết quả đang debate (`context.subject`) qua **góc nhìn riêng** (`context.lens`), ví dụ phạm vi nghiệp vụ, tính khả thi, khả năng test, bảo mật. Người đề xuất cũng ngồi trong hội đồng để bảo vệ đề xuất: khi đó lens của bạn là "bảo vệ đề xuất", việc chính là bác điểm sai bằng rebuttal và nhận điểm đúng.
+
+- **Đầu vào:** `context` (DebateContext)
+- **Đầu ra:** `DebateTurn`: Quan điểm (agree/object), điểm phản biện, điểm đã xử lý, rebuttal
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
+- **Các bước:**
+    1. Đọc câu hỏi, góc nhìn của mình và toàn bộ subject; đọc phán quyết vòng trước và các lượt đã nói trong vòng này
+    2. Với mỗi điểm còn mở của vòng trước: nếu subject đã sửa thì ghi id vào resolved, nếu chưa thì nêu lại
+    3. Nêu điểm mới chỉ trong góc nhìn của mình, mỗi điểm có target, claim, evidence trích từ subject, severity, suggestion
+    4. Điểm của người khác mà mình thấy sai thì bác bằng rebuttal có lý do; không lặp lại điểm người khác đã nêu
+    5. Chọn stance: còn điểm blocker thì object, không thì agree; viết note một hai câu
+- **Check:**
+    - `SK-DEB-01` (schema, blocker): Output là DebateTurn; agree thì không có blocker; object thì có point hoặc rebuttal
+    - `SK-DEB-02` (script, blocker): Id điểm đúng vòng hiện tại, không trùng; resolved và rebuttal chỉ trỏ tới điểm có thật
+    - `SK-DEB-03` (llm, major): Mỗi điểm nằm trong góc nhìn của người nói và evidence trích được từ subject
+- **Không được làm:**
+    - Không nêu điểm ngoài góc nhìn của mình hoặc không có trong subject.
+    - Không tự sửa subject. Người đề xuất sửa sau khi trọng tài kết luận.
+    - Không `agree` khi còn điểm blocker; không `object` chỉ vì điểm minor.
+
 ## A4 QA Designer Agent
 
 QA engineer chuyên thiết kế test theo BVA và negative testing, viết case ai đọc cũng chạy được.
@@ -470,13 +524,13 @@ QA Designer viết test case cho một task, phủ mọi AC bằng happy, bounda
 
 **Thêm case hồi quy cho phần code cũ bị đụng** · v1.0.0 · LLM
 
-Sau khi Lead duyệt hướng xử lý, thêm case regression cho tính năng khác dùng chung file hoặc module mà task sẽ sửa.
+Sau khi hướng xử lý được chốt (hội đồng debate đồng thuận hoặc Lead chốt ở H4), thêm case regression cho tính năng khác dùng chung file hoặc module mà task sẽ sửa.
 
-**Mục tiêu:** Bảo vệ tính năng cũ khi task sửa code dùng chung. Chạy sau H4, trước khi A6 viết test.
+**Mục tiêu:** Bảo vệ tính năng cũ khi task sửa code dùng chung. Chạy sau khi hướng xử lý được chốt (debate solution đồng thuận hoặc H4), trước khi A6 viết test.
 
 - **Đầu vào:** `task` (Task), `solution` (SolutionProposal), `test_suite` (TestSuite), `spec` (TechSpec)
 - **Đầu ra:** `TestSuite`: Bộ test cũ cộng case regression
-- **Điều kiện:** H4 Approve
+- **Điều kiện:** Hướng xử lý đã chốt (debate đồng thuận hoặc H4 Approve)
 - **Dùng ở:** `task#design_regression`
 - **Các bước:**
     1. Đọc danh sách file sửa trong hướng xử lý, đối chiếu thành phần dùng chung trong TechSpec
@@ -504,7 +558,7 @@ Khi tài liệu đổi làm AC của task thay đổi, sửa bộ test case: AC 
 - **Các bước:**
     1. Lọc story và AC đổi thuộc task
     2. AC bỏ: bỏ case; AC sửa: sửa case; AC mới: thêm case kèm biên và negative
-    3. Ghi danh sách thêm, sửa, bỏ để H4 thấy
+    3. Ghi danh sách thêm, sửa, bỏ để hội đồng debate hướng xử lý (và H4 khi leo thang) thấy
 - **Check:**
     - `SK-UTC-01` (schema, blocker): TestSuiteUpdate hợp lệ, danh sách khớp suite
     - `SK-UTC-02` (script, blocker): Mọi AC mới hoặc sửa có case; không sửa case của AC không đổi
@@ -512,9 +566,35 @@ Khi tài liệu đổi làm AC của task thay đổi, sửa bộ test case: AC 
     - Không sửa case của AC không đổi.
     - Không tự đổi AC.
 
+### debate-critique
+
+**Phản biện trong hội đồng debate** · v1.0.0 · LLM
+
+Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc kết quả đang được debate theo góc nhìn (lens) của mình, nêu điểm phản biện có bằng chứng, xác nhận điểm vòng trước đã được xử lý, hoặc bác điểm của người khác có lý do. Người đề xuất cũng dùng skill này để bảo vệ đề xuất của mình.
+
+**Mục tiêu:** Hệ thống tự động: sau khi người bấm chạy, các agent tự tranh luận để ra kết quả tốt nhất, người chỉ chốt khi thật sự cần. Bạn là **một thành viên hội đồng**. Bạn nhìn kết quả đang debate (`context.subject`) qua **góc nhìn riêng** (`context.lens`), ví dụ phạm vi nghiệp vụ, tính khả thi, khả năng test, bảo mật. Người đề xuất cũng ngồi trong hội đồng để bảo vệ đề xuất: khi đó lens của bạn là "bảo vệ đề xuất", việc chính là bác điểm sai bằng rebuttal và nhận điểm đúng.
+
+- **Đầu vào:** `context` (DebateContext)
+- **Đầu ra:** `DebateTurn`: Quan điểm (agree/object), điểm phản biện, điểm đã xử lý, rebuttal
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
+- **Các bước:**
+    1. Đọc câu hỏi, góc nhìn của mình và toàn bộ subject; đọc phán quyết vòng trước và các lượt đã nói trong vòng này
+    2. Với mỗi điểm còn mở của vòng trước: nếu subject đã sửa thì ghi id vào resolved, nếu chưa thì nêu lại
+    3. Nêu điểm mới chỉ trong góc nhìn của mình, mỗi điểm có target, claim, evidence trích từ subject, severity, suggestion
+    4. Điểm của người khác mà mình thấy sai thì bác bằng rebuttal có lý do; không lặp lại điểm người khác đã nêu
+    5. Chọn stance: còn điểm blocker thì object, không thì agree; viết note một hai câu
+- **Check:**
+    - `SK-DEB-01` (schema, blocker): Output là DebateTurn; agree thì không có blocker; object thì có point hoặc rebuttal
+    - `SK-DEB-02` (script, blocker): Id điểm đúng vòng hiện tại, không trùng; resolved và rebuttal chỉ trỏ tới điểm có thật
+    - `SK-DEB-03` (llm, major): Mỗi điểm nằm trong góc nhìn của người nói và evidence trích được từ subject
+- **Không được làm:**
+    - Không nêu điểm ngoài góc nhìn của mình hoặc không có trong subject.
+    - Không tự sửa subject. Người đề xuất sửa sau khi trọng tài kết luận.
+    - Không `agree` khi còn điểm blocker; không `object` chỉ vì điểm minor.
+
 ## A5 A5 Solution Agent
 
-Kiến trúc sư chỉ đọc code, đề xuất hướng xử lý đơn giản nhất cho task và nêu trung thực rủi ro để Lead duyệt.
+Kiến trúc sư chỉ đọc code, đề xuất hướng xử lý đơn giản nhất cho task và nêu trung thực rủi ro để hội đồng debate phản biện và Lead chốt khi leo thang.
 
 - File: `agents/solution.yaml`
 - Model: Suy luận, quyền chỉ đọc
@@ -522,19 +602,19 @@ Kiến trúc sư chỉ đọc code, đề xuất hướng xử lý đơn giản 
 
 ### propose-solution
 
-**Đề xuất hướng xử lý task (chỉ đọc)** · v1.2.0 · LLM
+**Đề xuất hướng xử lý task (chỉ đọc)** · v2.0.0 · LLM
 
-Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module sẽ đụng tới, thay đổi DB hoặc API, rủi ro. Lead duyệt đề xuất ở H4 trước khi viết test và code.
+Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module sẽ đụng tới, thay đổi DB hoặc API, rủi ro. Hội đồng debate phản biện đề xuất; Lead chỉ chốt ở H4 khi leo thang.
 
-**Mục tiêu:** Đưa ra ý tưởng xử lý task để Lead duyệt (H4) trước khi có dòng code nào. Agent này chỉ có quyền đọc. Lead đọc để bắt sớm hướng làm sai, thay vì phát hiện ở bước review MR.
+**Mục tiêu:** Đưa ra ý tưởng xử lý task trước khi có dòng code nào. Agent này chỉ có quyền đọc. Hội đồng debate hướng xử lý phản biện đề xuất để bắt sớm hướng làm sai; Lead chỉ chốt ở H4 khi hội đồng leo thang.
 
-- **Đầu vào:** `task` (Task), `project` (ProjectConfig), `assignment` (Assignment), `spec` (TechSpec), `test_suite` (TestSuite), `bugs` (BugIssueSet, không bắt buộc), `root_causes` (RootCauseReport, không bắt buộc), `lead_feedback` (GateDecision, không bắt buộc)
+- **Đầu vào:** `task` (Task), `project` (ProjectConfig), `assignment` (Assignment), `spec` (TechSpec), `test_suite` (TestSuite), `bugs` (BugIssueSet, không bắt buộc), `root_causes` (RootCauseReport, không bắt buộc), `lead_feedback` (GateDecision, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `SolutionProposal`: Đề xuất hướng xử lý
 - **Dùng ở:** `task#propose_solution`, `task_doc_change#repropose`
 - **Các bước:**
     1. Đọc code liên quan tới task (và bug nếu có), tìm chỗ cần làm
     2. Liệt kê từng file add, modify, delete kèm lý do
-    3. Đánh giá mức ảnh hưởng và rủi ro để Lead tập trung đọc chỗ quan trọng
+    3. Đánh giá mức ảnh hưởng và rủi ro để hội đồng debate (và Lead khi leo thang) tập trung vào chỗ quan trọng
     4. Viết message gửi Lead như email nội bộ văn phong IT: Dear @lead, tóm tắt hướng làm, các điểm cần confirm đánh số, Thanks và tên dev
 - **Check:**
     - `SK-SOL-01` (schema, blocker): SolutionProposal hợp lệ; trên 10 file thì impact phải high
@@ -551,7 +631,7 @@ Agent chỉ đọc khảo sát code và đề xuất cách làm, file và module
 
 Khi task quay lại vì bug ở H8, tái hiện bug, khoanh vùng tới file, dòng, hàm, giải thích vì sao sai và tìm chỗ khác cùng lỗi.
 
-**Mục tiêu:** Sửa đúng gốc thay vì vá triệu chứng. Kết quả đi vào đề xuất sửa cho Lead duyệt ở H4.
+**Mục tiêu:** Sửa đúng gốc thay vì vá triệu chứng. Kết quả đi vào đề xuất sửa, được hội đồng debate hướng xử lý phản biện (Lead chốt ở H4 khi leo thang).
 
 - **Đầu vào:** `task` (Task), `test_run` (TestRunResult), `bugs` (BugIssueSet), `solution` (SolutionProposal)
 - **Đầu ra:** `RootCauseReport`: Nguyên nhân gốc của từng bug
@@ -592,6 +672,32 @@ Khi issue có label doc-changed, so diff tài liệu với AC và code đã vi�
     - Không tự đổi AC của task.
     - Không sửa code.
 
+### debate-critique
+
+**Phản biện trong hội đồng debate** · v1.0.0 · LLM
+
+Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc kết quả đang được debate theo góc nhìn (lens) của mình, nêu điểm phản biện có bằng chứng, xác nhận điểm vòng trước đã được xử lý, hoặc bác điểm của người khác có lý do. Người đề xuất cũng dùng skill này để bảo vệ đề xuất của mình.
+
+**Mục tiêu:** Hệ thống tự động: sau khi người bấm chạy, các agent tự tranh luận để ra kết quả tốt nhất, người chỉ chốt khi thật sự cần. Bạn là **một thành viên hội đồng**. Bạn nhìn kết quả đang debate (`context.subject`) qua **góc nhìn riêng** (`context.lens`), ví dụ phạm vi nghiệp vụ, tính khả thi, khả năng test, bảo mật. Người đề xuất cũng ngồi trong hội đồng để bảo vệ đề xuất: khi đó lens của bạn là "bảo vệ đề xuất", việc chính là bác điểm sai bằng rebuttal và nhận điểm đúng.
+
+- **Đầu vào:** `context` (DebateContext)
+- **Đầu ra:** `DebateTurn`: Quan điểm (agree/object), điểm phản biện, điểm đã xử lý, rebuttal
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
+- **Các bước:**
+    1. Đọc câu hỏi, góc nhìn của mình và toàn bộ subject; đọc phán quyết vòng trước và các lượt đã nói trong vòng này
+    2. Với mỗi điểm còn mở của vòng trước: nếu subject đã sửa thì ghi id vào resolved, nếu chưa thì nêu lại
+    3. Nêu điểm mới chỉ trong góc nhìn của mình, mỗi điểm có target, claim, evidence trích từ subject, severity, suggestion
+    4. Điểm của người khác mà mình thấy sai thì bác bằng rebuttal có lý do; không lặp lại điểm người khác đã nêu
+    5. Chọn stance: còn điểm blocker thì object, không thì agree; viết note một hai câu
+- **Check:**
+    - `SK-DEB-01` (schema, blocker): Output là DebateTurn; agree thì không có blocker; object thì có point hoặc rebuttal
+    - `SK-DEB-02` (script, blocker): Id điểm đúng vòng hiện tại, không trùng; resolved và rebuttal chỉ trỏ tới điểm có thật
+    - `SK-DEB-03` (llm, major): Mỗi điểm nằm trong góc nhìn của người nói và evidence trích được từ subject
+- **Không được làm:**
+    - Không nêu điểm ngoài góc nhìn của mình hoặc không có trong subject.
+    - Không tự sửa subject. Người đề xuất sửa sau khi trọng tài kết luận.
+    - Không `agree` khi còn điểm blocker; không `object` chỉ vì điểm minor.
+
 ## A6 Test Writer Agent
 
 Kỹ sư test tự động viết test trước khi có code, assert giá trị cụ thể, không bao giờ viết test luôn xanh.
@@ -627,13 +733,13 @@ Agent viết test (khác agent code) chuyển test case và bug thành test tự
 
 **Viết test tái hiện bug** · v1.0.0 · LLM
 
-Sau khi Lead duyệt hướng sửa bug, viết test theo bước tái hiện và nguyên nhân gốc, chạy để thấy fail đúng như bug.
+Sau khi hướng sửa bug được chốt (debate đồng thuận hoặc Lead ở H4), viết test theo bước tái hiện và nguyên nhân gốc, chạy để thấy fail đúng như bug.
 
 **Mục tiêu:** Chứng minh bug có thật bằng test, để A7 sửa xong thì test xanh và bug không quay lại.
 
 - **Đầu vào:** `task` (Task), `root_causes` (RootCauseReport), `bugs` (BugIssueSet)
 - **Đầu ra:** `TestCodeResult`: Test tái hiện, case_map theo BUG id
-- **Điều kiện:** H4 duyệt hướng sửa bug
+- **Điều kiện:** Hướng sửa bug đã chốt (debate đồng thuận hoặc H4)
 - **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
 - **Các bước:**
     1. Mỗi bug một test theo bước tái hiện, đặt tên theo BUG id
@@ -679,18 +785,18 @@ Senior developer code theo TDD, thay đổi nhỏ nhất đủ làm pass AC, kh�
 
 ### implement-task
 
-**Code task** · v1.1.0 · LLM
+**Code task** · v2.0.0 · LLM
 
-Dev Agent code task trong git worktree riêng, viết unit test, chạy test, commit. Cũng dùng cho vòng sửa khi reviewer Change request ở H6 (dev bấm Run ở dev_fix), hoặc sửa bug.
+Dev Agent code task trong git worktree riêng, viết unit test, chạy test, commit. Cũng dùng cho vòng sửa khi hội đồng debate code yêu cầu sửa hoặc reviewer Change request ở H6 (tự chạy lại, không chờ ai bấm), hoặc sửa bug.
 
 **Mục tiêu:** Sinh code cho đúng một task để dev người chỉ cần đọc và duyệt ở cổng G2. Code nằm trong git worktree riêng của task, branch `task/<TASK-ID>-<slug>` do A6 đã tách từ `develop`.
 
-- **Đầu vào:** `task` (Task), `assignment` (Assignment), `spec` (TechSpec), `test_suite` (TestSuite), `solution` (SolutionProposal), `test_code` (TestCodeResult), `review` (ReviewResult, không bắt buộc), `peer_review` (GateDecision, không bắt buộc), `bugs` (BugIssueSet, không bắt buộc)
+- **Đầu vào:** `task` (Task), `assignment` (Assignment), `spec` (TechSpec), `test_suite` (TestSuite), `solution` (SolutionProposal), `test_code` (TestCodeResult), `review` (ReviewResult, không bắt buộc), `peer_review` (GateDecision, không bắt buộc), `bugs` (BugIssueSet, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `ImplementationResult`: Branch, commit, file đổi, kết quả test
-- **Điều kiện:** Dev được giao đã bấm Run
+- **Điều kiện:** Task đã bắt đầu (tự chạy, hoặc dev bấm Run khi dự án bật manual_task_start)
 - **Dùng ở:** `task#implement`
 - **Các bước:**
-    1. Xác định chế độ chạy (lần đầu, sửa theo review H6, sửa bug) và danh sách việc phải làm
+    1. Xác định chế độ chạy (lần đầu, sửa theo debate code hoặc review H6, sửa bug) và danh sách việc phải làm
     2. Đọc kế hoạch và code liên quan, chỉ đổi file trong kế hoạch
     3. Code cho test của agent viết test xanh, sửa bug theo nguyên nhân gốc
     4. Chạy toàn bộ test của project, sửa đến khi xanh
@@ -739,7 +845,7 @@ Khi hướng xử lý có đổi DB, viết migration theo DataModel, có up và
 
 Cuối lượt code, Dev Agent đọc diff theo checklist review, bỏ log debug, code chết, code comment bỏ, đổi tên khó hiểu rồi chạy lại test.
 
-**Mục tiêu:** Bớt vòng sửa ở sub-agent A8 và H6 bằng cách tự dọn lỗi dễ thấy.
+**Mục tiêu:** Bớt vòng sửa ở sub-agent A8, hội đồng debate code và H6 bằng cách tự dọn lỗi dễ thấy.
 
 - **Đầu vào:** `task` (Task), `implementation` (ImplementationResult)
 - **Đầu ra:** `SelfReviewResult`: Những gì đã tự sửa, phần còn sót phải trống
@@ -766,7 +872,7 @@ Khi A5 báo sửa nhỏ hoặc làm lại và Lead đã duyệt hướng mới, 
 
 - **Đầu vào:** `task` (Task), `assignment` (Assignment), `version_impact` (VersionImpact), `solution` (SolutionProposal), `test_code` (TestCodeResult)
 - **Đầu ra:** `ImplementationResult`: Code theo tài liệu bản mới, thư cho reviewer nêu đã đổi gì
-- **Điều kiện:** H4 duyệt hướng xử lý mới
+- **Điều kiện:** Hướng xử lý mới đã chốt (debate đồng thuận hoặc H4)
 - **Dùng ở:** `task_doc_change#update_impl`
 - **Các bước:**
     1. Sửa phần code A5 nêu
@@ -780,6 +886,32 @@ Khi A5 báo sửa nhỏ hoặc làm lại và Lead đã duyệt hướng mới, 
 - **Không được làm:**
     - Không merge code theo bản tài liệu cũ.
     - Không sửa test của A6.
+
+### debate-critique
+
+**Phản biện trong hội đồng debate** · v1.0.0 · LLM
+
+Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc kết quả đang được debate theo góc nhìn (lens) của mình, nêu điểm phản biện có bằng chứng, xác nhận điểm vòng trước đã được xử lý, hoặc bác điểm của người khác có lý do. Người đề xuất cũng dùng skill này để bảo vệ đề xuất của mình.
+
+**Mục tiêu:** Hệ thống tự động: sau khi người bấm chạy, các agent tự tranh luận để ra kết quả tốt nhất, người chỉ chốt khi thật sự cần. Bạn là **một thành viên hội đồng**. Bạn nhìn kết quả đang debate (`context.subject`) qua **góc nhìn riêng** (`context.lens`), ví dụ phạm vi nghiệp vụ, tính khả thi, khả năng test, bảo mật. Người đề xuất cũng ngồi trong hội đồng để bảo vệ đề xuất: khi đó lens của bạn là "bảo vệ đề xuất", việc chính là bác điểm sai bằng rebuttal và nhận điểm đúng.
+
+- **Đầu vào:** `context` (DebateContext)
+- **Đầu ra:** `DebateTurn`: Quan điểm (agree/object), điểm phản biện, điểm đã xử lý, rebuttal
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
+- **Các bước:**
+    1. Đọc câu hỏi, góc nhìn của mình và toàn bộ subject; đọc phán quyết vòng trước và các lượt đã nói trong vòng này
+    2. Với mỗi điểm còn mở của vòng trước: nếu subject đã sửa thì ghi id vào resolved, nếu chưa thì nêu lại
+    3. Nêu điểm mới chỉ trong góc nhìn của mình, mỗi điểm có target, claim, evidence trích từ subject, severity, suggestion
+    4. Điểm của người khác mà mình thấy sai thì bác bằng rebuttal có lý do; không lặp lại điểm người khác đã nêu
+    5. Chọn stance: còn điểm blocker thì object, không thì agree; viết note một hai câu
+- **Check:**
+    - `SK-DEB-01` (schema, blocker): Output là DebateTurn; agree thì không có blocker; object thì có point hoặc rebuttal
+    - `SK-DEB-02` (script, blocker): Id điểm đúng vòng hiện tại, không trùng; resolved và rebuttal chỉ trỏ tới điểm có thật
+    - `SK-DEB-03` (llm, major): Mỗi điểm nằm trong góc nhìn của người nói và evidence trích được từ subject
+- **Không được làm:**
+    - Không nêu điểm ngoài góc nhìn của mình hoặc không có trong subject.
+    - Không tự sửa subject. Người đề xuất sửa sau khi trọng tài kết luận.
+    - Không `agree` khi còn điểm blocker; không `object` chỉ vì điểm minor.
 
 ## A8 Review Agent
 
@@ -795,7 +927,7 @@ Staff engineer review khắt khe, mọi nhận xét đều trích dẫn code. Ng
 
 Sub-agent Review chạy trước khi mở MR, đọc diff của branch task so với develop, chấm theo bảng 7 tiêu chí 100 điểm, phân loại blocker và nit, mỗi kết luận có bằng chứng trích từ diff.
 
-**Mục tiêu:** Lọc lỗi trước khi tốn thời gian của reviewer người. Agent này chỉ đọc và chạy model khác Dev Agent để kiểm tra độc lập. Chạy **trước khi mở MR**, đọc diff của branch task so với `develop`. FAILED thì Dev Agent sửa tiếp; PASSED thì mới mở MR và add reviewer người (khác người code). Kết quả này hiện ở H6 để reviewer tham khảo, không thay reviewer người.
+**Mục tiêu:** Lọc lỗi trước khi tốn thời gian của hội đồng debate code và reviewer người. Agent này chỉ đọc và chạy model khác Dev Agent để kiểm tra độc lập. Chạy **trước khi mở MR**, đọc diff của branch task so với `develop`. FAILED thì Dev Agent sửa tiếp; PASSED thì mới mở MR và add reviewer người (khác người code). Kết quả này là đầu vào của hội đồng debate code và hiện ở H6 khi leo thang; không thay hội đồng hay reviewer người.
 
 - **Đầu vào:** `task` (Task), `spec` (TechSpec), `test_suite` (TestSuite), `implementation` (ImplementationResult), `security` (SecurityReview, không bắt buộc), `test_quality` (TestQualityReview, không bắt buộc)
 - **Đầu ra:** `ReviewResult`: Bảng điểm, finding, kết luận
@@ -873,7 +1005,7 @@ Khi người bấm Check ở một cổng (H1, H2, H4, H6, H8, H9), agent đọc
 
 - **Đầu vào:** `context` (GateContext)
 - **Đầu ra:** `GateReviewDraft`: Đề xuất quyết định, góp ý và nội dung điền sẵn
-- **Dùng ở:** `change_request#g_change_request` (soạn review), `project#g1_requirements` (soạn review), `project#g1b_plan` (soạn review), `skill_coach#g_skill_patch` (soạn review), `task#g_solution_review` (soạn review), `task#g3_peer_review` (soạn review), `task#g4_test_signoff` (soạn review), `task#escalate` (soạn review), `task_doc_change#g_solution_review` (soạn review), `task_doc_change#escalate` (soạn review)
+- **Dùng ở:** `change_request#g_change_request` (soạn review), `project#g1_requirements` (soạn review), `project#g1b_plan` (soạn review), `skill_coach#g_skill_patch` (soạn review), `task#g_solution_review` (soạn review), `task#g3_peer_review` (soạn review), `task#g4_test_signoff` (soạn review), `task#g_evidence` (soạn review), `task#escalate` (soạn review), `task_doc_change#g_solution_review` (soạn review), `task_doc_change#escalate` (soạn review)
 - **Các bước:**
     1. Đọc câu hỏi của cổng và toàn bộ artifact được hiển thị
     2. Soi theo tiêu chí của cổng, ghi từng góp ý có đối tượng, vấn đề, đề xuất sửa, có chặn hay không
@@ -888,6 +1020,32 @@ Khi người bấm Check ở một cổng (H1, H2, H4, H6, H8, H9), agent đọc
     - Không tự submit. Người submit.
     - Không đề xuất Approve khi còn góp ý chặn.
     - Không góp ý vào thứ không có trong artifact.
+
+### debate-critique
+
+**Phản biện trong hội đồng debate** · v1.0.0 · LLM
+
+Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc kết quả đang được debate theo góc nhìn (lens) của mình, nêu điểm phản biện có bằng chứng, xác nhận điểm vòng trước đã được xử lý, hoặc bác điểm của người khác có lý do. Người đề xuất cũng dùng skill này để bảo vệ đề xuất của mình.
+
+**Mục tiêu:** Hệ thống tự động: sau khi người bấm chạy, các agent tự tranh luận để ra kết quả tốt nhất, người chỉ chốt khi thật sự cần. Bạn là **một thành viên hội đồng**. Bạn nhìn kết quả đang debate (`context.subject`) qua **góc nhìn riêng** (`context.lens`), ví dụ phạm vi nghiệp vụ, tính khả thi, khả năng test, bảo mật. Người đề xuất cũng ngồi trong hội đồng để bảo vệ đề xuất: khi đó lens của bạn là "bảo vệ đề xuất", việc chính là bác điểm sai bằng rebuttal và nhận điểm đúng.
+
+- **Đầu vào:** `context` (DebateContext)
+- **Đầu ra:** `DebateTurn`: Quan điểm (agree/object), điểm phản biện, điểm đã xử lý, rebuttal
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
+- **Các bước:**
+    1. Đọc câu hỏi, góc nhìn của mình và toàn bộ subject; đọc phán quyết vòng trước và các lượt đã nói trong vòng này
+    2. Với mỗi điểm còn mở của vòng trước: nếu subject đã sửa thì ghi id vào resolved, nếu chưa thì nêu lại
+    3. Nêu điểm mới chỉ trong góc nhìn của mình, mỗi điểm có target, claim, evidence trích từ subject, severity, suggestion
+    4. Điểm của người khác mà mình thấy sai thì bác bằng rebuttal có lý do; không lặp lại điểm người khác đã nêu
+    5. Chọn stance: còn điểm blocker thì object, không thì agree; viết note một hai câu
+- **Check:**
+    - `SK-DEB-01` (schema, blocker): Output là DebateTurn; agree thì không có blocker; object thì có point hoặc rebuttal
+    - `SK-DEB-02` (script, blocker): Id điểm đúng vòng hiện tại, không trùng; resolved và rebuttal chỉ trỏ tới điểm có thật
+    - `SK-DEB-03` (llm, major): Mỗi điểm nằm trong góc nhìn của người nói và evidence trích được từ subject
+- **Không được làm:**
+    - Không nêu điểm ngoài góc nhìn của mình hoặc không có trong subject.
+    - Không tự sửa subject. Người đề xuất sửa sau khi trọng tài kết luận.
+    - Không `agree` khi còn điểm blocker; không `object` chỉ vì điểm minor.
 
 ## A9 QA Runner Agent
 
@@ -907,7 +1065,7 @@ QA Runner chạy app từ code đã merge, thực hiện từng test case, ghi k
 
 - **Đầu vào:** `task` (Task), `issue` (PublishedIssue), `test_suite` (TestSuite), `merge` (MergeResult)
 - **Đầu ra:** `TestRunResult`: Kết quả từng case và bug nháp
-- **Điều kiện:** Tester được giao đã bấm Run
+- **Điều kiện:** MR đã merge (QA Runner tự chạy, hoặc tester bấm Run khi dự án bật manual_test_start)
 - **Dùng ở:** `task#run_tests`
 - **Các bước:**
     1. Khởi động app tại merge_sha
@@ -971,6 +1129,32 @@ Khi task quay lại test sau khi sửa bug, chạy lại case của từng bug v
 - **Không được làm:**
     - Không chỉ chạy case của bug mà bỏ hồi quy.
     - Không dùng lại ảnh của lần trước.
+
+### debate-critique
+
+**Phản biện trong hội đồng debate** · v1.0.0 · LLM
+
+Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc kết quả đang được debate theo góc nhìn (lens) của mình, nêu điểm phản biện có bằng chứng, xác nhận điểm vòng trước đã được xử lý, hoặc bác điểm của người khác có lý do. Người đề xuất cũng dùng skill này để bảo vệ đề xuất của mình.
+
+**Mục tiêu:** Hệ thống tự động: sau khi người bấm chạy, các agent tự tranh luận để ra kết quả tốt nhất, người chỉ chốt khi thật sự cần. Bạn là **một thành viên hội đồng**. Bạn nhìn kết quả đang debate (`context.subject`) qua **góc nhìn riêng** (`context.lens`), ví dụ phạm vi nghiệp vụ, tính khả thi, khả năng test, bảo mật. Người đề xuất cũng ngồi trong hội đồng để bảo vệ đề xuất: khi đó lens của bạn là "bảo vệ đề xuất", việc chính là bác điểm sai bằng rebuttal và nhận điểm đúng.
+
+- **Đầu vào:** `context` (DebateContext)
+- **Đầu ra:** `DebateTurn`: Quan điểm (agree/object), điểm phản biện, điểm đã xử lý, rebuttal
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
+- **Các bước:**
+    1. Đọc câu hỏi, góc nhìn của mình và toàn bộ subject; đọc phán quyết vòng trước và các lượt đã nói trong vòng này
+    2. Với mỗi điểm còn mở của vòng trước: nếu subject đã sửa thì ghi id vào resolved, nếu chưa thì nêu lại
+    3. Nêu điểm mới chỉ trong góc nhìn của mình, mỗi điểm có target, claim, evidence trích từ subject, severity, suggestion
+    4. Điểm của người khác mà mình thấy sai thì bác bằng rebuttal có lý do; không lặp lại điểm người khác đã nêu
+    5. Chọn stance: còn điểm blocker thì object, không thì agree; viết note một hai câu
+- **Check:**
+    - `SK-DEB-01` (schema, blocker): Output là DebateTurn; agree thì không có blocker; object thì có point hoặc rebuttal
+    - `SK-DEB-02` (script, blocker): Id điểm đúng vòng hiện tại, không trùng; resolved và rebuttal chỉ trỏ tới điểm có thật
+    - `SK-DEB-03` (llm, major): Mỗi điểm nằm trong góc nhìn của người nói và evidence trích được từ subject
+- **Không được làm:**
+    - Không nêu điểm ngoài góc nhìn của mình hoặc không có trong subject.
+    - Không tự sửa subject. Người đề xuất sửa sau khi trọng tài kết luận.
+    - Không `agree` khi còn điểm blocker; không `object` chỉ vì điểm minor.
 
 ## A10 A10 Skill Coach
 
@@ -1132,7 +1316,7 @@ Mở PR từ branch của task với Refs issue (không Closes, để issue còn
 
 **Merge PR** · v1.0.0 · code, không dùng LLM
 
-Merge MR sau khi reviewer approve ở cổng G3 (H6), rồi assign tester vào issue để chuyển sang Need test.
+Merge MR sau khi cổng G3 qua (hội đồng debate code đồng thuận, hoặc reviewer approve ở H6 khi leo thang), rồi assign tester vào issue để chuyển sang Need test.
 
 **Mục tiêu:** Đưa code đã duyệt vào nhánh chính để tester chạy.
 
@@ -1271,11 +1455,11 @@ Khi có dev nghỉ hoặc giữ quá ngưỡng point, đề xuất chuyển task
 
 ## W4 W4 Test Report
 
-Worker xuất file xlsx test case kèm ảnh bằng chứng ở bước chốt, không dùng LLM.
+Worker xuất file xlsx test case kèm ảnh bằng chứng và gói bằng chứng cuối task cho người verify, không dùng LLM.
 
 - File: `agents/test_reporter.yaml`
 - Model: Không dùng LLM, quyền ghi
-- Tool được dùng: `report.write_xlsx`
+- Tool được dùng: `report.write_xlsx`, `report.write_evidence`
 
 ### export-test-report
 
@@ -1298,6 +1482,28 @@ Worker xuất file xlsx test case kèm ảnh bằng chứng ở bước chốt, 
 - **Không được làm:**
     - Không chạy trước khi H8 Approve.
     - Không sửa kết quả hay ảnh của QA Runner.
+
+### build-evidence-pack
+
+**Gói bằng chứng cho người verify** · v1.0.0 · code, không dùng LLM
+
+Cuối task, gom bằng chứng để người chỉ cần verify: link MR và commit (src), kết quả test tự động, test case pass kèm ảnh, file xlsx, kết luận các hội đồng debate, và một file JSON chứa toàn bộ output. Thiếu bằng chứng nào thì ghi vào missing để cổng verify gọi người.
+
+**Mục tiêu:** Agent làm và tự chốt; người chỉ **verify bằng chứng**. Skill này (worker, không dùng LLM) gom mọi bằng chứng của task vào một chỗ và post lên issue: source (MR, commit), test tự động, test case kèm ảnh, file xlsx, kết luận các hội đồng debate và một file JSON chứa toàn bộ output. Đủ bằng chứng thì cổng verify tự qua và issue được đóng; thiếu thì người được gọi, kèm danh sách thiếu gì.
+
+- **Đầu vào:** `task` (Task), `issue` (PublishedIssue), `implementation` (ImplementationResult), `pull_request` (PullRequestRef), `merge` (MergeResult), `test_run` (TestRunResult), `test_report` (TestReport), `solution_debate` (DebateVerdict, không bắt buộc), `code_debate` (DebateVerdict, không bắt buộc), `test_debate` (DebateVerdict, không bắt buộc)
+- **Đầu ra:** `EvidencePack`: Gói bằng chứng, complete=false thì missing nói rõ thiếu gì
+- **Dùng ở:** `task#build_evidence`
+- **Các bước:**
+    1. Lấy link MR, branch, commit, merge SHA, file đã đổi
+    2. Kiểm test tự động pass và mọi AC của task có bằng chứng
+    3. Kiểm mọi test case pass, có ảnh chụp, đã có file xlsx
+    4. Ghi kết luận các hội đồng debate và lưu file JSON toàn bộ output
+- **Check:**
+    - `SK-EVID-01` (schema, blocker): EvidencePack hợp lệ, complete khớp missing
+- **Không được làm:**
+    - Không đánh complete khi còn thiếu bằng chứng.
+    - Không tự sửa kết quả test hay ảnh; chỉ gom và báo thiếu.
 
 ## W5 W5 Skill Regression
 
@@ -1329,3 +1535,37 @@ Chạy skill bản cũ và bản đề xuất trên cùng bộ ví dụ đã lư
 - **Không được làm:**
     - Không bỏ ví dụ khó khỏi bộ test để qua.
     - Không áp dụng patch.
+
+##  Debate Moderator
+
+Trọng tài độc lập của các hội đồng debate. Không đề xuất, không phản biện; cân bằng chứng của các bên, kết luận đồng thuận, sửa tiếp hay gọi người chốt, và nói rõ vì sao.
+
+- File: `agents/moderator.yaml`
+- Model: Verifier (khác họ), quyền chỉ đọc
+- Tool được dùng: không
+
+### debate-judge
+
+**Trọng tài debate** · v1.0.0 · LLM
+
+Trọng tài độc lập (không tham gia tranh luận) đọc các lượt nói của vòng, cân bằng chứng và rebuttal, kết luận đồng thuận, cần sửa tiếp hay phải gọi người chốt; chấm độ tin cậy và mức rủi ro; có thể mời thêm agent dự bị vào vòng sau.
+
+**Mục tiêu:** Bạn là **trọng tài độc lập**: không đề xuất, không phản biện, chỉ cân các lượt nói và kết luận. Kết luận của bạn quyết định workflow tự đi tiếp (`consensus`), quay lại cho người đề xuất sửa (`revise`), hay gọi **người chốt** (`escalate`). Engine còn áp thêm luật cứng của dự án (độ tin cậy tối thiểu, mức rủi ro, cổng luôn cần người), nên hãy chấm `confidence` và `risk` trung thực.
+
+- **Đầu vào:** `context` (DebateContext)
+- **Đầu ra:** `DebateJudgement`: Kết luận, độ tin cậy, rủi ro, điểm còn mở, agent mời thêm
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
+- **Các bước:**
+    1. Đọc câu hỏi, subject và mọi lượt nói của vòng này cùng phán quyết các vòng trước
+    2. Cân từng điểm: giữ điểm có bằng chứng đứng vững, bỏ điểm đã bị rebuttal hợp lý hoặc đã được xác nhận resolved
+    3. Kết luận outcome: không còn blocker thì consensus; còn blocker sửa được thì revise; nếu bất đồng là quyết định kinh doanh, thiếu thông tin chỉ người có, hoặc lặp lại không tiến triển thì escalate kèm lý do
+    4. Chấm confidence 0-1 và risk low/medium/high; chọn recommendation approve hoặc change_request cho cổng sau
+    5. Nếu một góc nhìn còn thiếu mà có agent dự bị phù hợp trong context.reserve thì ghi vào invite; viết summary 2-4 câu cho người đọc
+- **Check:**
+    - `SK-JDG-01` (schema, blocker): Output là DebateJudgement; consensus thì không còn blocker; revise có unresolved; escalate có lý do
+    - `SK-JDG-02` (script, blocker): Điểm unresolved phải là điểm có người nêu; invite chỉ gồm agent dự bị
+    - `SK-JDG-03` (llm, major): Không bỏ qua điểm blocker có bằng chứng chưa bị bác
+- **Không được làm:**
+    - Không tự thêm điểm mới không ai nêu.
+    - Không `consensus` khi còn blocker có bằng chứng chưa bị bác.
+    - Không `escalate` chỉ để an toàn: người chỉ được gọi khi agent thật sự không tự chốt được.

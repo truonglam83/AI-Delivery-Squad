@@ -1,63 +1,130 @@
 import type { EngineWorkflowExport, GateMode, GateRole, NodeKind, Status, WorkflowDef, WorkflowNode } from './types'
 
 /**
- * Bản sao phía UI của workflows/task.yaml (khớp node id với engine, thread agent/skill).
- * Khi server có GET /api/workflows/task, UI dùng dữ liệu đó (qua fromEngineExport); bản này chỉ còn cho mock.
- * pos = [cột, hàng]: hàng 0 là luồng Dev, hàng 2 là luồng Review → Test → Done.
+ * Bản sao phía UI của workflows/task.yaml v2 (flow tự động: hội đồng agent tự debate, người chỉ chốt khi leo thang).
+ * Khi server có GET /api/workflows/task, UI dùng dữ liệu đó (qua fromEngineExport); bản này cho mock, nhãn và toạ độ.
+ * pos = [cột, hàng]: hàng 0 hướng xử lý → code, hàng 1 review trước MR (đọc phải sang trái) và nhánh phụ,
+ * hàng 2 MR → merge → test, hàng 3 chốt test → bằng chứng → Done, hàng 4 nhánh bug.
  */
 export const TASK_WORKFLOW: WorkflowDef = {
   id: 'task',
   name: 'Graph Task',
   nodes: [
-    { id: 'dev_run', label: 'H3 · Dev bấm Run', kind: 'gate', gateMode: 'trigger', gateRole: 'dev', status: 'In progress', pos: [0, 0] },
+    { id: 'dev_run', label: 'H3 · Bắt đầu task', kind: 'gate', gateMode: 'trigger', gateRole: 'dev', status: 'In progress', pos: [0, 0] },
     { id: 'propose_solution', label: 'A5 Solution Agent', kind: 'agent', agent: 'solution', status: 'In progress', pos: [1, 0] },
-    { id: 'g_solution_review', label: 'H4 · Lead duyệt hướng', kind: 'gate', gateMode: 'approval', gateRole: 'lead', status: 'In progress', pos: [2, 0] },
-    { id: 'write_tests', label: 'Test Writer', kind: 'agent', agent: 'test_writer', status: 'In progress', pos: [3, 0] },
-    { id: 'implement', label: 'Dev Agent', kind: 'agent', agent: 'dev', status: 'In progress', pos: [4, 0] },
-    { id: 'open_pr', label: 'Mở MR · assign dev', kind: 'worker', agent: 'github_sync', status: 'In review', pos: [5, 0] },
-    { id: 'g2_dev_accept', label: 'H5 · Dev duyệt MR', kind: 'gate', gateMode: 'approval', gateRole: 'dev', status: 'In review', pos: [6, 0] },
-    { id: 'design_tests', label: 'QA Designer', kind: 'agent', agent: 'qa_designer', pos: [4, 1] },
-    { id: 'escalate', label: 'H9 · Lead xử lý', kind: 'gate', gateMode: 'approval', gateRole: 'lead', pos: [1, 1] },
-    { id: 'blocked', label: 'Blocked', kind: 'end', pos: [2, 1] },
-    { id: 'review_ai', label: 'Review Agent', kind: 'agent', agent: 'reviewer', status: 'In review', pos: [0, 2] },
-    { id: 'request_review', label: 'Add reviewer vào MR', kind: 'worker', agent: 'github_sync', status: 'In review', pos: [1, 2] },
-    { id: 'g3_peer_review', label: 'H6 · Reviewer duyệt + merge', kind: 'gate', gateMode: 'approval', gateRole: 'reviewer', status: 'In review', pos: [2, 2] },
+    { id: 'debate_solution', label: 'Debate hướng xử lý', kind: 'debate', panel: [
+      { agent: 'tech_lead', lens: 'Kiến trúc, đơn giản nhất, rủi ro' }, { agent: 'qa_designer', lens: 'Test phủ đủ AC' },
+      { agent: 'reviewer', lens: 'Bảo mật, dữ liệu', when: 'solution.impact = high' }, { agent: 'solution', lens: 'Bảo vệ hướng xử lý' },
+    ], judge: 'Debate Moderator', status: 'In progress', pos: [2, 0] },
+    { id: 'g_solution_review', label: 'H4 · Lead chốt', kind: 'gate', gateMode: 'escalation', gateRole: 'lead', status: 'In progress', pos: [3, 0] },
+    { id: 'design_regression', label: 'QA · regression', kind: 'agent', agent: 'qa_designer', status: 'In progress', pos: [4, 0] },
+    { id: 'write_tests', label: 'Test Writer', kind: 'agent', agent: 'test_writer', status: 'In progress', pos: [5, 0] },
+    { id: 'implement', label: 'Dev Agent', kind: 'agent', agent: 'dev', status: 'In progress', pos: [6, 0] },
+    { id: 'self_review', label: 'Dev tự review', kind: 'agent', agent: 'dev', status: 'In progress', pos: [7, 0] },
+    { id: 'design_tests', label: 'QA Designer', kind: 'agent', agent: 'qa_designer', pos: [0, 1] },
+    { id: 'analyze_root_cause', label: 'A5 · gốc bug', kind: 'agent', agent: 'solution', status: 'In progress', pos: [1, 1] },
+    { id: 'escalate', label: 'H9 · Lead xử lý', kind: 'gate', gateMode: 'approval', gateRole: 'lead', pos: [2, 1] },
+    { id: 'blocked', label: 'Blocked', kind: 'end', pos: [3, 1] },
+    { id: 'review_ai', label: 'Review Agent', kind: 'agent', agent: 'reviewer', status: 'In progress', pos: [5, 1] },
+    { id: 'review_tests', label: 'Review test', kind: 'agent', agent: 'reviewer', status: 'In progress', pos: [6, 1] },
+    { id: 'review_security', label: 'Review bảo mật', kind: 'agent', agent: 'reviewer', status: 'In progress', pos: [7, 1] },
+    { id: 'open_pr', label: 'Mở MR · assign dev', kind: 'worker', agent: 'github_sync', status: 'In review', pos: [0, 2] },
+    { id: 'debate_code', label: 'Debate code', kind: 'debate', panel: [
+      { agent: 'tech_lead', lens: 'Đúng hướng đã chốt' }, { agent: 'reviewer', lens: 'Nghiệp vụ, bảo mật, chất lượng' },
+      { agent: 'qa_designer', lens: 'Test chứng minh AC', reserve: true }, { agent: 'dev', lens: 'Bảo vệ code' },
+    ], judge: 'Debate Moderator', status: 'In review', pos: [1, 2] },
+    { id: 'g3_peer_review', label: 'H6 · Reviewer chốt', kind: 'gate', gateMode: 'escalation', gateRole: 'reviewer', status: 'In review', pos: [2, 2] },
     { id: 'merge', label: 'Merge · assign tester', kind: 'worker', agent: 'github_sync', status: 'Need test', pos: [3, 2] },
-    { id: 'tester_run', label: 'H7 · Tester bấm Run', kind: 'gate', gateMode: 'trigger', gateRole: 'tester', status: 'Testing', pos: [4, 2] },
+    { id: 'tester_run', label: 'H7 · Bắt đầu test', kind: 'gate', gateMode: 'trigger', gateRole: 'tester', status: 'Testing', pos: [4, 2] },
     { id: 'run_tests', label: 'QA Runner', kind: 'agent', agent: 'qa_runner', status: 'Testing', pos: [5, 2] },
-    { id: 'g4_test_signoff', label: 'H8 · Tester xác nhận', kind: 'gate', gateMode: 'approval', gateRole: 'tester', status: 'Testing', pos: [6, 2] },
-    { id: 'close', label: 'Đóng issue', kind: 'worker', agent: 'github_sync', status: 'Done', pos: [7, 2] },
-    { id: 'done', label: 'Done', kind: 'end', status: 'Done', pos: [7, 3] },
-    { id: 'log_bugs', label: 'Log Bug issue', kind: 'worker', agent: 'github_sync', status: 'In progress', pos: [6, 3] },
+    { id: 'verify_fixes', label: 'QA · verify bug', kind: 'agent', agent: 'qa_runner', status: 'Testing', pos: [6, 2] },
+    { id: 'debate_test', label: 'Debate kết quả test', kind: 'debate', panel: [
+      { agent: 'qa_runner', lens: 'Bằng chứng từng case' }, { agent: 'qa_designer', lens: 'Case fail đúng AC?', when: 'test_run.verdict = fail' },
+      { agent: 'dev', lens: 'Bảo vệ code', when: 'test_run.verdict = fail' },
+    ], judge: 'Debate Moderator', status: 'Testing', pos: [7, 2] },
+    { id: 'g4_test_signoff', label: 'H8 · Tester chốt', kind: 'gate', gateMode: 'escalation', gateRole: 'tester', status: 'Testing', pos: [7, 3] },
+    { id: 'export_report', label: 'Xuất báo cáo test', kind: 'worker', agent: 'test_reporter', status: 'Testing', pos: [6, 3] },
+    { id: 'build_evidence', label: 'Đẩy evidence lên git', kind: 'worker', agent: 'test_reporter', status: 'Testing', pos: [5, 3] },
+    { id: 'g_evidence', label: 'H10 · Lead duyệt evidence', kind: 'gate', gateMode: 'approval', gateRole: 'lead', status: 'Testing', pos: [4, 3] },
+    { id: 'close', label: 'Đóng issue', kind: 'worker', agent: 'github_sync', status: 'Done', pos: [3, 3] },
+    { id: 'done', label: 'Done', kind: 'end', status: 'Done', pos: [2, 3] },
+    { id: 'draft_bugs', label: 'QA · soạn bug', kind: 'agent', agent: 'qa_runner', status: 'Testing', pos: [7, 4] },
+    { id: 'log_bugs', label: 'Log Bug issue', kind: 'worker', agent: 'github_sync', status: 'In progress', pos: [6, 4] },
   ],
   edges: [
+    { from: 'design_tests', to: 'dev_run', label: 'test case' },
     { from: 'dev_run', to: 'propose_solution' },
-    { from: 'propose_solution', to: 'g_solution_review' },
-    { from: 'g_solution_review', to: 'write_tests', label: 'ok' },
+    { from: 'propose_solution', to: 'debate_solution' },
+    { from: 'debate_solution', to: 'g_solution_review' },
+    { from: 'debate_solution', to: 'propose_solution', label: 'sửa' },
+    { from: 'g_solution_review', to: 'design_regression', label: 'ok' },
     { from: 'g_solution_review', to: 'propose_solution', label: 'đổi hướng' },
+    { from: 'g_solution_review', to: 'escalate', label: '> 3 lần' },
+    { from: 'design_regression', to: 'write_tests' },
     { from: 'write_tests', to: 'implement' },
-    { from: 'implement', to: 'open_pr' },
-    { from: 'open_pr', to: 'g2_dev_accept' },
-    { from: 'g2_dev_accept', to: 'implement', label: 'sửa' },
-    { from: 'g2_dev_accept', to: 'review_ai', label: 'ok' },
-    { from: 'review_ai', to: 'request_review', label: 'đạt' },
+    { from: 'implement', to: 'self_review' },
+    { from: 'implement', to: 'escalate', label: '> 4 lần' },
+    { from: 'self_review', to: 'review_security' },
+    { from: 'review_security', to: 'review_tests' },
+    { from: 'review_tests', to: 'review_ai' },
+    { from: 'review_ai', to: 'open_pr', label: 'đạt' },
     { from: 'review_ai', to: 'implement', label: 'chưa đạt' },
-    { from: 'request_review', to: 'g3_peer_review' },
+    { from: 'open_pr', to: 'debate_code' },
+    { from: 'debate_code', to: 'g3_peer_review' },
+    { from: 'debate_code', to: 'implement', label: 'sửa' },
     { from: 'g3_peer_review', to: 'merge', label: 'ok' },
     { from: 'g3_peer_review', to: 'implement', label: 'changes' },
-    { from: 'g3_peer_review', to: 'escalate', label: '> 3 lần' },
-    { from: 'escalate', to: 'implement', label: 'tiếp' },
-    { from: 'escalate', to: 'blocked', label: 'dừng' },
+    { from: 'g3_peer_review', to: 'escalate', label: '> 5 lần' },
     { from: 'merge', to: 'tester_run' },
-    { from: 'design_tests', to: 'run_tests', label: 'test case' },
     { from: 'tester_run', to: 'run_tests' },
-    { from: 'run_tests', to: 'g4_test_signoff' },
-    { from: 'g4_test_signoff', to: 'close', label: 'pass' },
-    { from: 'g4_test_signoff', to: 'log_bugs', label: 'bug' },
-    { from: 'log_bugs', to: 'dev_run' },
+    { from: 'run_tests', to: 'verify_fixes' },
+    { from: 'verify_fixes', to: 'debate_test' },
+    { from: 'debate_test', to: 'g4_test_signoff' },
+    { from: 'debate_test', to: 'run_tests', label: 'chạy lại' },
+    { from: 'g4_test_signoff', to: 'export_report', label: 'pass' },
+    { from: 'g4_test_signoff', to: 'draft_bugs', label: 'bug' },
+    { from: 'g4_test_signoff', to: 'escalate', label: '> 4 lần' },
+    { from: 'draft_bugs', to: 'log_bugs' },
+    { from: 'log_bugs', to: 'analyze_root_cause' },
+    { from: 'analyze_root_cause', to: 'propose_solution', label: 'MR mới', keepLabel: true },
+    { from: 'export_report', to: 'build_evidence' },
+    { from: 'build_evidence', to: 'g_evidence' },
+    { from: 'g_evidence', to: 'close', label: 'ok' },
+    { from: 'g_evidence', to: 'run_tests', label: 'thiếu' },
+    { from: 'g_evidence', to: 'escalate', label: '> 3 lần' },
     { from: 'close', to: 'done' },
+    { from: 'escalate', to: 'propose_solution', label: 'tiếp' },
+    { from: 'escalate', to: 'blocked', label: 'dừng' },
   ],
 }
+
+/**
+ * Gom 31 bước của task thành khối để sơ đồ đỡ rối. Mỗi khối 1 đến 3 bước liền nhau; 3 hội đồng debate (⚖) và cổng
+ * người (H4, H6, H8, H9, H10) đứng riêng để nhìn là thấy. Hover vào khối thì hiện danh sách bước; bấm khối ⚖ xem biên bản.
+ */
+export interface WorkflowGroup { id: string; label: string; nodes: string[]; pos: [number, number] }
+export const TASK_GROUPS: WorkflowGroup[] = [
+  { id: 'b_start', label: 'Bắt đầu', nodes: ['design_tests', 'dev_run'], pos: [0, 0] },
+  { id: 'b_checkpoint', label: 'Checkpoint', nodes: ['propose_solution'], pos: [1, 0] },
+  { id: 'debate_solution', label: '⚖ Debate hướng xử lý', nodes: ['debate_solution'], pos: [2, 0] },
+  { id: 'g_solution_review', label: 'H4 · Lead chốt', nodes: ['g_solution_review'], pos: [3, 0] },
+  { id: 'b_tests', label: 'Viết test', nodes: ['design_regression', 'write_tests'], pos: [4, 0] },
+  { id: 'b_code', label: 'Code', nodes: ['implement', 'self_review'], pos: [5, 0] },
+  { id: 'b_review', label: 'Review', nodes: ['review_security', 'review_tests', 'review_ai'], pos: [6, 0] },
+  { id: 'b_mr', label: 'Mở MR', nodes: ['open_pr'], pos: [0, 1] },
+  { id: 'debate_code', label: '⚖ Debate code', nodes: ['debate_code'], pos: [1, 1] },
+  { id: 'g3_peer_review', label: 'H6 · Reviewer chốt', nodes: ['g3_peer_review'], pos: [2, 1] },
+  { id: 'b_merge', label: 'Merge', nodes: ['merge', 'tester_run'], pos: [3, 1] },
+  { id: 'b_test', label: 'Chạy test', nodes: ['run_tests', 'verify_fixes'], pos: [4, 1] },
+  { id: 'debate_test', label: '⚖ Debate kết quả test', nodes: ['debate_test'], pos: [5, 1] },
+  { id: 'g4_test_signoff', label: 'H8 · Tester chốt', nodes: ['g4_test_signoff'], pos: [6, 1] },
+  { id: 'blocked', label: 'Blocked', nodes: ['blocked'], pos: [0, 2] },
+  { id: 'escalate', label: 'H9 · Lead xử lý', nodes: ['escalate'], pos: [1, 2] },
+  { id: 'b_bug', label: 'Bug', nodes: ['draft_bugs', 'log_bugs', 'analyze_root_cause'], pos: [2, 2] },
+  { id: 'b_done', label: 'Done', nodes: ['close', 'done'], pos: [4, 2] },
+  { id: 'g_evidence', label: 'H10 · Lead duyệt', nodes: ['g_evidence'], pos: [5, 2] },
+  { id: 'b_evidence', label: 'Evidence', nodes: ['export_report', 'build_evidence'], pos: [6, 2] },
+]
 
 /** Model mặc định theo agent (nhóm suy luận / thực thi / verifier). Engine export sẽ ghi đè bằng field model. */
 export const AGENT_MODELS: Record<string, string> = {
@@ -67,6 +134,7 @@ export const AGENT_MODELS: Record<string, string> = {
   dev: 'worker',
   reviewer: 'verifier',
   qa_runner: 'verifier',
+  moderator: 'verifier',
 }
 
 const STATUS_MAP: Record<string, Status> = {
@@ -79,14 +147,21 @@ const STATUS_MAP: Record<string, Status> = {
   done: 'Done',
 }
 
-const GATE_MODES: GateMode[] = ['trigger', 'approval', 'checkpoint']
+const GATE_MODES: GateMode[] = ['trigger', 'approval', 'checkpoint', 'escalation']
+
+/** Nhãn cho node của flow dự án (node task lấy nhãn từ TASK_WORKFLOW). */
+const EXTRA_LABELS: Record<string, string> = {
+  debate_requirements: 'Debate yêu cầu',
+  debate_plan: 'Debate kế hoạch',
+  debate_change: 'Debate change request',
+}
 
 /** Chuyển JSON export của engine sang WorkflowDef. Node không có toạ độ thì tự xếp theo bậc. */
 export function fromEngineExport(x: EngineWorkflowExport, id = 'task'): WorkflowDef {
   const known = Object.fromEntries(TASK_WORKFLOW.nodes.map((n) => [n.id, n]))
   const kindOf = (t?: string): NodeKind => {
     const v = (t ?? '').toLowerCase()
-    if (v === 'agent' || v === 'gate' || v === 'end') return v
+    if (v === 'agent' || v === 'gate' || v === 'end' || v === 'debate') return v
     if (GATE_MODES.includes(v as GateMode)) return 'gate'
     return 'worker'
   }
@@ -95,18 +170,21 @@ export function fromEngineExport(x: EngineWorkflowExport, id = 'task'): Workflow
     const mode = [n.kind, n.type].find((v) => GATE_MODES.includes(v as GateMode)) as GateMode | undefined
     return {
       id: n.id,
-      label: n.label ?? known[n.id]?.label ?? n.id,
+      label: n.label ?? known[n.id]?.label ?? EXTRA_LABELS[n.id] ?? n.id,
       kind,
       agent: n.agent ?? undefined,
       skill: n.skill ?? undefined,
       model: n.model ?? undefined,
       gateMode: kind === 'gate' ? (mode ?? 'approval') : undefined,
-      gateRole: (n.actor ?? n.role ?? undefined) as GateRole | undefined,
+      gateRole: ((n.actor === 'assignee' ? 'dev' : n.actor) ?? n.role ?? undefined) as GateRole | undefined,
       status: n.sets_status ? STATUS_MAP[n.sets_status] : undefined,
       pos: known[n.id]?.pos,
+      panel: n.panel ?? undefined,
+      judge: n.judge ?? undefined,
     }
   })
-  const edges = x.edges.map((e) => ({ from: e.from, to: e.to, label: e.label ?? undefined }))
+  const knownEdge = (f: string, t: string) => TASK_WORKFLOW.edges.find((e) => e.from === f && e.to === t)
+  const edges = x.edges.map((e) => ({ from: e.from, to: e.to, label: e.label ?? knownEdge(e.from, e.to)?.label, keepLabel: knownEdge(e.from, e.to)?.keepLabel }))
   if (nodes.some((n) => !n.pos)) autoLayout(nodes, edges)
   return { id: x.id ?? id, name: x.name ?? `Graph ${id}`, nodes, edges }
 }

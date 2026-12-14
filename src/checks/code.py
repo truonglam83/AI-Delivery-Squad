@@ -22,8 +22,18 @@ def bugs_addressed(output: ImplementationResult, inputs: dict) -> list[str]:
     bugs = inputs.get("bugs")
     if bugs is None:
         return []
-    missing = {b.number for b in bugs.bugs} - set(output.fixed_bugs)
+    missing = {b.number for b in bugs.bugs if not b.closed} - set(output.fixed_bugs)
     return [f"bug #{n} chưa được sửa" for n in sorted(missing)]
+
+
+def bug_fix_on_new_branch(output: ImplementationResult, inputs: dict) -> list[str]:
+    """Task đã merge mà còn bug mở: sửa bug ở branch mới để mở MR mới, không đẩy tiếp lên branch đã merge."""
+    from src.workers.github_ops import merged_branch, open_bugs
+
+    done = merged_branch(inputs)
+    if done and open_bugs(inputs.get("bugs")) and output.branch == done:
+        return [f"branch {done} đã merge: sửa bug ở branch mới bug/<BUG-ID>-<mô tả> để mở MR mới"]
+    return []
 
 
 def review_feedback_addressed(output: ImplementationResult, inputs: dict) -> list[str]:

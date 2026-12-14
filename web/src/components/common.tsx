@@ -65,9 +65,8 @@ export function StepCell({ run }: { run?: RunState }) {
 
 /**
  * Nút hành động đúng người, đúng bước:
- *  - Run Dev Agent (dev được giao, Todo / được yêu cầu sửa)
- *  - Run QA Runner (tester, Need test)
- *  - Duyệt cổng G2/G3/G4 (người được chờ)
+ *  - Bắt đầu task / Bắt đầu test (chỉ khi dự án bật manual_task_start / manual_test_start)
+ *  - Chốt cổng escalation H4/H6/H8 khi hội đồng debate leo thang, H9 khi vượt số vòng, bằng chứng thiếu (người được chờ)
  */
 export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: RunState; compact?: boolean }) {
   const { me } = useSession()
@@ -101,7 +100,7 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
   const lastErr = !compact && run.error ? <span className="error small">Lần chạy trước lỗi: {run.error}</span> : null
 
   if (gate.gateMode === 'trigger') {
-    const label = gate.gateRole === 'tester' ? '▶ Run QA Runner' : '▶ Run Dev Agent'
+    const label = gate.gateRole === 'tester' ? '▶ Bắt đầu test' : '▶ Bắt đầu task'
     const blocked = run.waitingNote?.startsWith('Chờ bug')
     if (blocked) return compact ? null : <span className="muted small">{run.waitingNote}</span>
     return (
@@ -116,18 +115,18 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
   }
 
   const texts: Record<string, [string, string, string]> = {
-    g2_dev_accept: ['✓ Duyệt code trên MR', '✎ Yêu cầu Dev Agent sửa', 'Dev Agent cần sửa gì?'],
-    g3_peer_review: ['✓ Approve và merge', '↩ Request changes', 'Cần sửa gì?'],
-    g4_test_signoff: ['✓ Pass hết', '🐞 Xác nhận bug', 'Mô tả bug (sẽ tạo Bug issue)'],
+    g3_peer_review: ['✓ Chốt merge', '↩ Request changes', 'Cần sửa gì?'],
+    g4_test_signoff: ['✓ Chốt pass', '🐞 Xác nhận bug', 'Mô tả bug (sẽ tạo Bug issue)'],
     escalate: ['▶ Cho chạy tiếp', '■ Dừng issue', 'Lý do dừng'],
-    g_solution_review: ['✓ Duyệt hướng xử lý', '✎ Yêu cầu đổi hướng', 'Hướng xử lý cần đổi thế nào?'],
+    g_solution_review: ['✓ Chốt hướng xử lý', '✎ Yêu cầu đổi hướng', 'Hướng xử lý cần đổi thế nào?'],
+    g_evidence: ['✓ Approve evidence, Done', '↩ Thiếu evidence, chạy lại test', 'Evidence thiếu gì?'],
   }
   const [ok, no, ph] = texts[gate.id] ?? ['Duyệt', 'Từ chối', 'Lý do']
 
   if (compact)
     return (
       <Link className="btn primary" to={`/w/${ws.id}/tasks/${issue.number}`}>
-        Duyệt →
+        Chốt →
       </Link>
     )
 

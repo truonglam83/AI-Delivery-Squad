@@ -1,7 +1,7 @@
 # Tìm nguyên nhân gốc của bug
 
 ## Mục tiêu
-Sửa đúng gốc thay vì vá triệu chứng. Kết quả đi vào đề xuất sửa cho Lead duyệt ở H4.
+Sửa đúng gốc thay vì vá triệu chứng. Kết quả đi vào đề xuất sửa, được hội đồng debate hướng xử lý phản biện (Lead chốt ở H4 khi leo thang).
 
 ## Cách làm
 - **Bước 1.** Không tái hiện được thì ghi `reproduced: false` và dừng, không đoán.

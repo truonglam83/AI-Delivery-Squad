@@ -1,5 +1,5 @@
 id: draft-client-questions
-version: 1.0.0
+version: 2.0.0
 name: Soạn câu hỏi gửi khách
 description: PM gom câu hỏi mở của phạm vi và điểm còn bất đồng sau debate thành danh sách câu hỏi gửi khách, mỗi câu có bối cảnh, phương án gợi ý và REQ bị chặn.
 kind: llm
@@ -10,9 +10,9 @@ inputs:
 - name: documents
   contract: DocumentBundle
   description: Tài liệu gốc để trích bối cảnh
-- name: debate_log
-  contract: DebateLog
-  description: Điểm còn bất đồng sau debate
+- name: debate
+  contract: DebateVerdict
+  description: Kết quả hội đồng debate yêu cầu; dùng các điểm còn mở (unresolved)
   required: false
 output:
   contract: ClientQuestionList

@@ -72,9 +72,10 @@ def test_bind_type_mismatch(sandbox):
 def test_unguarded_loop(sandbox):
     def strip(w):
         for n in w["nodes"]:
-            n.pop("max_visits", None)
-            n.pop("on_max_visits", None)
-    edit(sandbox / "workflows/task.yaml", strip)
+            if n.get("type") != "debate":  # debate bắt buộc có max_visits (lỗi shape riêng)
+                n.pop("max_visits", None)
+                n.pop("on_max_visits", None)
+    edit(sandbox / "workflows/skill_coach.yaml", strip)
     assert "WF-LOOP" in codes(sandbox)
 
 
@@ -157,3 +158,28 @@ def test_bind_can_read_a_field_of_state():
     node = next(n for n in reg.workflows["task_doc_change"].nodes if n.id == "rewrite_tests")
     assert node.bind["test_suite"] == "suite_update.suite"
     assert not [i for i in issues if "task_doc_change" in str(i) and i.level == "error"]
+
+
+def test_debate_judge_cannot_sit_in_panel(sandbox):
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "debate_code").update(judge="reviewer"))
+    assert "PARSE" in codes(sandbox)
+
+
+def test_debate_panel_agent_needs_critique_skill(sandbox):
+    edit(sandbox / "agents/tech_lead.yaml", lambda a: a["skills"].remove("debate-critique"))
+    assert "WF-DEBATE" in codes(sandbox)
+
+
+def test_debate_route_must_cover_outcomes(sandbox):
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "debate_solution")["route"]["cases"].pop("escalate"))
+    assert "WF-ROUTE" in codes(sandbox)
+
+
+def test_escalation_gate_needs_debate_verdict(sandbox):
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "g3_peer_review").update(debate="review"))
+    assert "WF-DEBATE" in codes(sandbox)
+
+
+def test_debate_subject_must_exist_on_every_path(sandbox):
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "debate_solution")["subject"].append("merge"))
+    assert "WF-DATAFLOW" in codes(sandbox)
