@@ -663,7 +663,7 @@ class MockEngine implements WorkspaceApi {
   private syncLabels(i: Issue) {
     const run = this.db.runs[i.number]
     i.needsConfirm = !!run && run.status === 'waiting' && !!run.confirm
-    i.labels = [`status: ${i.status}`, `type: ${i.type}`, ...(i.needsConfirm ? ['need: confirm'] : []), ...(i.needsLead ? ['needs: lead'] : []), ...(run?.currentNode === 'blocked' ? ['blocked'] : [])]
+    i.labels = [`status: ${i.status}`, `type: ${i.type}`, ...(i.needsConfirm ? ['need: confirm'] : []), ...(i.needsLead ? ['blocked'] : [])]
   }
 
   private wait(n: number, nodeId: string, who: string | undefined, note: string) {
@@ -973,12 +973,11 @@ class MockEngine implements WorkspaceApi {
         for (const id of DEV_CHAIN) if (id !== 'dev_run') run.nodeStates[id] = 'pending'
         this.chain(n, 'propose_solution', live)
       } else {
-        this.gateStep(n, nodeId, actor, `Dừng: ${comment ?? ''}`)
-        run.nodeStates['blocked'] = 'done'
-        run.status = 'failed'
-        run.currentNode = 'blocked'
-        run.waitingFor = undefined
-        run.waitingNote = 'Lead đã dừng issue này'
+        // Không có node Blocked: Lead đổi hướng thì chạy lại từ Checkpoint theo ghi chú
+        this.gateStep(n, nodeId, actor, `Đổi hướng: ${comment ?? ''}`)
+        i.needsLead = false
+        for (const id of DEV_CHAIN) if (id !== 'dev_run') run.nodeStates[id] = 'pending'
+        this.chain(n, 'propose_solution', live)
       }
       this.syncLabels(i)
     } else if (nodeId === 'g_evidence') {

@@ -211,7 +211,7 @@ Lead duyệt evidence nhiều task một lượt; PM Overview đo hiệu quả t
 - Hội đồng kết luận revise: agent đề xuất tự sửa (A2, A3, A5 hoặc A7) rồi debate lại, không cần người.
 - AI review thấy lỗi chặn trước khi tạo MR: A7 sửa tiếp.
 - Hội đồng test kết luận bug thật: W2 log bug link issue gốc, A5 phân tích root cause, đề xuất lại, đi lại toàn bộ.
-- **H9:** vòng code hoặc vòng bug quá giới hạn thì Lead quyết tiếp tục hay dừng (blocked). Luôn là người.
+- **H9:** vòng code hoặc vòng bug quá giới hạn thì issue gắn label `blocked` (đỏ) trên GitHub và chờ Lead. Lead cho chạy tiếp hoặc đổi hướng thì agent làm lại từ Checkpoint và gỡ label; muốn bỏ task thì Lead đóng issue. Flow không có node Blocked. Luôn là người.
 
 ### 2.3. Khi khách cập nhật tài liệu giữa chừng
 

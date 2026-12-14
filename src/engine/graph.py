@@ -154,7 +154,7 @@ class GraphBuilder:
                 ev["error"] = f"đổi label lỗi: {e}"
         return ev
 
-    def _confirm_label(self, data: dict, status: str | None, on: bool) -> dict | None:
+    def _confirm_label(self, data: dict, status: str | None, on: bool, extra: list[str] | None = None) -> dict | None:
         """Gắn label need: confirm khi task dừng chờ người, gỡ khi người đã chốt. Không có label này thì task tự chạy."""
         number = (data.get("issue") or {}).get("number")
         if self.ctx is None or self.ctx.github is None or not number:
@@ -162,7 +162,7 @@ class GraphBuilder:
         ev = {"event": "label", "label": self.ctx.confirm_label, "on": on, "at": _now()}
         try:
             if on:
-                self.ctx.github.add_labels(number, [self.ctx.confirm_label])
+                self.ctx.github.add_labels(number, [self.ctx.confirm_label, *(extra or [])])
             else:  # gỡ bằng cách đặt lại label trạng thái
                 self.ctx.github.set_labels(number, [self.ctx.status_labels.get(status or "", f"status: {status}"),
                                                     self.ctx.type_labels["task"]])
@@ -339,7 +339,7 @@ class GraphBuilder:
                     payload["escalation"] = D.escalation_reasons(node, data)
                     payload["debate"] = node.debate
                 if node.mode != "trigger":
-                    self._confirm_label(data, state.get("status"), True)  # chạy lại khi resume: add là idempotent
+                    self._confirm_label(data, state.get("status"), True, node.labels)  # chạy lại khi resume: add là idempotent
                     self._mention(node, data, payload, n)
                 resp = interrupt(payload)
             resp = resp or {}

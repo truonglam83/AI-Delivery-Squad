@@ -11,7 +11,7 @@ const BUTTONS: Record<string, [string, string]> = {
   g3_peer_review: ['✓ Chốt merge', '↩ Yêu cầu sửa code'],
   g4_test_signoff: ['✓ Chốt pass', '🐞 Xác nhận bug'],
   g_evidence: ['✓ Approve evidence, Done', '↩ Change request: test lại, log bug nếu có'],
-  escalate: ['▶ Cho chạy tiếp', '■ Dừng task'],
+  escalate: ['▶ Cho chạy tiếp, gỡ blocked', '✎ Đổi hướng rồi chạy tiếp'],
 }
 
 /**

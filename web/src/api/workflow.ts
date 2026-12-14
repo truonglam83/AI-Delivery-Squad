@@ -24,7 +24,6 @@ export const TASK_WORKFLOW: WorkflowDef = {
     { id: 'design_tests', label: 'QA Designer', kind: 'agent', agent: 'qa_designer', pos: [0, 1] },
     { id: 'analyze_root_cause', label: 'A5 · gốc bug', kind: 'agent', agent: 'solution', status: 'In progress', pos: [1, 1] },
     { id: 'escalate', label: 'H9 · Lead xử lý', kind: 'gate', gateMode: 'approval', gateRole: 'lead', pos: [2, 1] },
-    { id: 'blocked', label: 'Blocked', kind: 'end', pos: [3, 1] },
     { id: 'review_ai', label: 'Review Agent', kind: 'agent', agent: 'reviewer', status: 'In progress', pos: [5, 1] },
     { id: 'review_tests', label: 'Review test', kind: 'agent', agent: 'reviewer', status: 'In progress', pos: [6, 1] },
     { id: 'review_security', label: 'Review bảo mật', kind: 'agent', agent: 'reviewer', status: 'In progress', pos: [7, 1] },
@@ -94,7 +93,6 @@ export const TASK_WORKFLOW: WorkflowDef = {
     { from: 'g_evidence', to: 'escalate', label: '> 3 lần' },
     { from: 'close', to: 'done' },
     { from: 'escalate', to: 'propose_solution', label: 'tiếp' },
-    { from: 'escalate', to: 'blocked', label: 'dừng' },
   ],
 }
 
@@ -118,7 +116,6 @@ export const TASK_GROUPS: WorkflowGroup[] = [
   { id: 'b_test', label: 'Chạy test', nodes: ['run_tests', 'verify_fixes'], pos: [4, 1] },
   { id: 'debate_test', label: '⚖ Debate kết quả test', nodes: ['debate_test'], pos: [5, 1] },
   { id: 'g4_test_signoff', label: 'H8 · Tester chốt', nodes: ['g4_test_signoff'], pos: [6, 1] },
-  { id: 'blocked', label: 'Blocked', nodes: ['blocked'], pos: [0, 2] },
   { id: 'escalate', label: 'H9 · Lead xử lý', nodes: ['escalate'], pos: [1, 2] },
   { id: 'b_bug', label: 'Bug', nodes: ['draft_bugs', 'log_bugs', 'analyze_root_cause'], pos: [2, 2] },
   { id: 'b_done', label: 'Done', nodes: ['close', 'done'], pos: [4, 2] },

@@ -215,6 +215,7 @@ class Node(Spec):
     role: Optional[Role] = None
     actor: Optional[Literal["assignee", "reviewer", "tester", "lead", "any"]] = None  # lead = assignment.lead của task
     shows: list[str] = []
+    labels: list[str] = Field(default=[], description="gate: label gắn thêm lên issue khi đang chờ người (vd. blocked), gỡ cùng need: confirm")
     options: list[Literal["approve", "change_request", "reject"]] = []
     assist: Optional[GateAssist] = Field(default=None, description="Bắt buộc cho cổng duyệt: agent soạn review")
     optional_flag: Optional[str] = Field(default=None, description="Tên field ProjectConfig bật/tắt cổng")

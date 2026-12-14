@@ -394,24 +394,25 @@ nodes:
     sets_status: done
     next: done
 
+  # Vượt số vòng: task dừng ở H9, issue gắn label blocked (đỏ) cùng need: confirm.
+  # Không có node Blocked trong flow: Lead cho chạy tiếp thì gỡ label và làm lại từ Checkpoint;
+  # muốn bỏ task thì Lead đóng issue trên GitHub.
   - id: escalate
     post_to: issue
     type: gate
     mode: approval
     role: lead
     actor: lead
+    labels: [blocked]
     shows: [task]
-    assist: {agent: reviewer, skill: draft-gate-review, question: "Task đã vượt giới hạn vòng sửa: nên tiếp tục (Approve) hay dừng (Reject)?"}
-    options: [approve, reject]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Task đã vượt giới hạn vòng sửa và đang gắn label blocked. Cho chạy tiếp như cũ (Approve) hay đổi hướng theo ghi chú (Change request); cả hai đều chạy lại từ Checkpoint. Muốn bỏ task thì đóng issue trên GitHub."}
+    options: [approve, change_request]
     writes: escalation
     route:
       field: decision
-      cases: {approve: propose_solution, reject: blocked}
+      cases: {approve: propose_solution, change_request: propose_solution}
 
   - id: done
     type: end
     outcome: success
 
-  - id: blocked
-    type: end
-    outcome: blocked
