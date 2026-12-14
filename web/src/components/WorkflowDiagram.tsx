@@ -129,13 +129,13 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
                       ? `● đang chạy${subCount(n.id) ? ` · ${subCount(n.id)} sub-agent` : ''}`
                       : 'AI agent'
                     : st === 'waiting'
-                      ? n.gateMode === 'trigger' ? 'chờ bấm Run' : n.gateMode === 'escalation' ? 'chờ người chốt' : 'chờ người duyệt'
+                      ? n.gateMode === 'trigger' ? 'chờ bấm Run' : n.gateMode === 'escalation' ? 'need: confirm' : 'chờ người duyệt'
                       : n.gateMode === 'trigger'
                         ? 'người bấm Run'
                         : n.gateMode === 'checkpoint'
                           ? 'checkpoint'
                           : n.gateMode === 'escalation'
-                            ? 'người chốt khi cần'
+                            ? 'dừng khi agent hỏi'
                             : 'người duyệt'}
                 </text>
               )}

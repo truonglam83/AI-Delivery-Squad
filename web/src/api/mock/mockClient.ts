@@ -1,5 +1,6 @@
 import type {
   Artifact,
+  ConfirmInfo,
   ConnectInput,
   EnableRepoInput,
   GateDecision,
@@ -36,7 +37,7 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v5'
+const VERSION = 'v6'
 const HOUR = 3600_000
 
 interface DB {
@@ -293,6 +294,45 @@ const nodeLabel = (id: string) => node(id)?.label ?? id
 const TEST_CHAIN = ['tester_run', 'run_tests', 'verify_fixes', 'debate_test', 'g4_test_signoff', 'export_report', 'build_evidence', 'g_evidence', 'close', 'done']
 const FIX_CHAIN = ['implement', 'self_review', 'review_security', 'review_tests', 'review_ai', 'open_pr', 'debate_code', 'g3_peer_review']
 const DEV_CHAIN = ['dev_run', 'propose_solution', 'debate_solution', 'g_solution_review', 'design_regression', 'write_tests', ...FIX_CHAIN, 'merge', ...TEST_CHAIN]
+/** Câu hỏi agent đưa cho người khi dừng ở cổng (khối "Agent cần bạn chốt"), theo cổng. */
+function confirmFor(gate: string, i: Issue, note: string): ConfirmInfo {
+  const high = i.points >= 5
+  switch (gate) {
+    case 'g_solution_review':
+      return {
+        gate,
+        question: 'Hướng xử lý này đủ tốt để viết test và code chưa?',
+        reasons: high ? [`Rủi ro cao: task ${i.points} point, dự án đặt rủi ro cao luôn cần người chốt`] : ['Hết 3 vòng debate vẫn còn 1 điểm chặn chưa thống nhất'],
+        points: [{ id: 'P2-01', target: 'app/services/report.py', claim: 'Sửa hàm dùng chung với báo cáo tháng, chưa có case hồi quy', severity: high ? 'major' : 'blocker', suggestion: 'Thêm 2 case hồi quy cho báo cáo tháng trước khi sửa' }],
+        summary: 'Hội đồng đồng ý phương án A (sửa service + route). Tech Lead lo ảnh hưởng tới báo cáo tháng.',
+        recommendation: 'approve',
+        draft: `Dear @${i.assignee},\n\nĐồng ý phương án A. Thêm 2 case hồi quy cho báo cáo tháng (P2-01) trước khi sửa hàm dùng chung.\n\nThanks,`,
+      }
+    case 'g3_peer_review':
+      return {
+        gate,
+        question: `MR #${i.prNumber ?? ''} merge được chưa?`,
+        reasons: ['Review Agent vẫn phản đối ở vòng cuối, dự án đặt còn agent phản đối thì gọi người'],
+        points: [{ id: 'P2-01', target: 'app/pdf/form.py:42', claim: 'Font tiếng Việt chưa nhúng vào PDF, máy không có font sẽ lỗi dấu', severity: 'blocker', suggestion: 'Nhúng font DejaVu Sans vào file PDF' }],
+        summary: 'Dev Agent cho rằng máy chủ luôn có font; Review Agent không đồng ý.',
+        recommendation: 'change_request',
+        draft: `Dear @${i.assignee},\n\nNhờ nhúng font vào PDF (P2-01) để không phụ thuộc máy in.\n\nThanks,`,
+      }
+    case 'g4_test_signoff':
+      return {
+        gate,
+        question: 'Kết quả test có đạt không?',
+        reasons: ['TC-04 fail: hội đồng chưa thống nhất là bug thật hay test case sai'],
+        points: [{ id: 'P1-01', target: 'TC-04', claim: 'Nhập 15.000.000 bị báo không hợp lệ', severity: 'major', suggestion: 'Log bug: form không nhận dấu chấm phân cách nghìn' }],
+        summary: 'QA Runner coi là bug, Dev Agent cho rằng test case nhập sai định dạng.',
+        recommendation: 'change_request',
+        draft: 'Form không nhận dấu chấm phân cách nghìn',
+      }
+    default:
+      return { gate, question: 'Cho task chạy tiếp hay dừng?', reasons: [note], points: [] }
+  }
+}
+
 /** Cổng escalation sau mỗi hội đồng: [node chạy tiếp khi đồng thuận, ai chốt, ghi chú khi leo thang]. */
 const ESCALATION: Record<string, { next: string; who: 'lead' | 'reviewer' | 'tester'; note: string }> = {
   g_solution_review: { next: 'design_regression', who: 'lead', note: 'Hội đồng chưa tự chốt được hướng xử lý: chờ Lead (H4)' },
@@ -416,6 +456,7 @@ class MockEngine implements WorkspaceApi {
     }
     issue.statusChangedAt = iso(changed)
     if (issue.status === 'Done') issue.doneAt = iso(changed)
+    this.syncLabels(issue)
     this.vclock = undefined
   }
 
@@ -443,9 +484,10 @@ class MockEngine implements WorkspaceApi {
 
   private emit(n: number) {
     if (this.vclock !== undefined) return
-    this.save()
     const run = this.db.runs[n]
     const issue = this.issue(n)
+    this.syncLabels(issue)
+    this.save()
     this.runListeners.get(n)?.forEach((cb) => cb({ type: 'snapshot', run: structuredClone(run), issue: { ...issue } }))
     this.issueListeners.forEach((cb) => cb())
   }
@@ -467,7 +509,9 @@ class MockEngine implements WorkspaceApi {
   }
 
   private syncLabels(i: Issue) {
-    i.labels = [`status: ${i.status}`, `type: ${i.type}`, ...(i.needsLead ? ['needs: lead'] : [])]
+    const run = this.db.runs[i.number]
+    i.needsConfirm = !!run && run.status === 'waiting' && !!run.confirm
+    i.labels = [`status: ${i.status}`, `type: ${i.type}`, ...(i.needsConfirm ? ['need: confirm'] : []), ...(i.needsLead ? ['needs: lead'] : [])]
   }
 
   private wait(n: number, nodeId: string, who: string | undefined, note: string) {
@@ -477,6 +521,9 @@ class MockEngine implements WorkspaceApi {
     run.waitingFor = who
     run.waitingNote = note
     if (node(nodeId)?.kind === 'gate') run.nodeStates[nodeId] = 'waiting'
+    // Dừng chờ người chốt (không phải nút bấm Run): gắn need: confirm và câu hỏi của agent
+    if (node(nodeId)?.gateMode !== 'trigger') run.confirm = confirmFor(nodeId, this.issue(n), note)
+    else delete run.confirm
   }
 
   private gateStep(n: number, nodeId: string, actor: string, summary: string) {
@@ -519,6 +566,7 @@ class MockEngine implements WorkspaceApi {
     run.currentNode = nodeId
     run.waitingFor = undefined
     run.waitingNote = undefined
+    delete run.confirm
     run.nodeStates[nodeId] = 'running'
     const st = node(nodeId)?.status
     if (st) this.setStatus(i, st)

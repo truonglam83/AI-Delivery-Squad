@@ -183,6 +183,9 @@ class Workspace:
         rid = self.run_id(n)
         view = self.engine.view(rid)
         r = mapping.run_state(view, self.engine.reg.workflows[view.workflow], n)
+        confirm = mapping.confirm(view, self.engine.data(rid))
+        if confirm:
+            r["confirm"] = confirm
         if rid in self.busy:
             r["status"] = "running"
         if rid in self.errors:

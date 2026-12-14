@@ -13,8 +13,8 @@ ARTIFACT_KIND = {"design_tests": "test_cases", "design_regression": "test_cases"
                  "verify_fixes": "test_result", "log_bugs": "bug", "analyze_root_cause": "bug", "implement": "code",
                  "debate_solution": "review", "debate_code": "review", "debate_test": "review",
                  "build_evidence": "test_result"}
-GATE_NOTE = {"dev_run": "Chờ dev bấm Run Dev Agent", "g_solution_review": "Hội đồng chưa tự chốt được hướng xử lý: chờ Lead (H4)",
-             "g3_peer_review": "Hội đồng chưa tự chốt được MR: chờ reviewer (H6)", "tester_run": "Chờ tester bấm Run QA Runner",
+GATE_NOTE = {"dev_run": "Chờ dev bấm Bắt đầu task (H3)", "g_solution_review": "Hội đồng chưa tự chốt được hướng xử lý: chờ Lead (H4)",
+             "g3_peer_review": "Hội đồng chưa tự chốt được MR: chờ reviewer (H6)", "tester_run": "Chờ tester bấm Bắt đầu test (H7)",
              "g4_test_signoff": "Hội đồng chưa tự chốt được kết quả test: chờ tester (H8)",
              "g_evidence": "Gói bằng chứng còn thiếu: chờ tester verify",
              "escalate": "Chờ Lead quyết tiếp tục hay dừng (H9)"}
@@ -72,6 +72,28 @@ def run_state(view: RunView, wf: WorkflowSpec, issue_number: int) -> dict:
     return out
 
 
+def confirm(view: RunView, data: dict) -> dict | None:
+    """Khối "Agent cần bạn chốt" cho UI: chỉ có khi task dừng ở cổng người (label need: confirm).
+
+    Gồm lý do dừng, câu hỏi, các điểm hội đồng chưa tự chốt (kèm đề xuất của agent) và bản nhận xét soạn sẵn để người sửa.
+    """
+    w = view.waiting
+    if not w or w.get("mode") == "trigger":
+        return None
+    verdict = data.get(w["debate"]) if w.get("debate") else None
+    points = [{"id": p["id"], "target": p["target"], "claim": p["claim"], "severity": p["severity"],
+               "suggestion": p["suggestion"]} for p in (verdict or {}).get("unresolved", [])]
+    reasons = list(w.get("escalation") or [])
+    if w["gate"] == "g_evidence":
+        reasons += [f"Thiếu bằng chứng: {m}" for m in (data.get("evidence") or {}).get("missing", [])]
+    draft = (w.get("draft") or {}).get("text") or ""
+    if not draft and verdict:
+        draft = verdict.get("summary", "")
+    return {"gate": w["gate"], "question": (verdict or {}).get("question") or GATE_NOTE.get(w["gate"], ""),
+            "reasons": reasons, "points": points, "summary": (verdict or {}).get("summary", ""),
+            "recommendation": (verdict or {}).get("recommendation"), "draft": draft}
+
+
 def issue(view: RunView, data: dict) -> dict:
     iss, task, a = data.get("issue") or {}, data.get("task") or {}, data.get("assignment") or {}
     status = STATUS_LABEL.get(view.status or "todo", "Todo")
@@ -89,8 +111,12 @@ def issue(view: RunView, data: dict) -> dict:
         "points": task.get("estimate_points", 0), "createdAt": created, "statusChangedAt": status_at or created,
         "reviewRound": max(0, visits.get("implement", 0) - 1), "bugRound": visits.get("log_bugs", 0),
         "needsLead": bool(view.waiting and view.waiting.get("gate") == "escalate"),
+        # Dừng chờ người (không tính cổng bấm Run): UI chỉ hiện chỗ agent hỏi khi có label này
+        "needsConfirm": bool(view.waiting and view.waiting.get("mode") != "trigger"),
         "description": task.get("description"),
     }
+    if out["needsConfirm"]:
+        out["labels"].append("need: confirm")
     if (data.get("pull_request") or {}).get("number"):
         out["prNumber"] = data["pull_request"]["number"]
     if (data.get("implementation") or {}).get("branch"):

@@ -47,6 +47,9 @@ export function MyTasks() {
     )
   const open = issues.filter((i) => i.status !== 'Done')
   const waitingMe = open.filter((i) => runs[i.number]?.status === 'waiting' && runs[i.number]?.waitingFor === me.login)
+  // need: confirm = agent dừng hỏi người; còn lại chỉ là nút bấm bắt đầu (khi dự án bật manual_*_start)
+  const confirmMe = waitingMe.filter((i) => !!runs[i.number]?.confirm)
+  const startMe = waitingMe.filter((i) => !runs[i.number]?.confirm)
   const mineAny = (i: Issue) => [i.assignee, i.reviewer, i.tester].includes(me.login)
 
   return (
@@ -56,7 +59,7 @@ export function MyTasks() {
         <p className="muted small">Workspace {ws.name} · repo {ws.repo}</p>
         <p className="muted">
           Vai trò: {me.roles.map((r) => ROLE_LABEL[r]).join(', ')} ·{' '}
-          {waitingMe.length ? <strong className="accent">{waitingMe.length} việc đang chờ bạn chốt</strong> : 'Không có việc nào đang chờ bạn'}
+          {confirmMe.length ? <strong className="accent">{confirmMe.length} việc need: confirm đang chờ bạn chốt</strong> : 'Không có việc nào cần bạn chốt, agent đang tự chạy'}
         </p>
         <p className="principle small">Agent và sub-agent làm việc chính (phân tích, viết code, review, test). Hội đồng agent tự debate và tự chốt; người chỉ vào khi hội đồng leo thang (bất đồng, tin cậy thấp, rủi ro cao) và kiểm gói bằng chứng.</p>
       </div>
@@ -101,12 +104,21 @@ export function MyTasks() {
       )}
 
       <Section
-        title="Cần bạn chốt"
-        hint="Chỉ những việc hội đồng agent không tự chốt được, kèm lý do leo thang"
-        issues={waitingMe.sort((a, b) => a.number - b.number)}
+        title="Cần bạn chốt (need: confirm)"
+        hint="Chỉ những chỗ agent dừng lại hỏi: hội đồng không tự chốt được, bằng chứng thiếu, hoặc vượt số vòng"
+        issues={confirmMe.sort((a, b) => a.number - b.number)}
         runs={runs}
         empty="Không có gì cần bạn chốt lúc này."
       />
+      {startMe.length > 0 && (
+        <Section
+          title="Chờ bạn bấm bắt đầu"
+          hint="Dự án đang bật manual_task_start / manual_test_start"
+          issues={startMe.sort((a, b) => a.number - b.number)}
+          runs={runs}
+          empty=""
+        />
+      )}
       <Section
         title="Agent đang làm"
         hint="Agent và sub-agent đang chạy trên việc của bạn, bấm vào để xem tới bước nào"
@@ -127,7 +139,7 @@ export function MyTasks() {
         <Section
           title="Đang chờ người khác chốt (toàn workspace)"
           hint="Theo dõi để nhắc người chốt, gắn needs: lead khi lặp quá 3 lần"
-          issues={open.filter((i) => runs[i.number]?.status === 'waiting' && runs[i.number]?.waitingFor !== me.login && !!runs[i.number]?.waitingFor)}
+          issues={open.filter((i) => runs[i.number]?.status === 'waiting' && !!runs[i.number]?.confirm && runs[i.number]?.waitingFor !== me.login && !!runs[i.number]?.waitingFor)}
           runs={runs}
           empty="Không có cổng nào đang chờ."
         />

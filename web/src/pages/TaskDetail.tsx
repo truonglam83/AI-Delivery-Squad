@@ -4,6 +4,7 @@ import { API_MODE, type Issue } from '../api'
 import { useSession } from '../state/session'
 import { useBase, useWs } from '../state/workspace'
 import { ActionButtons, Person, StatusBadge, StepCell, TypeBadge } from '../components/common'
+import { ConfirmPanel } from '../components/ConfirmPanel'
 import { Artifacts, LogPanel, PreviewPanel, Timeline } from '../components/Panels'
 import { WorkflowDiagram } from '../components/WorkflowDiagram'
 import { ago, useIssues, useRun, useTick, useWorkflow } from '../state/hooks'
@@ -51,6 +52,8 @@ export function TaskDetail() {
   const names = Object.fromEntries(project.members.map((m) => [m.login, m.name]))
   const children = issues.filter((b) => b.parent === n)
   const totalTokens = run.steps.reduce((s, x) => s + (x.tokens ?? 0), 0)
+  // Chỉ dừng ở chỗ có label need: confirm; còn lại agent tự chạy tiếp
+  const confirm = run.status === 'waiting' && !!run.confirm
 
   return (
     <div className="stack">
@@ -62,7 +65,7 @@ export function TaskDetail() {
         <div className="row gap wrap">
           <TypeBadge t={issue.type} />
           <StatusBadge s={issue.status} />
-          {issue.labels.filter((l) => l.startsWith('needs')).map((l) => <span key={l} className="badge warn">{l}</span>)}
+          {issue.labels.filter((l) => l.startsWith('need')).map((l) => <span key={l} className="badge warn">{l}</span>)}
           <span className="muted small">{issue.milestone}</span>
         </div>
         <h1>
@@ -82,15 +85,21 @@ export function TaskDetail() {
           <span>Bug: {issue.bugRound}</span>
           {issue.parent && <span>Bug của <Link to={`${base}/tasks/${issue.parent}`}>#{issue.parent}</Link></span>}
         </div>
-        <div className="now">
-          <div>
-            <div className="muted small">{run.status === 'running' ? 'Agent đang làm' : run.status === 'waiting' ? 'Cần người' : 'Trạng thái'}</div>
-            <StepCell run={run} />
-            {run.waitingFor && run.status === 'waiting' && <span className="small"> · người cần làm: <Person login={run.waitingFor} /></span>}
+        {!confirm && (
+          <div className="now">
+            <div>
+              <div className="muted small">
+                {run.status === 'running' ? 'Agent đang tự chạy, không cần người' : run.status === 'waiting' ? 'Chờ bấm bắt đầu' : 'Trạng thái'}
+              </div>
+              <StepCell run={run} />
+              {run.waitingFor && run.status === 'waiting' && <span className="small"> · người bấm: <Person login={run.waitingFor} /></span>}
+            </div>
+            <ActionButtons issue={issue} run={run} />
           </div>
-          <ActionButtons issue={issue} run={run} />
-        </div>
+        )}
       </section>
+
+      {confirm && <ConfirmPanel key={`${run.confirm!.gate}-${run.steps.length}`} issue={issue} run={run} />}
 
       <section className="card">
         <div className="card-head">

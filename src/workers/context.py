@@ -30,4 +30,5 @@ class WorkerContext:
     evidence_dir: str = "artifacts/test-evidence"  # nơi lưu ảnh chụp và file xlsx test case
     skill_runner: Callable[[str, str, dict], Any] | None = None  # (skill_id, version, inputs) -> output; A10 chạy hồi quy skill
     doc_changed_label: str = "doc-changed"  # issue đang làm dở mà tài liệu đổi
+    confirm_label: str = "need: confirm"  # task đang dừng chờ người chốt (hội đồng leo thang, bằng chứng thiếu, vượt số vòng)
     type_labels: dict[str, str] = field(default_factory=lambda: {"task": "type: task", "bug": "type: bug"})

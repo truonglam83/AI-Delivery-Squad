@@ -36,6 +36,7 @@ export function TaskTable({ issues, runs, empty, showPeople = true }: { issues: 
                 <div className="row gap small">
                   <TypeBadge t={i.type} />
                   {i.parent && <span className="muted">của #{i.parent}</span>}
+                  {i.needsConfirm && <span className="badge warn">need: confirm</span>}
                   {i.needsLead && <span className="badge warn">needs: lead</span>}
                   <span className="muted">{i.points} pt</span>
                 </div>

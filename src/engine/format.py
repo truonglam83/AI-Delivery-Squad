@@ -61,6 +61,8 @@ def describe(t: dict) -> str | None:
         return f"✗ {t['node']:<20} lỗi: {t['error']}"
     if ev == "escalate":
         return f"    ⚑ {t['reason']}, chuyển H9"
+    if ev == "label":
+        return f"    ⚑ {'gỡ' if not t.get('on') else 'gắn'} label {t['label']}" + (f" (lỗi: {t['error']})" if t.get("error") else "")
     if ev == "end":
         sp = f", mở workflow {t['spawns']} cho từng issue" if t.get("spawns") else ""
         return f"● {t['node']:<20} kết thúc: {t['outcome']}{sp}"

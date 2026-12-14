@@ -66,6 +66,8 @@ export interface Issue {
   reviewRound: number
   bugRound: number
   needsLead: boolean
+  /** Label need: confirm: task đang dừng chờ người chốt. Không có thì agent tự chạy. */
+  needsConfirm?: boolean
   description?: string
 }
 
@@ -166,6 +168,31 @@ export interface RunState {
   steps: RunStep[]
   artifacts: Artifact[]
   logs: LogLine[]
+  /** Chỉ có khi task dừng chờ người chốt (label need: confirm). Không có thì agent tự chạy tiếp. */
+  confirm?: ConfirmInfo
+}
+
+/** Một điểm hội đồng agent chưa tự chốt, kèm đề xuất của agent. */
+export interface ConfirmPoint {
+  id: string
+  target: string
+  claim: string
+  severity: string
+  suggestion: string
+}
+
+/** Khối "Agent cần bạn chốt" ở Task Detail. */
+export interface ConfirmInfo {
+  gate: string
+  /** Câu hỏi của hội đồng, ví dụ "Hướng xử lý này đủ tốt để code chưa?" */
+  question: string
+  /** Vì sao không tự chạy tiếp được (luật leo thang, bằng chứng thiếu, vượt số vòng). */
+  reasons: string[]
+  points: ConfirmPoint[]
+  summary?: string
+  recommendation?: 'approve' | 'change_request' | null
+  /** Nhận xét agent soạn sẵn; người sửa rồi gửi kèm quyết định. */
+  draft?: string
 }
 
 export type GateDecision = 'approve' | 'reject'

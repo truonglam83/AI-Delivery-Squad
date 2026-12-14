@@ -350,3 +350,11 @@ label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 1
 .spinner { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: ads-spin 0.8s linear infinite; opacity: 0.8; }
 @keyframes ads-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+
+/* Khối "Agent cần bạn chốt" (label need: confirm) */
+.card.confirm { border-color: var(--warn-border); background: var(--warn-row); box-shadow: inset 4px 0 0 var(--wait); }
+.card.confirm h3 { margin: 10px 0 6px; }
+.card.confirm .reasons { margin: 4px 0 8px; padding-left: 18px; }
+.card.confirm textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; box-sizing: border-box; }
+.card.confirm table.points { margin: 6px 0 8px; background: var(--surface); }
+.card.confirm .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

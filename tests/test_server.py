@@ -43,6 +43,7 @@ def test_seed_creates_issues_waiting_for_dev(c):
     assert [i["status"] for i in issues] == ["Todo"] * len(issues) and len(issues) >= 2
     run = c.get(f"{W}/issues/12/run").json()
     assert run["status"] == "waiting" and run["currentNode"] == "dev_run" and run["waitingFor"] == "an"
+    assert "confirm" not in run and not issues[0]["needsConfirm"]  # nút bấm bắt đầu không phải need: confirm
     assert c.get(f"{W}/project-runs").json()[0]["stage"] == "issues_created"
 
 
@@ -56,6 +57,11 @@ def test_full_task_through_api(c):
     run = c.get(f"{W}/issues/12/run").json()
     assert run["currentNode"] == "g_solution_review" and run["waitingFor"] == "lan"
     assert "luôn cần người" in run["waitingNote"]  # lý do hội đồng gọi người
+    # Khối "Agent cần bạn chốt": câu hỏi, lý do, nhận xét soạn sẵn; issue mang label need: confirm
+    conf = run["confirm"]
+    assert conf["gate"] == "g_solution_review" and conf["question"] and conf["reasons"] and conf["draft"]
+    iss = next(i for i in c.get(f"{W}/issues").json() if i["number"] == 12)
+    assert iss["needsConfirm"] and "need: confirm" in iss["labels"]
     assert any(a["kind"] == "review" for a in run["artifacts"])  # bản review A8 soạn sẵn
     # Nút "yêu cầu sửa" của UI gửi reject: cổng H4 hiểu là change_request
     assert c.post(f"{W}/issues/12/gates/g_solution_review", json={"decision": "reject", "actor": "lan", "comment": "Đổi hướng"}).status_code == 204

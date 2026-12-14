@@ -154,6 +154,22 @@ class GraphBuilder:
                 ev["error"] = f"đổi label lỗi: {e}"
         return ev
 
+    def _confirm_label(self, data: dict, status: str | None, on: bool) -> dict | None:
+        """Gắn label need: confirm khi task dừng chờ người, gỡ khi người đã chốt. Không có label này thì task tự chạy."""
+        number = (data.get("issue") or {}).get("number")
+        if self.ctx is None or self.ctx.github is None or not number:
+            return None
+        ev = {"event": "label", "label": self.ctx.confirm_label, "on": on, "at": _now()}
+        try:
+            if on:
+                self.ctx.github.add_labels(number, [self.ctx.confirm_label])
+            else:  # gỡ bằng cách đặt lại label trạng thái
+                self.ctx.github.set_labels(number, [self.ctx.status_labels.get(status or "", f"status: {status}"),
+                                                    self.ctx.type_labels["task"]])
+        except Exception as e:
+            ev["error"] = f"đổi label lỗi: {e}"
+        return ev
+
     # ------------------------------------------------------------ nodes
     def _skill_node(self, node: Node):
         def run(state: RunState) -> dict:
@@ -289,11 +305,17 @@ class GraphBuilder:
                     # Vì sao debate không tự chốt được: người đọc dòng này trước khi đọc chi tiết
                     payload["escalation"] = D.escalation_reasons(node, data)
                     payload["debate"] = node.debate
+                if node.mode != "trigger":
+                    self._confirm_label(data, state.get("status"), True)  # chạy lại khi resume: add là idempotent
                 resp = interrupt(payload)
             resp = resp or {}
             trace = [{"event": "gate", "node": node.id, "mode": node.mode, "visit": n,
                       "decision": resp.get("decision", "run"), "actor": resp.get("actor"),
                       "comment": resp.get("comment", ""), "auto": bool(auto), "at": _now()}]
+            if not auto and node.mode != "trigger":
+                off = self._confirm_label(data, state.get("status"), False)
+                if off:
+                    trace.append(off)
             upd: dict = {"visits": {node.id: n}, "trace": trace}
             # Cổng xử lý vượt giới hạn (H9) quyết tiếp tục: đếm lại vòng của các node dẫn tới nó
             reset = {o.id: 0 for o in self.wf.nodes if o.on_max_visits == node.id}

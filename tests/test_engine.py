@@ -225,6 +225,20 @@ def test_evidence_pack_posted_and_always_human_can_require_verify(eng):
     assert eng.decide(task.run_id, "approve", actor="binh").state == "done"
 
 
+def test_need_confirm_label_only_while_waiting_for_a_human(eng):
+    """Task dừng chờ người thì issue có label need: confirm; người chốt xong thì label được gỡ."""
+    proj = _proj(autonomy={"always_human": ["g_evidence"]})
+    view = eng.start("project", {"project": proj, "source": SOURCE}, runner="fake-worker")
+    task = eng.spawn_children(view.run_id)[0]
+    number = eng.data(task.run_id)["issue"]["number"]
+    assert task.waiting["gate"] == "g_evidence"
+    assert "need: confirm" in eng.github.issues[number]["labels"]
+    eng.decide(task.run_id, "approve", actor="binh")
+    assert "need: confirm" not in eng.github.issues[number]["labels"]
+    labels = [t for t in eng.view(task.run_id).trace if t.get("event") == "label"]
+    assert [t["on"] for t in labels] == [False]
+
+
 def test_state_survives_restart(tmp_path):
     db = tmp_path / "e.sqlite"
     view = Engine(db).start("project", {"project": PROJECT, "source": SOURCE}, runner="fake")
