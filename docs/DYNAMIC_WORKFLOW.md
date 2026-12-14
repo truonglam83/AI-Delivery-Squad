@@ -115,4 +115,4 @@ Post lên issue và lưu `artifacts/test-evidence/<TASK>/evidence.json`:
 4. **Học từ người chốt.** Mỗi lần người sửa kết luận của hội đồng là dữ liệu tốt cho A10 Skill Coach: đưa các ca này vào bộ ví dụ hồi quy để chỉnh skill và ngưỡng `min_confidence`.
 5. **Verify bằng chứng bằng máy trước.** Thêm check tự động cho ảnh (ảnh có thật, đúng màn hình, có khung khoanh) và so `evidence.json` với GitHub (commit có trong `develop`, CI xanh) trước khi người xem.
 6. **Mở rộng `always_human` theo nhãn**, ví dụ issue có nhãn `security` hoặc đụng migration thì luôn cần người ở H6, thay vì bật cho mọi task.
-7. **Bản demo trong trình duyệt** (`npm run dev:demo`, mock) vẫn mô phỏng flow cũ; cần cập nhật mock để thấy debate và gói bằng chứng mà không cần server.
+7. **Chạy thử với Claude thật** trên một repo mẫu để chỉnh câu chữ của hội đồng và ngưỡng `min_confidence`; giai đoạn đầu có thể đặt `always_human: [g3_peer_review]`. (Bản demo trong trình duyệt đã chạy flow mới: debate, cổng tự qua, gói bằng chứng.)
