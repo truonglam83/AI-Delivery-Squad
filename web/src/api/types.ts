@@ -38,6 +38,10 @@ export interface ProjectConfig {
   /** Lệnh chạy thử project từ một branch/worktree, lấy từ project.yaml (preview.command). */
   preview: { install?: string; command: string; port: number }
   loopLimit: number
+  /** true: dev phải bấm Bắt đầu task (H3). Mặc định false: task tự chạy. */
+  manualTaskStart?: boolean
+  /** true: tester phải bấm Bắt đầu test (H7). Mặc định false: QA Runner tự chạy sau merge. */
+  manualTestStart?: boolean
 }
 
 export interface Issue {
@@ -249,7 +253,7 @@ export interface ProjectRun {
   running?: boolean
   error?: string | null
   document: string
-  stage: 'ingest' | 'debate' | 'g1' | 'tech_lead' | 'g1b' | 'issues_created'
+  stage: 'ingest' | 'debate' | 'g1' | 'tech_lead' | 'plan_debate' | 'g1b' | 'issues_created'
   debateRound: number
   waitingFor?: string
   updatedAt: string

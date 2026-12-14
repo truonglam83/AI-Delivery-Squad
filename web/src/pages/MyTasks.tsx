@@ -9,10 +9,11 @@ import { ROLE_LABEL, useSession } from '../state/session'
 import { useBase, useWs } from '../state/workspace'
 
 const STAGE_LABEL: Record<ProjectRun['stage'], string> = {
-  ingest: 'Đang đọc tài liệu',
+  ingest: 'Agent đang đọc tài liệu',
   debate: 'Hội đồng agent đang debate',
   g1: 'Hội đồng leo thang: chờ người chốt yêu cầu (G1)',
   tech_lead: 'Tech Lead Agent đang lập task',
+  plan_debate: 'Hội đồng agent debate kế hoạch',
   g1b: 'Hội đồng leo thang: chờ Lead chốt kế hoạch (G1b)',
   issues_created: 'Đã tạo issue',
 }
@@ -82,7 +83,7 @@ export function MyTasks() {
                   <tr key={p.id} className={mine ? 'need-me' : ''}>
                     <td>📄 {p.document}</td>
                     <td>
-                      {p.running ? <Spinner label="Agent đang chạy… trang tự cập nhật khi xong" /> : p.gate && !STAGE_LABEL[p.stage] ? p.gate : STAGE_LABEL[p.stage]}
+                      {p.running ? <Spinner label={`${STAGE_LABEL[p.stage] ?? 'Agent đang chạy'}… trang tự cập nhật`} /> : p.gate && !STAGE_LABEL[p.stage] ? p.gate : STAGE_LABEL[p.stage]}
                       {p.error && <div className="danger small">Lỗi: {p.error}</div>}
                     </td>
                     <td className="muted">{p.debateRound} vòng</td>

@@ -37,7 +37,7 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v6'
+const VERSION = 'v7'
 const HOUR = 3600_000
 
 interface DB {
@@ -360,6 +360,8 @@ class MockEngine implements WorkspaceApi {
   private project: ProjectConfig
   private seeds: SeedIssue[]
   private seedRuns: ProjectRun[]
+  /** Đang dựng dữ liệu mẫu: đi theo kịch bản seed (như bật manual_*_start), xong mới cho task tự chạy. */
+  private seeding = false
 
   constructor(project: ProjectConfig, seeds: SeedIssue[], seedRuns: ProjectRun[]) {
     this.project = project
@@ -369,6 +371,35 @@ class MockEngine implements WorkspaceApi {
     const raw = store.get(this.key)
     this.db = raw ? (JSON.parse(raw) as DB) : this.seed()
     this.resumeLive()
+    for (const p of this.db.projectRuns) if (p.running) this.advanceProject(p.id)
+    for (const i of this.db.issues) this.kick(i.number)
+  }
+
+  /** Flow mặc định: task và test tự chạy (manual_task_start / manual_test_start = false). */
+  private get autoTask() {
+    return !this.seeding && !this.project.manualTaskStart
+  }
+  private get autoTest() {
+    return !this.seeding && !this.project.manualTestStart
+  }
+
+  /** Task đang đứng ở nút bấm Run mà dự án để tự chạy: tự qua cổng và chạy tiếp (không ai phải bấm). */
+  private kick(n: number) {
+    const run = this.db.runs[n]
+    const i = this.issue(n)
+    if (run?.status !== 'waiting' || this.vclock !== undefined) return
+    if (run.currentNode === 'dev_run' && this.autoTask) {
+      if (this.db.issues.some((b) => b.parent === n && b.status !== 'Done')) return
+      for (const id of DEV_CHAIN) run.nodeStates[id] = 'pending'
+      this.gateStep(n, 'dev_run', 'Tự qua', 'task tự chạy (manual_task_start = false)')
+      this.setStatus(i, 'In progress')
+      this.runLive(n, 'propose_solution')
+    } else if (run.currentNode === 'tester_run' && this.autoTest) {
+      for (const id of TEST_CHAIN) run.nodeStates[id] = 'pending'
+      this.gateStep(n, 'tester_run', 'Tự qua', 'QA Runner tự chạy sau merge (manual_test_start = false)')
+      this.setStatus(i, 'Testing')
+      this.runLive(n, 'run_tests')
+    }
   }
 
   private get lead() {
@@ -386,7 +417,9 @@ class MockEngine implements WorkspaceApi {
       projectRuns: this.seedRuns.map((p, k) => ({ ...p, updatedAt: iso(now - (k ? 20 : 300) * HOUR) })),
       nextNumber: this.seeds.length ? Math.max(...this.seeds.map((s) => s.number)) + 1 : 1,
     }
+    this.seeding = true
     for (const s of this.seeds) this.seedIssue(s, now)
+    this.seeding = false
     this.save()
     return this.db
   }
@@ -618,7 +651,8 @@ class MockEngine implements WorkspaceApi {
           run.status = 'idle'
           run.currentNode = undefined
         }
-        if (i.status === 'Todo') this.wait(n, 'dev_run', i.assignee, 'Chờ bắt đầu task (H3, bản demo bật manual_task_start)')
+        if (i.status === 'Todo')
+          this.wait(n, 'dev_run', this.autoTask ? undefined : i.assignee, this.autoTask ? 'Xếp hàng, task sẽ tự chạy' : 'Chờ dev bấm Bắt đầu task (H3)')
         return
       case 'propose_solution':
         return 'debate_solution'
@@ -644,7 +678,12 @@ class MockEngine implements WorkspaceApi {
         return this.afterDebate(i, 'g3_peer_review')
       case 'merge':
         i.testerAssigned = true
-        this.wait(n, 'tester_run', i.tester, 'Chờ bắt đầu test (H7, bản demo bật manual_test_start)')
+        if (this.autoTest && this.vclock === undefined) {
+          this.gateStep(n, 'tester_run', 'Tự qua', 'QA Runner tự chạy sau merge (manual_test_start = false)')
+          this.setStatus(i, 'Testing')
+          return 'run_tests'
+        }
+        this.wait(n, 'tester_run', this.autoTest ? undefined : i.tester, this.autoTest ? 'Xếp hàng, QA Runner sẽ tự chạy' : 'Chờ tester bấm Bắt đầu test (H7)')
         return
       case 'run_tests':
         return 'verify_fixes'
@@ -742,7 +781,7 @@ class MockEngine implements WorkspaceApi {
     if (i.bugRound > this.project.loopLimit) {
       i.needsLead = true
       this.wait(i.number, 'escalate', this.lead, `Bug lặp quá ${this.project.loopLimit} lần, chờ Lead quyết định`)
-    } else this.wait(i.number, 'dev_run', i.assignee, `Chờ bug #${bugNumber} Done rồi test lại`)
+    } else this.wait(i.number, 'dev_run', this.project.manualTaskStart ? i.assignee : undefined, `Chờ bug #${bugNumber} Done rồi test lại`)
     this.syncLabels(i)
   }
 
@@ -832,7 +871,10 @@ class MockEngine implements WorkspaceApi {
     this.vclock = saved ?? Date.now()
     this.chain(n, 'design_tests', false)
     this.vclock = saved
-    if (this.vclock === undefined) this.emit(n)
+    if (this.vclock === undefined) {
+      this.kick(n)
+      this.emit(n)
+    }
     return bug
   }
 
@@ -845,8 +887,9 @@ class MockEngine implements WorkspaceApi {
     for (const id of TEST_CHAIN) run.nodeStates[id] = 'pending'
     this.setStatus(p, 'Need test')
     this.log(parentNumber, 'log_bugs', 'Mọi bug con đã Done, chuyển Need test để test lại')
-    this.wait(parentNumber, 'tester_run', p.tester, 'Bug đã sửa xong. Chờ tester chạy lại toàn bộ test case')
+    this.wait(parentNumber, 'tester_run', this.autoTest ? undefined : p.tester, 'Bug đã sửa xong, chạy lại toàn bộ test case')
     this.syncLabels(p)
+    this.kick(parentNumber)
     this.emit(parentNumber)
   }
 
@@ -876,6 +919,88 @@ class MockEngine implements WorkspaceApi {
   async listProjectRuns() {
     return this.db.projectRuns.map((p) => ({ ...p }))
   }
+  /** PM tải tài liệu: mô phỏng flow dự án v2 (đọc tài liệu → debate yêu cầu → Tech Lead → debate kế hoạch → tạo issue). */
+  async startProject(files: File[], actor: string) {
+    if (!this.project.members.find((m) => m.login === actor)?.roles.includes('pm')) throw new Error('Chỉ PM được chạy flow dự án')
+    const id = `pr-${Date.now()}`
+    this.db.projectRuns.unshift({ id, document: files.map((f) => f.name).join(', ') || 'tai_lieu.docx', stage: 'ingest', debateRound: 0, running: true, updatedAt: iso(Date.now()) })
+    this.save()
+    this.issueListeners.forEach((cb) => cb())
+    this.advanceProject(id)
+    return { runId: id }
+  }
+
+  /** Mỗi giai đoạn của flow dự án chạy vài giây rồi tự sang giai đoạn sau; hội đồng đồng thuận nên không dừng ở G1, G1b. */
+  private advanceProject(id: string) {
+    const p = this.db.projectRuns.find((x) => x.id === id)
+    if (!p || !p.running) return
+    const next: Record<string, () => void> = {
+      ingest: () => { p.stage = 'debate'; p.debateRound = 1 },
+      debate: () => { if (p.debateRound < 2) p.debateRound += 1; else p.stage = 'tech_lead' },
+      tech_lead: () => { p.stage = 'plan_debate' },
+      plan_debate: () => { p.stage = 'issues_created'; p.running = false; this.createProjectIssues(p.document) },
+    }
+    const t = setTimeout(() => {
+      this.timers.delete(t)
+      next[p.stage]?.()
+      p.updatedAt = iso(Date.now())
+      this.save()
+      this.issueListeners.forEach((cb) => cb())
+      this.advanceProject(id)
+    }, 3500)
+    this.timers.add(t)
+  }
+
+  /** Tech Lead chia 3 task từ tài liệu, Assigner giao dev; task tự chạy ngay. Task 5 point (rủi ro cao) sẽ dừng ở H4 hỏi Lead. */
+  private createProjectIssues(document: string) {
+    const base = document.split(',')[0].replace(/\.[a-z]+$/i, '')
+    const devs = this.project.members.filter((m) => m.roles.includes('dev')).map((m) => m.login)
+    const testers = this.project.members.filter((m) => m.roles.includes('tester')).map((m) => m.login)
+    const plan: [string, number, string][] = [
+      ['Model dữ liệu và migration', 2, 'Bảng chính, khoá ngoại, migration lên và xuống.'],
+      ['API và xử lý nghiệp vụ', 3, 'Endpoint theo đặc tả, validate đầu vào, mã lỗi.'],
+      ['Màn hình và báo cáo', 5, 'Form nhập, danh sách, xuất báo cáo; đụng module báo cáo dùng chung.'],
+    ]
+    const milestone = 'Sprint mới'
+    plan.forEach(([title, points, description], k) => {
+      const n = this.db.nextNumber++
+      const assignee = devs.at(k % devs.length)
+      const reviewer = devs.at((k + 1) % devs.length)
+      const now = iso(Date.now())
+      const issue: Issue = {
+        number: n, title: `${title} (${base})`, type: 'task', status: 'Todo', labels: [], assignee, reviewer,
+        tester: testers.at(k % Math.max(testers.length, 1)), points, milestone, createdAt: now, statusChangedAt: now,
+        reviewRound: 0, bugRound: 0, needsLead: false, testerAssigned: false, description,
+      }
+      this.db.issues.push(issue)
+      this.db.runs[n] = freshRun(n)
+      this.vclock = Date.now()
+      this.chain(n, 'design_tests', false)
+      this.vclock = undefined
+      this.syncLabels(issue)
+      this.kick(n)
+      this.emit(n)
+    })
+  }
+
+  /** PM chốt G1, Lead chốt G1b khi hội đồng leo thang: chốt thì chạy tiếp, yêu cầu sửa thì hội đồng debate thêm một vòng. */
+  async decideProjectGate(runId: string, gate: string, decision: 'approve' | 'change_request' | 'reject', actor: string) {
+    const p = this.db.projectRuns.find((x) => x.id === runId)
+    if (!p || p.gate !== gate) throw new Error('Cổng này không còn chờ')
+    const roles = this.project.members.find((m) => m.login === actor)?.roles ?? []
+    if (p.waitingRole && !roles.includes(p.waitingRole)) throw new Error(`Cần role ${p.waitingRole}`)
+    const g1 = gate === 'g1_requirements'
+    if (decision === 'approve') p.stage = g1 ? 'tech_lead' : 'plan_debate'
+    else if (decision === 'change_request') { p.stage = g1 ? 'debate' : 'tech_lead'; if (g1) p.debateRound += 1 }
+    else { p.stage = 'issues_created'; p.running = false }
+    if (decision !== 'reject') p.running = true
+    for (const k of ['gate', 'waitingRole', 'waitingFor', 'options', 'draft', 'escalation'] as const) delete p[k]
+    p.updatedAt = iso(Date.now())
+    this.save()
+    this.issueListeners.forEach((cb) => cb())
+    this.advanceProject(runId)
+  }
+
   async startRun(n: number, actor: string) {
     const run = this.db.runs[n]
     if (run.status === 'waiting' && run.waitingFor && run.waitingFor !== actor) throw new Error(`Chỉ ${run.waitingFor} được bấm Run ở bước này`)

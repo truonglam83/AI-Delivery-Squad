@@ -43,7 +43,7 @@ export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => vo
 
   return (
     <div className="project-gate">
-      <strong>{GATE_LABEL[run.gate] ?? run.gate}</strong>
+      <span className="badge warn">need: confirm</span> <strong>{GATE_LABEL[run.gate] ?? run.gate}</strong>
       {run.waitingRole && <span className="muted small"> · cần role {run.waitingRole}</span>}
       {run.budget ? <span className="muted small"> · đã tiêu {run.spent?.toFixed(2)}/{run.budget.toFixed(2)} USD</span> : null}
       {!!run.escalation?.length && (
@@ -67,9 +67,9 @@ export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => vo
       <textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} disabled={!canAct} />
       {canAct ? (
         <span className="actions">
-          <button className="btn primary" disabled={!!busy} onClick={() => submit('approve')}>{busy === 'approve' ? <Spinner label="Đang gửi, agent chạy tiếp…" /> : '✓ Approve'}</button>
+          <button className="btn primary" disabled={!!busy} onClick={() => submit('approve')}>{busy === 'approve' ? <Spinner label="Đang gửi, agent chạy tiếp…" /> : '✓ Chốt'}</button>
           {run.options?.includes('change_request') && (
-            <button className="btn" disabled={!!busy || !text.trim()} onClick={() => submit('change_request')}>{busy === 'change_request' ? <Spinner label="Đang gửi…" /> : '↩ Change request'}</button>
+            <button className="btn" disabled={!!busy || !text.trim()} onClick={() => submit('change_request')}>{busy === 'change_request' ? <Spinner label="Đang gửi…" /> : '↩ Yêu cầu sửa'}</button>
           )}
           {run.options?.includes('reject') && (
             <button className="btn danger" disabled={!!busy} onClick={() => submit('reject')}>{busy === 'reject' ? <Spinner label="Đang dừng…" /> : '■ Dừng'}</button>

@@ -39,11 +39,15 @@ Dùng ô **Đăng nhập với** trên thanh trên để đổi người và rol
 
 Workspace không tạo bằng tay: PM kết nối git một lần (GitHub App hoặc token để liệt kê repo, SSH key chung để agent clone và push), rồi mỗi người chỉ thấy repo mình là collaborator. Repo nào SSH key vào được thì PM bấm **Bật workspace** và gán role từng thành viên; chỉ PM tạo workspace mới sửa được role (trang **Repo & thành viên**). Bản mock đã kết nối sẵn org `demo-org`, có 2 workspace mẫu (Tính thuế TNCN, Cổng nhân sự) và vài repo chưa bật.
 
-Bản demo bật sẵn cổng bấm Run (H3, H7) như dự án đặt `manual_task_start` / `manual_test_start: true`, để thử từng bước. Hội đồng debate tự chốt; mock coi task từ 5 point là rủi ro cao và gọi Lead chốt hướng xử lý (H4) một lần.
+Bản demo chạy đúng flow mặc định: task và test tự chạy, hội đồng debate tự chốt, chỉ dừng ở chỗ có label `need: confirm`. Mock coi task từ 5 point là rủi ro cao nên hội đồng hướng xử lý gọi Lead chốt (H4) một lần.
 
-Thử nhanh trong workspace Tính thuế:
-- **Flow tự chạy:** đăng nhập `Chi` → mở #112 → **Bắt đầu task**. Agent đề xuất hướng, hội đồng debate tự qua H4, code, review, mở MR, hội đồng code review tự qua H6, merge, rồi dừng ở H7. Đổi sang `Em · Tester` → **Bắt đầu test**: hội đồng kết quả test tự qua H8, gói bằng chứng tự qua, Done.
-- **Hội đồng leo thang:** đăng nhập `Tom` → mở #113 (đang chờ H4) → **Chốt hướng xử lý** hoặc **Yêu cầu đổi hướng**. #109 đang chờ reviewer `An` chốt ở H6, #106 có bug chờ sửa.
+Demo từ đầu tới cuối trong workspace Tính thuế, đăng nhập `Tom` (PM, Lead):
+1. My Tasks → **Chạy thử với tài liệu mẫu**. Flow dự án tự đi: đọc tài liệu → hội đồng debate yêu cầu → Tech Lead chia task → hội đồng debate kế hoạch → tạo 3 issue.
+2. Ba task tự chạy ngay (không ai bấm Run). Task 2 và 3 point đi thẳng tới Done: hướng xử lý, code, review, MR, hội đồng code review, merge, QA Runner, hội đồng kết quả test, gói bằng chứng.
+3. Task 5 point dừng ở H4 với label `need: confirm`. Mở task: khối **Agent cần bạn chốt** có câu hỏi, lý do, điểm còn bất đồng và nhận xét soạn sẵn. Sửa nhận xét nếu cần, bấm **Chốt hướng xử lý**: task tự chạy tiếp tới Done.
+4. Dòng tài liệu `user_stories.xlsx` đang chờ PM chốt G1 (hội đồng leo thang): chốt xong flow dự án chạy tiếp và tạo thêm issue.
+
+Dữ liệu mẫu có sẵn vài task đang chờ người (#113 ở H4, #109 ở H6) và vài task tự chạy khi mở trang. Nút **Reset dữ liệu mẫu** đưa mọi thứ về ban đầu.
 
 ## Nối backend ở địa chỉ khác
 
