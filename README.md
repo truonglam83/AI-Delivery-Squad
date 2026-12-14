@@ -38,9 +38,9 @@ File này tự cài thư viện Python (`.venv`) và web nếu còn thiếu, b�
 
 | Lệnh | Chạy gì |
 |---|---|
-| `./run.sh` (hoặc `run.command`) | Tự chọn: `.env` có `GITHUB_CLIENT_ID` thì chạy **real**, không có thì chạy **local** |
+| `./run.sh` (hoặc `run.command`) | Tự chọn: `.env` có `GITHUB_CLIENT_ID` thì chạy **real**, không có thì chạy **demo** (giống hệt bản demo trên Claude) |
 | `./run.sh demo` (hoặc `run-demo.command`) | Như A1: chỉ web, dữ liệu giả |
-| `./run.sh local` | Như A2: server và web, agent giả, không cần GitHub, kể cả khi `.env` đã điền |
+| `./run.sh local` | Như A2: server và web, agent giả, không cần GitHub, kể cả khi `.env` đã điền. Không có dữ liệu mẫu, người dùng thử khác bản demo |
 | `./run.sh real` | Như B: chạy `preflight` trước, rồi bật server và web theo `.env` |
 
 Cần cài sẵn Node.js, Python 3.11 trở lên và git (`brew install node python@3.12`).

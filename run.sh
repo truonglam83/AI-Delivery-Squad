@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Chạy AI Delivery Squad một lệnh: cài thư viện nếu thiếu, bật server + web, mở trình duyệt.
-#   ./run.sh          tự chọn: .env có GITHUB_CLIENT_ID thì chạy thật, không thì server + agent giả
+#   ./run.sh          tự chọn: .env có GITHUB_CLIENT_ID thì chạy thật, không thì chạy demo (giống bản demo trên Claude)
 #   ./run.sh demo     chỉ web, dữ liệu giả trong trình duyệt (không cần server)
 #   ./run.sh local    server + web, agent giả, không cần GitHub
 #   ./run.sh real     server + web, đăng nhập GitHub, theo .env (ADS_RUNNER=claude thì gọi Claude thật)
@@ -19,7 +19,7 @@ env_has() { [ -f .env ] && grep -Eq "^${1}=\"?[^\"[:space:]]+" .env; }
 
 MODE="${1:-auto}"
 if [ "$MODE" = "auto" ]; then
-  if env_has GITHUB_CLIENT_ID; then MODE=real; else MODE=local; fi
+  if env_has GITHUB_CLIENT_ID; then MODE=real; else MODE=demo; fi
 fi
 case "$MODE" in demo|local|real) ;; *) die "Không hiểu chế độ '$MODE'. Dùng: demo | local | real";; esac
 
