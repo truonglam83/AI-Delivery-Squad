@@ -1,27 +1,31 @@
 id: implement-task
-version: 1.0.0
+version: 2.0.0
 name: Code task
-description: Dev Agent code task trong git worktree riêng, viết unit test, chạy test, commit. Cũng dùng cho vòng sửa theo review, theo góp ý của dev, hoặc sửa bug.
+description: Dev Agent code task trong git worktree riêng, viết unit test, chạy test, commit. Cũng dùng cho vòng sửa khi hội đồng debate code yêu cầu sửa hoặc reviewer Change request ở H6 (tự chạy lại, không chờ ai bấm), hoặc sửa bug.
 kind: llm
 inputs:
   - {name: task, contract: Task, description: "Task cần làm"}
+  - {name: assignment, contract: Assignment, description: "Reviewer được mention trong thư, dev ký tên"}
   - {name: spec, contract: TechSpec, description: "Thiết kế kỹ thuật"}
   - {name: test_suite, contract: TestSuite, description: "Test case QA đã viết"}
-  - {name: solution, contract: SolutionProposal, description: "Hướng xử lý đã được Lead duyệt ở H4"}
+  - {name: solution, contract: SolutionProposal, description: "Hướng xử lý đã chốt (hội đồng debate đồng thuận, hoặc Lead chốt ở H4)"}
   - {name: test_code, contract: TestCodeResult, description: "Test tự động do agent viết test tạo, không được sửa"}
-  - {name: review, contract: ReviewResult, required: false, description: "Kết quả Review Agent nếu vòng trước FAILED"}
-  - {name: peer_review, contract: GateDecision, required: false, description: "Request changes của reviewer người"}
-  - {name: dev_feedback, contract: GateDecision, required: false, description: "Góp ý của chính dev ở cổng G2"}
+  - {name: review, contract: ReviewResult, required: false, description: "Kết quả sub-agent Review (A8) trước khi mở MR, nếu FAILED"}
+  - {name: peer_review, contract: GateDecision, required: false, description: "Change request của reviewer ở H6; comment là phần Nội dung"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug tester đã log"}
+  - {name: pull_request, contract: PullRequestRef, required: false, description: "MR gần nhất của task; đã merge thì vòng sửa bug phải dùng branch mới"}
+  - {name: merge, contract: MergeResult, required: false, description: "Lần merge gần nhất"}
+  - {name: debate, contract: DebateVerdict, required: false, description: "Kết quả hội đồng debate code review nếu quay lại để sửa; unresolved là điểm phải sửa"}
 output: {contract: ImplementationResult, description: "Branch, commit, file đổi, kết quả test"}
 preconditions:
-  - Dev được giao đã bấm Run
+  - Task đã bắt đầu (tự chạy, hoặc dev bấm Run khi dự án bật manual_task_start)
 steps:
-  - {id: 1, action: "Xác định chế độ chạy (lần đầu, sửa review, sửa theo dev, sửa bug) và danh sách việc phải làm"}
+  - {id: 1, action: "Xác định chế độ chạy (lần đầu, sửa theo debate code hoặc review H6, sửa bug) và danh sách việc phải làm"}
   - {id: 2, action: "Đọc kế hoạch và code liên quan, chỉ đổi file trong kế hoạch"}
   - {id: 3, action: "Code cho test của agent viết test xanh, sửa bug theo nguyên nhân gốc"}
   - {id: 4, action: "Chạy toàn bộ test của project, sửa đến khi xanh"}
   - {id: 5, action: "Commit theo Conventional Commits, điền ac_evidence, fixed_bugs, root_causes"}
+  - {id: 6, action: "Viết message gửi reviewer (post lên MR): Dear @reviewer, MR làm gì hoặc đã sửa gì theo từng nhận xét (đánh số), Thanks và tên dev"}
 rules: [coding_standards, testing_standards, database_standards]
 knowledge: [architecture, common_errors]
 tools: [repo.read, repo.write, repo.run_tests, git.commit, git.push]
@@ -30,6 +34,7 @@ checks:
   - {id: SK-IMPL-02, method: script, script: "src.checks.code:implementation_complete", severity: blocker, description: "Test pass và mọi AC của task có bằng chứng"}
   - {id: SK-IMPL-03, method: script, script: "src.checks.code:bugs_addressed", severity: blocker, description: "Vòng sửa bug thì mọi bug được liệt kê trong fixed_bugs"}
   - {id: SK-IMPL-04, method: script, script: "src.checks.code:review_feedback_addressed", severity: blocker, description: "Vòng sửa review thì mọi blocker được xử lý"}
+  - {id: SK-IMPL-07, method: script, script: "src.checks.code:bug_fix_on_new_branch", severity: blocker, description: "Task đã merge mà còn bug mở thì sửa ở branch mới bug/<BUG-ID>-<mô tả> để mở MR mới"}
   - {id: SK-IMPL-06, method: script, script: "src.checks.code:implementation_keeps_tests", severity: blocker, description: "Không sửa file test do agent viết test tạo ra"}
   - {id: SK-IMPL-05, method: llm, severity: major, evidence_required: true, description: "Chỉ sửa file có trong kế hoạch; file ngoài kế hoạch phải giải thích trong summary"}
 definition_of_done:

@@ -1,7 +1,7 @@
 id: merge-pull-request
 version: 1.0.0
 name: Merge PR
-description: Merge MR sau khi reviewer approve ở cổng G3 (H6), rồi assign tester vào issue để chuyển sang Need test.
+description: Merge MR sau khi cổng G3 qua (hội đồng debate code đồng thuận, hoặc reviewer approve ở H6 khi leo thang), rồi assign tester vào issue để chuyển sang Need test.
 kind: deterministic
 implementation: src.workers.github_ops:merge_pull_request
 inputs:
@@ -10,11 +10,12 @@ inputs:
   - {name: assignment, contract: Assignment, description: "Tester đã chia sẵn"}
 output: {contract: MergeResult, description: "SHA merge và tester được assign"}
 preconditions:
-  - Cổng G3 approved
+  - Cổng G3 Approve
 steps:
-  - {id: 1, action: "Merge PR bằng squash"}
-  - {id: 2, action: "Assign tester đã chia sẵn vào issue gốc"}
-tools: [github.merge_pr, github.assign]
+  - {id: 1, action: "Chờ CI của MR xong; đỏ thì không merge, comment check đỏ, trả merged=false"}
+  - {id: 2, action: "CI xanh thì merge PR bằng squash"}
+  - {id: 3, action: "Assign tester đã chia sẵn vào issue gốc"}
+tools: [github.ci_status, github.merge_pr, github.assign, github.comment]
 checks:
   - {id: SK-MRG-01, method: schema, severity: blocker, description: "Có merge_sha"}
 definition_of_done:

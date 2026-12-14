@@ -6,13 +6,13 @@ kind: llm
 inputs:
   - {name: task, contract: Task, description: "Task"}
   - {name: test_suite, contract: TestSuite, description: "Test case QA đã thiết kế"}
-  - {name: solution, contract: SolutionProposal, description: "Hướng xử lý đã được Lead duyệt ở H4"}
+  - {name: solution, contract: SolutionProposal, description: "Hướng xử lý đã chốt (hội đồng debate đồng thuận, hoặc Lead chốt ở H4)"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug cần test tái hiện"}
 output: {contract: TestCodeResult, description: "File test và bảng nối test case với hàm test"}
 steps:
   - {id: 1, action: "Mỗi test case và mỗi bug viết một hàm test theo AAA"}
   - {id: 2, action: "Chạy test, xác nhận test mới đỏ vì chưa có code chứ không phải vì lỗi cú pháp"}
-  - {id: 3, action: "Commit test lên branch của task"}
+  - {id: 3, action: "Tách branch task từ develop nếu chưa có, commit test lên đó"}
 rules: [testing_standards]
 knowledge: [common_errors]
 tools: [repo.read, repo.write, repo.run_tests, git.commit, git.push]

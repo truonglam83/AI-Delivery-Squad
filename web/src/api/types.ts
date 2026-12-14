@@ -38,6 +38,10 @@ export interface ProjectConfig {
   /** Lệnh chạy thử project từ một branch/worktree, lấy từ project.yaml (preview.command). */
   preview: { install?: string; command: string; port: number }
   loopLimit: number
+  /** true: dev phải bấm Bắt đầu task (H3). Mặc định false: task tự chạy. */
+  manualTaskStart?: boolean
+  /** true: tester phải bấm Bắt đầu test (H7). Mặc định false: QA Runner tự chạy sau merge. */
+  manualTestStart?: boolean
 }
 
 export interface Issue {
@@ -50,8 +54,6 @@ export interface Issue {
   assignee?: string
   /** Reviewer người (G3), luôn khác assignee. */
   reviewer?: string
-  /** Lead phụ trách task (Assigner chia đều theo point khi team có nhiều Lead): duyệt H4, xử lý H9 */
-  lead?: string
   /** Tester được Assigner chia sẵn; chỉ được assign trên GitHub khi merge xong (Need test). */
   tester?: string
   testerAssigned?: boolean
@@ -68,15 +70,19 @@ export interface Issue {
   reviewRound: number
   bugRound: number
   needsLead: boolean
+  /** Label need: confirm: task đang dừng chờ người chốt. Không có thì agent tự chạy. */
+  needsConfirm?: boolean
   description?: string
 }
 
 /* ---------- Workflow ---------- */
 
-export type NodeKind = 'agent' | 'gate' | 'worker' | 'end'
+/** debate = hội đồng agent tranh luận, trọng tài độc lập chấm; đồng thuận thì tự đi tiếp. */
+export type NodeKind = 'agent' | 'gate' | 'worker' | 'end' | 'debate'
 export type GateRole = 'dev' | 'reviewer' | 'tester' | 'lead' | 'pm'
-/** trigger = người bấm Run; approval = người duyệt; checkpoint = tự qua theo điều kiện, nếu không thì chờ người. */
-export type GateMode = 'trigger' | 'approval' | 'checkpoint'
+/** trigger = người bấm Run; approval = người duyệt; checkpoint = tự qua theo điều kiện, nếu không thì chờ người;
+ *  escalation = chỉ hỏi người khi hội đồng debate trước đó không tự chốt được. */
+export type GateMode = 'trigger' | 'approval' | 'checkpoint' | 'escalation'
 
 export interface WorkflowNode {
   id: string
@@ -92,12 +98,17 @@ export interface WorkflowNode {
   status?: Status
   /** Toạ độ lưới (cột, hàng) để vẽ sơ đồ. Backend có thể bỏ trống, UI tự xếp. */
   pos?: [number, number]
+  /** Node debate: thành viên hội đồng và trọng tài. */
+  panel?: { agent: string; lens: string; reserve?: boolean; when?: unknown }[]
+  judge?: string
 }
 
 export interface WorkflowEdge {
   from: string
   to: string
   label?: string
+  /** Luôn hiện nhãn, kể cả cạnh quay lại (ví dụ Bug → MR mới). */
+  keepLabel?: boolean
 }
 
 export interface WorkflowDef {
@@ -110,7 +121,7 @@ export interface WorkflowDef {
 export type NodeState = 'pending' | 'running' | 'waiting' | 'done' | 'failed'
 export type RunStatus = 'idle' | 'running' | 'waiting' | 'done' | 'failed'
 
-/** Sub-agent do một agent sinh ra để làm song song (ví dụ Dev Agent fullstack tách theo từng AC). */
+/** Sub-agent do một agent sinh ra để làm song song (ví dụ Dev Agent tách backend, frontend, migration). */
 export interface SubAgent {
   id: string
   name: string
@@ -126,13 +137,15 @@ export interface RunStep {
   agent?: string
   model?: string
   startedAt: string
+  /** Thời gian dự kiến của bước (ms), để hiện % khi đang chạy. Không có thì chỉ hiện thời gian đã chạy. */
+  expectedMs?: number
   endedAt?: string
   tokens?: number
   summary?: string
   status: 'running' | 'done' | 'failed'
 }
 
-export type ArtifactKind = 'spec' | 'test_cases' | 'code' | 'pr' | 'review' | 'test_result' | 'test_report' | 'bug'
+export type ArtifactKind = 'spec' | 'test_cases' | 'code' | 'pr' | 'review' | 'test_result' | 'bug'
 
 export interface Artifact {
   kind: ArtifactKind
@@ -149,6 +162,8 @@ export interface LogLine {
 }
 
 export interface RunState {
+  /** Bản thật: lỗi của lần agent chạy nền trước đó (run giữ nguyên chỗ cũ, bấm lại được). */
+  error?: string | null
   issueNumber: number
   workflowId: string
   status: RunStatus
@@ -161,98 +176,77 @@ export interface RunState {
   steps: RunStep[]
   artifacts: Artifact[]
   logs: LogLine[]
-  /** Toàn bộ nhận xét của lần Submit gần nhất (GateDecision.comment) */
-  lastComment?: { gate: string; actor: string; text: string; /** comment agent đã post lên git khi Submit */ commentUrl?: string }
-  /** Nội dung người cần duyệt ở cổng đang chờ (theo `shows:` của node trong workflows/task.yaml). */
-  review?: ReviewPacket
+  /** Chỉ có khi task dừng chờ người chốt (label need: confirm). Không có thì agent tự chạy tiếp. */
+  confirm?: ConfirmInfo
+  /** Biên bản các hội đồng debate đã chạy (hướng xử lý, code, kết quả test). */
+  debates?: DebateMinutes[]
 }
 
-/* ---------- Nội dung duyệt ở cổng (khớp src/contracts/artifacts.py) ---------- */
-
-export interface ChangedFile {
-  path: string
-  change: 'add' | 'modify' | 'delete'
-  /** Lý do đổi file (SolutionProposal.files[].reason) */
-  reason?: string
-  additions?: number
-  deletions?: number
-  /** Unified diff rút gọn để xem nhanh */
-  diff?: string
+export interface DebatePointView {
+  id: string
+  severity: string
+  target: string
+  claim: string
+  suggestion: string
 }
 
-export interface ReviewFindingView {
-  criterionId: string
-  severity: 'blocker' | 'nit'
-  file: string
-  line?: number
-  problem: string
-  fix: string
+/** Một lượt nói của một agent trong hội đồng. */
+export interface DebateSpeechView {
+  agent: string
+  lens: string
+  stance: 'agree' | 'object'
+  note: string
+  points: DebatePointView[]
+  resolved?: string[]
+  rebuttals?: { ref?: string; reason: string }[]
 }
 
-/** Test case dạng spec (TestCase của engine), tester xem trước khi Run */
-export interface TestCaseView {
-  caseId: string
-  acIds: string[]
-  title: string
-  technique: 'happy' | 'boundary' | 'negative' | 'edge' | 'regression'
-  steps: string[]
-  expected: string
-  priority: 'p0' | 'p1' | 'p2'
+export interface DebateRoundView {
+  round: number
+  cycle?: number
+  speeches: DebateSpeechView[]
+  judgement?: { outcome?: string; confidence?: number; risk?: string; summary: string } | null
 }
 
-export interface TestExecutionView {
-  caseId: string
-  title: string
-  result: 'pass' | 'fail' | 'blocked'
-  expected: string
-  actual: string
-  evidence: string
-  /** Ảnh chụp màn hình đã khoanh chỗ được test (cột Evidence) */
-  screenshots?: string[]
-  steps?: string[]
+/** Biên bản một hội đồng debate: câu hỏi, từng vòng, kết luận trọng tài, điểm còn mở. */
+export interface DebateMinutes {
+  nodeId: string
+  question: string
+  outcome: 'consensus' | 'revise' | 'escalate'
+  confidence?: number
+  risk?: string
+  summary: string
+  escalation?: string[]
+  rounds: DebateRoundView[]
+  unresolved: DebatePointView[]
 }
 
-export interface ReviewPacket {
+/** Một điểm hội đồng agent chưa tự chốt, kèm đề xuất của agent. */
+export interface ConfirmPoint {
+  id: string
+  target: string
+  claim: string
+  severity: string
+  suggestion: string
+}
+
+/** Khối "Agent cần bạn chốt" ở Task Detail. */
+export interface ConfirmInfo {
   gate: string
-  /** Một câu: bạn cần kiểm tra gì ở cổng này */
-  ask: string
-  /** Tóm tắt 2-3 dòng hiện trong workspace; nội dung đầy đủ agent đã post lên git */
-  summary?: string[]
-  /** Link tới comment / MR trên git nơi có nội dung đầy đủ */
-  links?: { label: string; url?: string }[]
-  /** H4: SolutionProposal */
-  solution?: { approach: string; impact: 'low' | 'high'; impactReasons: string[]; openQuestions: string[] }
-  /** H4: file sẽ đổi; H5/H6: file đã đổi kèm diff */
-  files?: ChangedFile[]
-  /** H5: ImplementationResult */
-  implementation?: { summary: string; testCommand: string; testPassed: boolean; testsAdded: string[]; acEvidence: { ac: string; evidence: string }[]; commits: string[] }
-  pullRequest?: { number: number; url?: string; branch: string }
-  /** H6: kết quả Review Agent: đạt/không đạt từng mục checklist + danh sách lỗi chặn (không chấm điểm) */
-  aiReview?: {
-    status: 'PASSED' | 'FAILED'
-    checklist: { id: string; label: string; pass: boolean; note?: string }[]
-    /** Lỗi chặn merge. PASSED khi và chỉ khi mọi mục đạt và không có lỗi chặn */
-    blockers: ReviewFindingView[]
-    /** Gợi ý không chặn */
-    suggestions: ReviewFindingView[]
-    summary: string
-  }
-  /** H7: test case dạng spec để tester xem trước khi Run */
-  testSpec?: TestCaseView[]
-  /** H8: TestRunResult */
-  testRun?: { verdict: 'pass' | 'fail'; executions: TestExecutionView[] }
-  /** Lời nhắn của người gửi yêu cầu duyệt (agent viết thay dev): "Dear @người duyệt, ..." */
-  request?: { from: string; text: string }
-  /** H5: nhận xét Change request của reviewer, Dev Agent sẽ sửa theo */
-  feedback?: string
-  /** H9: lịch sử vòng lặp */
-  loops?: string[]
-  /** Những điều người nên tự kiểm tra (agent không chắc) */
-  checklist: string[]
+  /** Câu hỏi của hội đồng, ví dụ "Hướng xử lý này đủ tốt để code chưa?" */
+  question: string
+  /** Vì sao không tự chạy tiếp được (luật leo thang, bằng chứng thiếu, vượt số vòng). */
+  reasons: string[]
+  points: ConfirmPoint[]
+  summary?: string
+  recommendation?: 'approve' | 'change_request' | null
+  /** Nhận xét agent soạn sẵn; người sửa rồi gửi kèm quyết định. */
+  draft?: string
+  /** Cổng duyệt evidence: link evidence đã đẩy lên git. */
+  evidenceUrl?: string
 }
 
-/** approve đi tiếp, change_request quay lại sửa, reject chỉ ở escalate (dừng task) */
-export type GateDecision = 'approve' | 'change_request' | 'reject'
+export type GateDecision = 'approve' | 'reject'
 
 /** Sự kiện stream qua SSE: GET /api/issues/:n/run/events */
 export type RunEvent =
@@ -280,6 +274,9 @@ export interface EngineWorkflowExport {
     sets_status?: string | null
     max_visits?: number | null
     label?: string
+    judge?: string | null
+    question?: string | null
+    panel?: { agent: string; lens: string; reserve?: boolean; when?: unknown }[] | null
   }[]
   edges: { from: string; to: string; label?: string | null }[]
 }
@@ -299,11 +296,27 @@ export interface PreviewSession {
 
 export interface ProjectRun {
   id: string
+  /** Bản thật: agent đang chạy bước này (Claude thật có thể mất vài phút), hoặc lỗi của lần chạy trước. */
+  running?: boolean
+  error?: string | null
   document: string
-  stage: 'ingest' | 'debate' | 'g1' | 'tech_lead' | 'g1b' | 'issues_created'
+  stage: 'ingest' | 'debate' | 'g1' | 'tech_lead' | 'plan_debate' | 'g1b' | 'issues_created'
   debateRound: number
   waitingFor?: string
   updatedAt: string
+  /** Các field dưới chỉ có khi chạy với server/ (engine thật). */
+  gate?: string
+  /** Role được duyệt cổng đang chờ (pm ở H1, lead ở H2). */
+  waitingRole?: Role
+  options?: ('approve' | 'change_request' | 'reject')[]
+  /** Bản review A8 soạn sẵn, người sửa rồi Submit. */
+  draft?: string
+  /** Tên kết quả cổng này cho xem, đọc bằng getProjectData. */
+  shows?: string[]
+  /** Vì sao hội đồng agent không tự chốt được, phải gọi người (cổng escalation). */
+  escalation?: string[]
+  spent?: number
+  budget?: number
 }
 
 /* ---------- Workspace (mỗi workspace gắn đúng một repo git) ---------- */
@@ -371,6 +384,13 @@ export interface RepoEntry {
   collaborators: string[]
   /** Có giá trị khi repo đã được bật thành workspace */
   workspaceId?: string
+  /** Thêm khi đọc từ GitHub của người đăng nhập (hiển thị giống trang repo GitHub). */
+  language?: string | null
+  stars?: number
+  updatedAt?: string
+  ownerAvatar?: string
+  fork?: boolean
+  archived?: boolean
 }
 
 export interface EnableRepoInput {
@@ -438,12 +458,15 @@ export interface WorkspaceApi {
   getRun(n: number): Promise<RunState>
   listActiveRuns(): Promise<RunState[]>
   listProjectRuns(): Promise<ProjectRun[]>
+  /** Đọc một kết quả của run dự án (requirements, spec, tasks...). Chỉ có ở server thật. */
+  getProjectData?(runId: string, key: string): Promise<unknown>
+  /** PM tải tài liệu lên để chạy flow dự án (chỉ bản thật). */
+  startProject?(files: File[], actor: string): Promise<{ runId: string }>
+  /** PM duyệt H1, Lead duyệt H2 (và cổng chạm trần chi phí, skill lỗi). Chỉ có ở server thật. */
+  decideProjectGate?(runId: string, gate: string, decision: 'approve' | 'change_request' | 'reject', actor: string, comment?: string): Promise<void>
   /** Bấm Run: dev chạy Dev Agent (Todo/In progress), tester chạy QA Runner (Need test). */
   startRun(n: number, actor: string): Promise<void>
-  /** Submit: gửi nguyên nhận xét (text). Backend đọc từ khoá dòng đầu bằng parse_decision; decision là kết quả UI đã đọc, để đối chiếu. */
-  decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, text?: string): Promise<void>
-  /** Bấm Check ở cổng duyệt: Review Assistant đọc nội dung cổng và viết nhận xét. Dòng đầu là "Approve" hoặc "Change request". */
-  checkGate(n: number, nodeId: string, actor: string): Promise<string>
+  decideGate(n: number, nodeId: string, decision: GateDecision, actor: string, comment?: string): Promise<void>
   /** Dev được giao đổi reviewer (Assigner gợi ý trước, luôn khác người code). */
   setReviewer(n: number, reviewer: string, actor: string): Promise<void>
   /** Trả về hàm huỷ đăng ký. */

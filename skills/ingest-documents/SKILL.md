@@ -10,7 +10,7 @@ Biến bộ tài liệu thô thành một bản Markdown duy nhất để mọi 
 
 ## Đầu ra mẫu
 ```json
-{"documents": [{"path": "uploads/yeu_cau.docx", "kind": "docx", "sha256": "…", "chars": 5120}],
+{"documents": [{"path": "uploads/yeu_cau.docx", "kind": "docx", "sha256": "9f2c1e0b7a4d3c5e6f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e", "chars": 5120}],
  "markdown": "<!-- source: yeu_cau.docx -->\n# yeu_cau.docx\n…", "warnings": ["Bỏ qua logo.png: định dạng .png chưa hỗ trợ"]}
 ```
 

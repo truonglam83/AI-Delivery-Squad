@@ -1,0 +1,52 @@
+id: write-e2e-tests
+version: 1.0.0
+name: Viết test end-to-end cho luồng UI
+description: Khi task có UI, viết test Playwright cho các case p0; mỗi bước kiểm có chụp màn hình và khoanh phần tử được kiểm.
+kind: llm
+inputs:
+- name: task
+  contract: Task
+  description: Task
+- name: test_suite
+  contract: TestSuite
+  description: Test case, lấy case p0
+- name: solution
+  contract: SolutionProposal
+  description: Hướng xử lý, có màn hình nào đổi
+output:
+  contract: E2ETestResult
+  description: File e2e, bảng nối case với test, thư mục ảnh
+steps:
+- id: 1
+  action: Chọn case p0 có thao tác UI
+- id: 2
+  action: Viết kịch bản Playwright, chờ phần tử thay vì sleep
+- id: 3
+  action: Mỗi bước kiểm chụp màn hình và khoanh phần tử
+- id: 4
+  action: Chạy, commit
+rules:
+- testing_standards
+tools:
+- repo.read
+- repo.write
+- repo.run_tests
+- app.run
+- app.screenshot
+- git.commit
+checks:
+- id: SK-ETE-01
+  method: schema
+  severity: blocker
+  description: E2ETestResult hợp lệ
+- id: SK-ETE-02
+  method: script
+  severity: major
+  description: Mọi case p0 có e2e, không sleep cố định
+  script: src.checks.testing:e2e_covers_p0
+definition_of_done:
+- Case p0 chạy tự động được, ảnh đã khoanh để vào cột Evidence
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead

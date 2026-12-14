@@ -33,11 +33,21 @@ function workspaceApi(id: string): WorkspaceApi {
     getRun: (n) => req(`${w}/issues/${n}/run`),
     listActiveRuns: () => req(`${w}/runs?active=1`),
     listProjectRuns: () => req(`${w}/project-runs`),
+    startProject: async (files, actor) => {
+      const enc = async (f: File) => {
+        const bytes = new Uint8Array(await f.arrayBuffer())
+        let bin = ''
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+        return { name: f.name, contentBase64: btoa(bin) }
+      }
+      return req(`${w}/project-runs`, { method: 'POST', body: JSON.stringify({ files: await Promise.all(files.map(enc)), actor }) })
+    },
+    getProjectData: (id, key) => req(`${w}/project-runs/${encodeURIComponent(id)}/data/${encodeURIComponent(key)}`),
+    decideProjectGate: (id, gate, decision, actor, comment) =>
+      req(`${w}/project-runs/${encodeURIComponent(id)}/gates/${gate}`, { method: 'POST', body: JSON.stringify({ decision, actor, comment }) }),
     startRun: (n, actor) => req(`${w}/issues/${n}/run`, { method: 'POST', body: JSON.stringify({ actor }) }),
-    decideGate: (n, nodeId, decision: GateDecision, actor, text) =>
-      req(`${w}/issues/${n}/gates/${nodeId}`, { method: 'POST', body: JSON.stringify({ text, decision, actor }) }),
-    checkGate: async (n, nodeId, actor) =>
-      (await req<{ draft: string }>(`${w}/issues/${n}/gates/${nodeId}/check`, { method: 'POST', body: JSON.stringify({ actor }) })).draft,
+    decideGate: (n, nodeId, decision: GateDecision, actor, comment) =>
+      req(`${w}/issues/${n}/gates/${nodeId}`, { method: 'POST', body: JSON.stringify({ decision, actor, comment }) }),
     subscribeRun: (n, cb) => sse<RunEvent>(`${w}/issues/${n}/run/events`, cb),
     subscribeIssues: (cb) => sse<unknown>(`${w}/issues/events`, () => cb()),
     setReviewer: (n, reviewer, actor) => req(`${w}/issues/${n}/reviewer`, { method: 'PUT', body: JSON.stringify({ reviewer, actor }) }),

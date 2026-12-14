@@ -1,0 +1,45 @@
+id: analyze-run-feedback
+version: 1.0.0
+name: Gom lỗi lặp lại sau các lần chạy
+description: Hằng ngày hoặc khi người bấm chạy, nhóm check fail, Change request ở các cổng và bug quay lại theo skill gây ra, giữ lỗi lặp lại từ 2 lần trở lên kèm ví dụ thật.
+kind: llm
+inputs:
+- name: run_log
+  contract: RunFeedbackLog
+  description: Sự kiện từ các lần chạy gần nhất
+output:
+  contract: SkillFeedback
+  description: Lỗi lặp lại theo từng skill
+steps:
+- id: 1
+  action: Nhóm sự kiện theo skill
+- id: 2
+  action: Gộp sự kiện cùng mẫu lỗi, giữ mẫu lặp lại từ 2 lần
+- id: 3
+  action: 'Xác định nguyên nhân: do skill, do tài liệu khách hay chưa rõ'
+- id: 4
+  action: Trích ít nhất 2 ví dụ có link cho mỗi mẫu
+tools:
+- github.read_issue
+- github.read_pr
+checks:
+- id: SK-ARF-01
+  method: schema
+  severity: blocker
+  description: SkillFeedback hợp lệ, mỗi mẫu có từ 2 ví dụ
+- id: SK-ARF-02
+  method: script
+  severity: major
+  description: Ví dụ trích từ log thật
+  script: src.checks.coach:feedback_has_examples
+- id: SK-ARF-03
+  method: llm
+  severity: major
+  description: Không quy lỗi cho skill khi nguyên nhân là tài liệu khách
+  evidence_required: true
+definition_of_done:
+- Biết skill nào cần sửa và vì sao
+failure:
+  max_attempts: 1
+  on_exhausted: escalate
+  escalate_to: lead

@@ -1,0 +1,39 @@
+id: diff-documents
+version: 1.0.0
+name: So tài liệu mới với baseline
+description: Khi PM tải tài liệu mới, so bản Markdown mới với baseline theo từng heading và trả các đoạn thêm, sửa, bỏ kèm nội dung trước và sau.
+kind: deterministic
+implementation: src.workers.diff_docs:run
+inputs:
+- name: baseline
+  contract: DocumentBundle
+  description: Markdown của bản tài liệu đã chốt
+- name: documents
+  contract: DocumentBundle
+  description: Markdown của bản tài liệu mới
+- name: requirements
+  contract: RequirementsPackage
+  description: Gói yêu cầu baseline, để lấy version
+output:
+  contract: DocumentDiff
+  description: Các đoạn đổi theo heading, đánh mã D-xxx
+steps:
+- id: 1
+  action: Tách hai bản Markdown thành các đoạn theo đường heading
+- id: 2
+  action: So từng đoạn, ghi thêm, sửa, bỏ kèm nội dung trước và sau
+- id: 3
+  action: Tài liệu khác nhau mà không tìm ra đoạn đổi thì báo lỗi
+tools:
+- docs.read
+checks:
+- id: SK-DIFF-01
+  method: schema
+  severity: blocker
+  description: DocumentDiff hợp lệ, version mới lớn hơn baseline; file khác nhau mà diff trống thì worker báo lỗi
+definition_of_done:
+- Mọi đoạn đổi có mã D-xxx và đường heading
+failure:
+  max_attempts: 1
+  on_exhausted: escalate
+  escalate_to: pm

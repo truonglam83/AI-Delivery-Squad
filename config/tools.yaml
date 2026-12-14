@@ -6,6 +6,9 @@ tools:
   - {id: repo.write, effect: write, description: "Tạo hoặc sửa file trong git worktree của task"}
   - {id: repo.run_tests, effect: read, description: "Chạy lệnh test của project trong worktree và trả về output"}
   - {id: app.run, effect: read, description: "Khởi động app từ branch đã merge để tester kiểm tra"}
+  - {id: app.screenshot, effect: read, description: "Chụp màn hình app và khoanh (highlight) đúng phần tử hoặc vùng đang được test"}
+  - {id: report.write_xlsx, effect: write, description: "Ghi file xlsx test case kèm ảnh bằng chứng"}
+  - {id: report.write_evidence, effect: write, description: "Ghi gói bằng chứng JSON của task cho người verify"}
   - {id: git.commit, effect: write, description: "Commit thay đổi trong worktree"}
   - {id: git.push, effect: write, description: "Push branch của task lên remote"}
   - {id: github.read_issue, effect: read, description: "Đọc issue, label, comment"}
@@ -15,5 +18,6 @@ tools:
   - {id: github.comment, effect: write, description: "Viết comment lên issue hoặc PR"}
   - {id: github.read_pr, effect: read, description: "Đọc diff, commit, review của PR"}
   - {id: github.open_pr, effect: write, description: "Mở hoặc cập nhật PR"}
+  - {id: github.ci_status, effect: read, description: "Đọc kết quả CI (check run, status) trên commit cuối của PR"}
   - {id: github.merge_pr, effect: write, description: "Merge PR đã được duyệt"}
   - {id: github.close_issue, effect: write, description: "Đóng issue"}

@@ -6,5 +6,5 @@ model: worker
 access: write
 temperature: 0.2
 triggered_by: dev
-skills: [implement-task]
+skills: [implement-task, write-migration, self-review, update-implementation, debate-critique]
 tools_allowed: [repo.read, repo.write, repo.run_tests, git.commit, git.push]

@@ -1,14 +1,26 @@
 # Workspace API (hợp đồng giữa `web/` và `server/`)
 
-Nguyên tắc: **agent và sub-agent làm việc chính** (phân tích, viết code, review, test). Người chỉ bấm Run, duyệt ở các cổng và bắt lỗi cơ bản. UI vì vậy xoay quanh "việc cần bạn duyệt" và "agent đang làm tới đâu".
+Nguyên tắc: **agent và sub-agent làm việc chính**, các hội đồng agent tự debate và tự chốt. Người bấm chạy flow dự án, chốt ở cổng khi hội đồng gọi, và verify gói bằng chứng. UI vì vậy xoay quanh "việc hội đồng cần bạn chốt" (kèm lý do) và "agent đang làm tới đâu".
 
 Workspace (`web/`) nói chuyện với backend qua `WorkspaceRegistry` và `WorkspaceApi` trong
 [`web/src/api/types.ts`](../web/src/api/types.ts). Hai bản cài:
 
 | Chế độ | Bật bằng | Ghi chú |
 |---|---|---|
-| `mock` (mặc định) | không cần gì | Engine giả lập LangGraph trong trình duyệt, 2 workspace mẫu, lưu localStorage |
-| `http` | `VITE_API_MODE=http` | Gọi FastAPI ở `/api` (Vite proxy sang `API_TARGET`, mặc định `http://localhost:8080`) |
+| `http` (mặc định, bản thật) | `npm run dev` / `npm run build` | Gọi FastAPI ở `/api` (Vite proxy sang `API_TARGET`, mặc định `http://localhost:8080`). Bắt buộc đăng nhập GitHub khi server có OAuth |
+| `mock` (bản demo) | `npm run dev:demo` / `npm run build:demo` | Engine giả lập LangGraph trong trình duyệt, 2 workspace mẫu, lưu localStorage |
+
+## Đăng nhập
+
+| Endpoint | Ý nghĩa |
+|---|---|
+| `GET /api/auth/config` | `{mode: "github" \| "demo"}` |
+| `GET /api/auth/me` | Người đang đăng nhập `{login, name, avatarUrl}`, 401 nếu chưa |
+| `GET /api/auth/github/login` | Chuyển sang GitHub OAuth (scope `read:user repo`) |
+| `GET /api/auth/github/callback` | GitHub gọi lại; server đổi code lấy token, tạo phiên (cookie httpOnly `ads_sid`, 7 ngày) |
+| `POST /api/auth/logout` | Xoá phiên |
+
+Chế độ `github`: mọi `/api/*` khác cần phiên (401 nếu không), `GET /api/git/repos` trả repo thật của người dùng, và `actor` trong body bị bỏ qua, server dùng người đang đăng nhập. Token GitHub chỉ nằm ở server.
 
 ## Kết nối git và workspace
 
@@ -48,24 +60,21 @@ Mọi path dưới đây có tiền tố `/api/workspaces/:id`.
 | GET | `/issues/:n/run` | `RunState` (checkpointer LangGraph) | Task Detail |
 | GET | `/runs?active=1` | `RunState[]` | Overview |
 | GET | `/project-runs` | `ProjectRun[]` (graph Dự án) | My Tasks của PM/BA/Lead |
-| POST | `/issues/:n/run` | `{actor}` | Cổng trigger `dev_run` / `tester_run` |
-| POST | `/issues/:n/gates/:nodeId` | `{text, actor, decision?}` | Submit nhận xét. Backend đọc dòng đầu bằng `parse_decision` (`Approve`/`Duyệt`, `Change request`/`Yêu cầu sửa`, `Reject`/`Dừng`; Reject chỉ ở `escalate`), lưu toàn bộ text vào `GateDecision.comment`. Không có từ khoá thì trả 400 |
+| POST | `/issues/:n/run` | `{actor}` | Cổng trigger `dev_run` / `tester_run` (chỉ khi dự án bật `manual_task_start` / `manual_test_start`) |
+| POST | `/issues/:n/gates/:nodeId` | `{decision: approve\|reject, actor, comment?}` | Cổng escalation/checkpoint/approval khi đang chờ người: `g_solution_review`, `g3_peer_review`, `g4_test_signoff`, `g_evidence`, `escalate` |
 | PUT | `/issues/:n/reviewer` | `{reviewer, actor}` | Dev được assign đổi reviewer trước H6 |
-| POST | `/issues/:n/gates/:nodeId/check` | `{actor}` → `{draft}` | Mọi cổng duyệt (assist `draft-gate-review` của reviewer A8, đầu vào `GateContext`, đầu ra `GateReviewDraft.text`): Review Assistant đọc nội dung cổng và viết nhận xét. Dòng đầu là `Approve` hoặc `Change request`. UI hiện nhận xét trong ô lớn, người đọc rồi bấm Submit: UI đọc từ khoá dòng đầu và gửi nguyên text tới `/gates/:nodeId` |
 | GET | `/issues/:n/run/events` | SSE `RunEvent`: `snapshot` hoặc `log` | Sơ đồ sống, log |
 | POST / DELETE / GET | `/issues/:n/preview` | `PreviewSession` | Chạy thử project từ branch PR, hoặc nhánh mặc định sau merge |
 | GET | `/issues/:n/preview/events` | SSE `PreviewSession` | |
 
 ## Khớp với engine (thread agent/skill)
 
-- Node id theo `workflows/task.yaml`: `design_tests`, `dev_run`, `propose_solution`, `g_solution_review`, `write_tests`, `implement`, `open_pr`, `g2_dev_accept`, `review_ai`, `request_review`, `g3_peer_review`, `merge`, `tester_run`, `run_tests`, `g4_test_signoff`, `log_bugs`, `close`, `escalate`, `done`, `blocked`.
-- Luồng: Solution Agent đề xuất hướng xử lý, Lead duyệt ở H4 (mọi task); mở MR thì assign dev, dev duyệt ở H5; AI review xong mới add reviewer, reviewer duyệt và merge ở H6; merge xong status `Need test` và assign tester.
-- Gate có 3 mode: `trigger` (người bấm Run), `approval` (người duyệt), `checkpoint` (tự qua theo `auto_when`, không thì chờ người). UI chọn nút theo mode.
+- Node id theo `workflows/task.yaml`: `design_tests`, `dev_run`, `propose_solution`, `debate_solution`, `g_solution_review`, `design_regression`, `write_tests`, `implement`, `self_review`, `review_security`, `review_tests`, `review_ai`, `open_pr`, `debate_code`, `g3_peer_review`, `merge`, `tester_run`, `run_tests`, `verify_fixes`, `debate_test`, `g4_test_signoff`, `draft_bugs`, `log_bugs`, `analyze_root_cause`, `export_report`, `build_evidence`, `g_evidence`, `close`, `escalate`, `done`, `blocked`.
+- Luồng: task tự chạy. Solution Agent đề xuất hướng xử lý, hội đồng `debate_solution` chốt (H4 chỉ khi gọi Lead); code, AI review, mở MR kèm reviewer; hội đồng `debate_code` chốt (H6 chỉ khi gọi reviewer); merge xong status `Need test`, QA Runner tự chạy; hội đồng `debate_test` chốt (H8 chỉ khi gọi tester); gói bằng chứng, `g_evidence` chỉ dừng khi thiếu.
+- Gate có 4 mode: `trigger` (người bấm Run, tự qua khi cờ manual tắt), `approval` (người duyệt), `checkpoint` (tự qua theo `auto_when`, không thì chờ người), `escalation` (tự qua khi hội đồng debate đồng thuận, không thì chờ người). UI chọn nút theo mode.
+- Node `type: debate` export với `kind: debate`, `panel` (agent, lens, reserve, when), `judge`. Khi chờ người ở cổng escalation, `waitingNote` có lý do hội đồng gọi người; `ProjectRun.escalation` là danh sách lý do.
 - `sets_status` (`todo`, `in_progress`, ...) được đổi sang nhãn hiển thị (`Todo`, `In progress`, ...).
 - `RunState.nodeStates[id]`: `pending | running | waiting | done | failed`. Node chờ người có `status: waiting`, `currentNode`, `waitingFor` (GitHub login), `waitingNote`.
-- `RunState.review` (`ReviewPacket`): có khi run đang chờ ở cổng approval. Server dựng từ `shows:` của node: H4 `solution` (SolutionProposal: hướng xử lý, file sẽ đổi kèm lý do, impact, câu hỏi mở), H5 `implementation` + `pull_request` (lệnh test, AC → bằng chứng, link MR; diff xem trên GitHub/GitLab, UI không vẽ lại), H6 `review` + link MR (đạt/không đạt từng mục checklist, lỗi chặn, gợi ý không chặn; không chấm điểm), H7 `test_suite` (test case dạng spec để xem trước khi Run; H4 cũng hiện), H8 `test_run` (TestExecution từng case, `screenshots[]` là ảnh đã khoanh chỗ được test, hiện ở cột Evidence), H9 lịch sử vòng lặp. UI đặt khối này lên đầu trang task, log xuống cuối.
-- **Nội dung nằm trên git.** Mọi kết quả node có `post_to` và mọi lần Submit ở cổng đều được engine post thành comment lên issue/MR (`PostedComment {node_id, target, number, comment_url, summary}`). Trang task trong workspace chỉ hiện `ReviewPacket.summary` (≤3 dòng), `ReviewPacket.links[]` (link tới comment/MR) và nút Check/Submit; không vẽ lại bảng chi tiết. `RunState.lastComment.commentUrl` là link comment của lần Submit gần nhất (H5 dùng để mở nhận xét của reviewer).
-- Sau H8 Approve, node `export_report` (W4 Test Report) tạo artifact `test_report` có `url` tới file xlsx: sheet "Test case" (ID, AC, Tiêu đề, Kỹ thuật, Ưu tiên, Điều kiện, Các bước, Mong đợi, Thực tế, Kết quả, Bug, Log, Evidence có ảnh nhúng) và sheet "Tổng hợp". File mẫu: `/mnt/project-files/workspace-ui/testcase-mau-107.xlsx`.
-- Nhận xét ở cổng có format chung: `Kết quả: Approve | Change request | Reject`, dòng trống, `Nội dung:` rồi chi tiết.
+- **Label `need: confirm`.** Engine gắn label này lên issue khi task dừng ở cổng người (không tính nút bấm Run) và gỡ khi người đã chốt. API trả `Issue.needsConfirm` và `RunState.confirm` = `{gate, question, reasons[], points[{id, target, claim, severity, suggestion}], summary, recommendation, draft}`. UI chỉ hiện khối "Agent cần bạn chốt" (sửa `draft` rồi gửi kèm quyết định) khi có `confirm`; không có thì agent tự chạy, không hiện nút.
 - `RunStep.subagents[]`: các sub-agent một agent sinh ra (tên, trạng thái, tóm tắt). Server đẩy `snapshot` mỗi khi sub-agent đổi trạng thái.
 - Quyền: server kiểm tra `actor` đúng người được chờ (`waitingFor`).

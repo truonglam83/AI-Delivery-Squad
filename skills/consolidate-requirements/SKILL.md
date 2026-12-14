@@ -6,7 +6,7 @@ Tạo đúng một gói để người PM hoặc BA thật duyệt ở cổng G1
 ## Cách làm
 - **Bước 1.** `summary`: mục tiêu, số REQ theo ưu tiên, số story, số AC, và số điểm còn bất đồng.
 - **Bước 2.** Chép `scope` và `backlog` nguyên văn. Skill này không sửa nội dung, chỉ đóng gói. `version` tăng 1 mỗi lần quay lại từ G1.
-- **Bước 3.** Objection vòng cuối chưa được giải quyết đưa vào `unresolved`. Điều đã thống nhất qua debate (ví dụ "Không làm quyết toán năm") đưa vào `decisions`.
+- **Bước 3.** Điểm còn mở trong `debate.unresolved` đưa vào `unresolved` (đổi thành Objection: target, issue, proposal, severity). Nếu `debate.escalation_reasons` có nội dung thì nêu rõ trong summary vì sao cần người chốt. Điều đã thống nhất qua debate (ví dụ "Không làm quyết toán năm") đưa vào `decisions`.
 
 ## Đầu ra mẫu
 ```json

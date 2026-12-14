@@ -1,0 +1,21 @@
+# Dự án demo cho server/ với agent giả. Login khớp dữ liệu mẫu trong SKILL.md (an, chi, lan, binh).
+name: Tinh thue TNCN (demo)
+repo: demo-org/tinh-thue
+members:
+  - {login: mai, role: pm}
+  - {login: ha, role: ba}
+  - {login: lan, role: lead}
+  - {login: an, role: dev}
+  - {login: chi, role: dev}
+  - {login: binh, role: tester}
+debate_max_rounds: 3
+max_review_loops: 3
+max_bug_loops: 3
+# Flow tự động (dynamic workflow): người bấm chạy một lần, hội đồng agent tự debate và tự chốt.
+manual_task_start: false   # true: dev phải bấm Run (H3) mới bắt đầu task
+manual_test_start: false   # true: tester phải bấm Run (H7) sau merge
+autonomy:
+  min_confidence: 0.7      # trọng tài đồng thuận nhưng tin cậy thấp hơn thì gọi người
+  escalate_risk: [high]    # rủi ro ở mức này luôn cần người chốt
+  escalate_on_dissent: true  # còn agent phản đối ở vòng cuối thì gọi người
+  always_human: []         # cổng luôn cần người, ví dụ [g3_peer_review] để người duyệt mọi merge

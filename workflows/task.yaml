@@ -1,6 +1,6 @@
 id: task
-version: 1.0.0
-description: Vòng đời một issue - test case, dev nhận việc, đề xuất hướng xử lý (chỉ đọc), Lead duyệt, viết test trước, code, mở MR cho dev duyệt, AI review độc lập, add reviewer, review người và merge, Need test, test, sửa bug theo nguyên nhân gốc, đóng issue bằng tool.
+version: 2.0.0
+description: Vòng đời một issue, tự động từ đầu tới cuối - test case, đề xuất hướng xử lý, hội đồng debate hướng xử lý, viết test trước, code, sub-agent review, mở MR, hội đồng debate code review, merge, test, hội đồng debate kết quả test, sửa bug theo nguyên nhân gốc, đóng issue bằng tool. Người chỉ được gọi ở cổng escalation khi debate không tự chốt được.
 scope: issue
 state:
   project: ProjectConfig
@@ -13,22 +13,33 @@ state:
   solution_decision: GateDecision
   test_code: TestCodeResult
   implementation: ImplementationResult
-  g2_decision: GateDecision
-  pull_request: PullRequestRef
   review: ReviewResult
-  review_request: ReviewRequest
+  pull_request: PullRequestRef
   g3_decision: GateDecision
+  solution_debate: DebateVerdict
+  code_debate: DebateVerdict
+  test_debate: DebateVerdict
   merge: MergeResult
   test_run: TestRunResult
+  test_report: TestReport
   g4_decision: GateDecision
   bugs: BugIssueSet
   escalation: GateDecision
   closed: CloseResult
+  root_causes: RootCauseReport
+  self_review: SelfReviewResult
+  security: SecurityReview
+  test_quality: TestQualityReview
+  bug_reports: BugReportSet
+  bug_fix: BugFixVerification
+  evidence: EvidencePack
+  evidence_decision: GateDecision
 inputs: [project, task, issue, assignment, spec]
 initial_status: todo
 start: design_tests
 nodes:
   - id: design_tests
+    post_to: issue
     type: skill
     agent: qa_designer
     skill: design-test-cases
@@ -36,37 +47,72 @@ nodes:
     writes: test_suite
     next: dev_run
 
-  # Dev nhận việc (claim) bằng nút Run trên Workspace
+  # Mặc định task tự chạy ngay khi flow dự án xong. Dự án bật manual_task_start thì dev phải bấm Run (H3).
   - id: dev_run
     type: gate
     mode: trigger
     role: dev
     actor: assignee
+    optional_flag: manual_task_start
     next: propose_solution
 
   - id: propose_solution
+    post_to: issue
     type: skill
     agent: solution
     skill: propose-solution
-    bind: {task: task, spec: spec, test_suite: test_suite, bugs: bugs, lead_feedback: solution_decision}
+    bind: {task: task, project: project, assignment: assignment, spec: spec, test_suite: test_suite, bugs: bugs, root_causes: root_causes, lead_feedback: solution_decision, debate: solution_debate}
     writes: solution
     sets_status: in_progress
-    next: g_solution_review
+    next: debate_solution
 
-  # H4: Lead duyệt hướng xử lý cho mọi task
+  # Hội đồng debate hướng xử lý (thay cho Lead duyệt mọi task): Solution Agent bảo vệ, Tech Lead và QA phản biện;
+  # task ảnh hưởng cao thì mời thêm Review Agent soi bảo mật.
+  - id: debate_solution
+    post_to: issue
+    type: debate
+    subject: [task, solution, test_suite]
+    question: "Hướng xử lý có đúng task, đơn giản nhất, nêu đủ file đụng tới và rủi ro chưa? Test case dạng spec đã phủ đủ AC chưa?"
+    panel:
+      - {agent: tech_lead, lens: "Kiến trúc: đúng thiết kế, đơn giản nhất, không đụng file thừa, rủi ro đã nêu đủ"}
+      - {agent: qa_designer, lens: "Test: test case phủ đủ AC, hướng xử lý test được bằng các case đó"}
+      - {agent: reviewer, lens: "Bảo mật và dữ liệu: phân quyền, dữ liệu nhạy cảm, migration", when: {state: solution, field: impact, values: [high]}}
+      - {agent: solution, lens: "Bảo vệ hướng xử lý: nhận điểm đúng, bác điểm sai bằng code hiện có"}
+    judge: moderator
+    feedback: solution_decision
+    writes: solution_debate
+    route:
+      field: outcome
+      cases: {consensus: g_solution_review, revise: propose_solution, escalate: g_solution_review}
+    max_visits: 10
+    on_max_visits: g_solution_review
+
+  # H4: chỉ gọi Lead khi hội đồng không tự chốt được
   - id: g_solution_review
+    post_to: issue
     type: gate
-    mode: approval
+    mode: escalation
+    debate: solution_debate
     role: lead
-    actor: any
-    shows: [solution]
-    options: [approved, changes_requested]
+    actor: lead
+    shows: [solution, test_suite, solution_debate]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hội đồng agent không tự chốt được hướng xử lý. Đọc lý do và điểm còn mở: duyệt để code, hay yêu cầu đề xuất lại?"}
+    options: [approve, change_request]
     writes: solution_decision
     route:
       field: decision
-      cases: {approved: write_tests, changes_requested: propose_solution}
+      cases: {approve: design_regression, change_request: propose_solution}
     max_visits: 3
     on_max_visits: escalate
+
+  # A4 thêm case hồi quy cho tính năng cũ dùng chung phần code sẽ sửa
+  - id: design_regression
+    type: skill
+    agent: qa_designer
+    skill: design-regression-cases
+    bind: {task: task, solution: solution, test_suite: test_suite, spec: spec}
+    writes: test_suite
+    next: write_tests
 
   - id: write_tests
     type: skill
@@ -83,76 +129,115 @@ nodes:
     skill: implement-task
     bind:
       task: task
+      assignment: assignment
       spec: spec
       test_suite: test_suite
       solution: solution
       test_code: test_code
       review: review
       peer_review: g3_decision
-      dev_feedback: g2_decision
       bugs: bugs
+      pull_request: pull_request
+      merge: merge
+      debate: code_debate
     writes: implementation
     sets_status: in_progress
-    next: open_pr
+    next: self_review
     max_visits: 4
     on_max_visits: escalate
 
-  # Mở MR (Refs issue, không Closes) và assign dev của task vào MR
+  # Dev Agent tự soát diff (bỏ log debug, code chết) trước khi sub-agent A8 review
+  - id: self_review
+    type: skill
+    agent: dev
+    skill: self-review
+    bind: {task: task, implementation: implementation}
+    writes: self_review
+    next: review_security
+
+  # Sub-agent của A8: soát bảo mật và chất lượng test, kết quả gộp vào review_ai
+  - id: review_security
+    type: skill
+    agent: reviewer
+    skill: review-security
+    bind: {task: task, implementation: implementation}
+    writes: security
+    independent_of: [implement, self_review]
+    next: review_tests
+
+  - id: review_tests
+    type: skill
+    agent: reviewer
+    skill: review-test-quality
+    bind: {task: task, test_suite: test_suite, test_code: test_code}
+    writes: test_quality
+    independent_of: [write_tests]
+    next: review_ai
+
+  # Sub-agent A8 tự check trước khi tạo MR (độc lập với Dev Agent); chưa đạt thì Dev Agent sửa tiếp
+  - id: review_ai
+    post_to: issue
+    type: skill
+    agent: reviewer
+    skill: review-pull-request
+    bind: {task: task, spec: spec, test_suite: test_suite, implementation: implementation, security: security, test_quality: test_quality}
+    writes: review
+    independent_of: [implement, self_review, write_tests]
+    route:
+      field: status
+      cases: {PASSED: open_pr, FAILED: implement}
+
+  # Mở MR (Refs issue, không Closes), assign dev của task và add luôn reviewer là dev khác người code.
+  # Lần sửa sau push lên cùng MR, giữ reviewer cũ.
   - id: open_pr
     type: skill
     agent: github_sync
     skill: open-pull-request
-    bind: {implementation: implementation, issue: issue, assignment: assignment}
+    bind: {implementation: implementation, issue: issue, assignment: assignment, bugs: bugs, pull_request: pull_request, merge: merge}
     writes: pull_request
     sets_status: in_review
-    next: g2_dev_accept
+    next: debate_code
 
-  # H5: dev được assign trên MR duyệt code
-  - id: g2_dev_accept
-    type: gate
-    mode: approval
-    role: dev
-    actor: assignee
-    shows: [implementation, pull_request]
-    options: [approved, changes_requested]
-    writes: g2_decision
+  # Hội đồng debate code review: Dev Agent bảo vệ code, Tech Lead và Review Agent phản biện,
+  # QA Designer dự bị khi trọng tài thấy test tự động chưa chứng minh được AC.
+  - id: debate_code
+    post_to: pull_request
+    type: debate
+    subject: [task, solution, implementation, review, security, test_quality, pull_request]
+    question: "MR có làm đúng task theo hướng đã chốt, test pass, đúng nghiệp vụ, an toàn, dễ bảo trì để merge vào develop chưa?"
+    panel:
+      - {agent: tech_lead, lens: "Đúng hướng xử lý đã chốt, kiến trúc, dễ bảo trì"}
+      - {agent: reviewer, lens: "Đúng nghiệp vụ, bảo mật, chất lượng code theo checklist review"}
+      - {agent: qa_designer, lens: "Test tự động có thật sự chứng minh từng AC không", reserve: true}
+      - {agent: dev, lens: "Bảo vệ code: giải thích lựa chọn, nhận lỗi đúng, bác góp ý sai bằng code và test"}
+    judge: moderator
+    feedback: g3_decision
+    writes: code_debate
     route:
-      field: decision
-      cases: {approved: review_ai, changes_requested: implement}
+      field: outcome
+      cases: {consensus: g3_peer_review, revise: implement, escalate: g3_peer_review}
+    max_visits: 10
+    on_max_visits: g3_peer_review
 
-  - id: review_ai
-    type: skill
-    agent: reviewer
-    skill: review-pull-request
-    bind: {task: task, spec: spec, test_suite: test_suite, implementation: implementation, pull_request: pull_request}
-    writes: review
-    independent_of: [implement, write_tests]
-    route:
-      field: status
-      cases: {PASSED: request_review, FAILED: implement}
-
-  # Chỉ sau khi AI review đạt mới add reviewer người vào MR
-  - id: request_review
-    type: skill
-    agent: assigner
-    skill: request-review
-    bind: {pull_request: pull_request, assignment: assignment}
-    writes: review_request
-    next: g3_peer_review
-
-  # H6: reviewer được add vào MR review, approve và merge
+  # H6: chỉ gọi reviewer khi hội đồng không tự chốt được (hoặc dự án đặt always_human cho cổng này)
   - id: g3_peer_review
+    post_to: pull_request
     type: gate
-    mode: approval
+    mode: escalation
+    debate: code_debate
     role: dev
     actor: reviewer
-    shows: [review, pull_request]
-    options: [approved, changes_requested]
+    shows: [pull_request, code_debate, review, implementation, solution, test_code]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hội đồng agent không tự chốt được MR. Đọc lý do và điểm còn mở: merge vào develop, hay yêu cầu sửa?"}
+    options: [approve, change_request]
     writes: g3_decision
     route:
       field: decision
-      cases: {approved: merge, changes_requested: implement}
+      cases: {approve: merge, change_request: implement}
+    max_visits: 5
+    on_max_visits: escalate
 
+  # Chỉ merge khi CI xanh. CI đỏ: comment check đỏ lên MR, Dev Agent sửa và push lên cùng MR.
   - id: merge
     type: skill
     agent: github_sync
@@ -160,17 +245,21 @@ nodes:
     bind: {pull_request: pull_request, issue: issue, assignment: assignment}
     writes: merge
     sets_status: need_test
-    next: tester_run
+    route:
+      field: merged
+      cases: {"true": tester_run, "false": implement}
 
-  # H7: tester được assign khi issue sang Need test, bấm Run
+  # Mặc định QA Runner tự chạy sau merge. Dự án bật manual_test_start thì tester phải bấm Run (H7).
   - id: tester_run
     type: gate
     mode: trigger
     role: tester
     actor: tester
+    optional_flag: manual_test_start
     next: run_tests
 
   - id: run_tests
+    post_to: issue
     type: skill
     agent: qa_runner
     skill: execute-tests
@@ -178,56 +267,153 @@ nodes:
     writes: test_run
     independent_of: [implement]
     sets_status: testing
-    next: g4_test_signoff
+    next: verify_fixes
+
+  # A9 kiểm lại bug vòng trước và case hồi quy (lần test đầu không có bug thì bỏ qua)
+  - id: verify_fixes
+    post_to: issue
+    type: skill
+    agent: qa_runner
+    skill: verify-bug-fix
+    bind: {task: task, test_suite: test_suite, merge: merge, bugs: bugs}
+    writes: bug_fix
+    independent_of: [implement]
+    next: debate_test
+
+  # Hội đồng debate kết quả test: QA Runner trình bằng chứng; khi có case fail thì Dev và QA Designer vào cãi
+  # xem lỗi ở code hay ở test case. Trọng tài khuyến nghị approve (chấp nhận) hoặc change_request (bug thật).
+  - id: debate_test
+    post_to: issue
+    type: debate
+    subject: [task, test_suite, test_run, bug_fix]
+    question: "Kết quả chạy test có đủ bằng chứng chưa? Case fail (nếu có) là bug thật của code (change_request), hay test case/môi trường sai (escalate để người chốt)? Nếu Lead vừa yêu cầu sửa ở H11, đọc góp ý của Lead: phần Lead chỉ ra là bug thì log bug (change_request), chỉ thiếu bằng chứng thì test lại cho đủ."
+    panel:
+      - {agent: qa_runner, lens: "Bằng chứng: mỗi case có ảnh khoanh đúng chỗ, kết quả thực tế so đúng mong đợi"}
+      - {agent: qa_designer, lens: "Spec: case fail có đúng AC không, hay test case viết sai", when: {state: test_run, field: verdict, values: [fail]}}
+      - {agent: dev, lens: "Bảo vệ code: chỉ ra case sai spec hoặc lỗi môi trường, nhận bug thật", when: {state: test_run, field: verdict, values: [fail]}}
+    judge: moderator
+    feedback: [g4_decision, evidence_decision]
+    writes: test_debate
+    route:
+      field: outcome
+      cases: {consensus: g4_test_signoff, revise: run_tests, escalate: g4_test_signoff}
+    max_visits: 10
+    on_max_visits: g4_test_signoff
 
   - id: g4_test_signoff
+    post_to: issue
     type: gate
-    mode: approval
+    mode: escalation
+    debate: test_debate
     role: tester
     actor: tester
-    shows: [test_run]
-    options: [approved, changes_requested]
+    shows: [test_run, bug_fix, test_debate]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hội đồng agent không tự chốt được kết quả test. Đọc lý do: chấp nhận kết quả, hay log bug?"}
+    options: [approve, change_request]
     writes: g4_decision
     route:
       field: decision
-      cases: {approved: close, changes_requested: log_bugs}
+      cases: {approve: export_report, change_request: draft_bugs}
     max_visits: 4
     on_max_visits: escalate
+
+  # A9 viết lại bug cho tái hiện được, mỗi bug một lỗi, kèm ảnh đã khoanh
+  - id: draft_bugs
+    type: skill
+    agent: qa_runner
+    skill: draft-bug-report
+    bind: {issue: issue, test_suite: test_suite, test_run: test_run}
+    writes: bug_reports
+    next: log_bugs
 
   - id: log_bugs
     type: skill
     agent: github_sync
     skill: publish-bugs
-    bind: {test_run: test_run}
+    bind: {test_run: test_run, bug_reports: bug_reports, bugs: bugs, bug_fix: bug_fix, pull_request: pull_request}
     writes: bugs
     sets_status: in_progress
-    next: propose_solution
+    next: analyze_root_cause
+
+  # A5 tái hiện bug và tìm nguyên nhân gốc. Bug là issue mới với MR mới nên chạy lại từ đầu như một task:
+  # QA thêm test case cho bug, rồi Checkpoint, debate, code... (không nhảy thẳng vào Checkpoint)
+  - id: analyze_root_cause
+    post_to: issue
+    type: skill
+    agent: solution
+    skill: analyze-root-cause
+    bind: {task: task, test_run: test_run, bugs: bugs, solution: solution}
+    writes: root_causes
+    next: design_tests
+
+  # Bước chốt: xuất file xlsx test case kèm ảnh bằng chứng rồi mới đóng issue
+  - id: export_report
+    post_to: issue
+    type: skill
+    agent: test_reporter
+    skill: export-test-report
+    bind: {test_suite: test_suite, test_run: test_run}
+    writes: test_report
+    next: build_evidence
+
+  # Gói bằng chứng cho người verify: src (MR, commit), test tự động, test case pass kèm ảnh, xlsx, JSON debate
+  - id: build_evidence
+    post_to: issue
+    type: skill
+    agent: test_reporter
+    skill: build-evidence-pack
+    bind: {task: task, issue: issue, implementation: implementation, pull_request: pull_request, merge: merge,
+           test_run: test_run, test_report: test_report, solution_debate: solution_debate, code_debate: code_debate,
+           test_debate: test_debate}
+    writes: evidence
+    next: g_evidence
+
+  # Đầu ra cuối là người: evidence đã đẩy lên git (branch evidence/<TASK-ID>, link trong comment issue),
+  # Lead mở link review rồi bấm approve thì mới đóng issue. Không tự qua, kể cả khi gói đủ.
+  - id: g_evidence
+    post_to: issue
+    type: gate
+    mode: approval
+    role: lead
+    actor: lead
+    shows: [evidence, test_report, test_run]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Lead review evidence trên git (evidence.evidence_url): đủ để Done (approve) hay phải chạy lại test lấy thêm bằng chứng (change_request)? Nêu rõ phần còn thiếu trong missing nếu có."}
+    options: [approve, change_request]
+    writes: evidence_decision
+    route:
+      field: decision
+      cases: {approve: close, change_request: run_tests}
+    max_visits: 3
+    on_max_visits: escalate
 
   - id: close
     type: skill
     agent: github_sync
     skill: close-issue
-    bind: {issue: issue, test_run: test_run, bugs: bugs}
+    bind: {issue: issue, test_run: test_run, bugs: bugs, pull_request: pull_request}
     writes: closed
     sets_status: done
     next: done
 
+  # Vượt số vòng: task dừng ở H9, issue gắn label blocked (đỏ) cùng need: confirm.
+  # Không có node Blocked trong flow: Lead cho chạy tiếp thì gỡ label và làm lại từ Checkpoint;
+  # muốn bỏ task thì Lead đóng issue trên GitHub.
   - id: escalate
+    post_to: issue
     type: gate
     mode: approval
     role: lead
-    actor: any
+    actor: lead
+    labels: [blocked]
     shows: [task]
-    options: [approved, rejected]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Task đã vượt giới hạn vòng sửa và đang gắn label blocked. Cho chạy tiếp như cũ (Approve) hay đổi hướng theo ghi chú (Change request); cả hai đều chạy lại từ Checkpoint. Muốn bỏ task thì đóng issue trên GitHub."}
+    options: [approve, change_request]
     writes: escalation
     route:
       field: decision
-      cases: {approved: propose_solution, rejected: blocked}
+      cases: {approve: propose_solution, change_request: propose_solution}
 
   - id: done
     type: end
     outcome: success
 
-  - id: blocked
-    type: end
-    outcome: blocked

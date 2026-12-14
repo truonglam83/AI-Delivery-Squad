@@ -7,8 +7,9 @@ import { ROLE_LABEL, useSession } from '../state/session'
 const ROLES: Role[] = ['pm', 'ba', 'lead', 'dev', 'tester']
 
 export function Workspaces() {
-  const { login, people, has } = useSession()
-  const isPm = has('pm')
+  const { login, people, has, user } = useSession()
+  // Đăng nhập GitHub: ai có quyền ghi repo đều bật được workspace và thành PM của nó. Bản demo: chỉ PM.
+  const isPm = has('pm') || !!user
   const [conn, setConn] = useState<GitConnection | null>()
   const [list, setList] = useState<Workspace[]>([])
   const [repos, setRepos] = useState<RepoEntry[]>([])
@@ -57,27 +58,37 @@ export function Workspaces() {
       <div>
         <h1>Workspace</h1>
         <p className="muted">
-          Mỗi repo bật lên là một workspace. Bạn chỉ thấy repo mà mình là collaborator, và chỉ repo hệ thống vào được bằng SSH mới bật được.
+          {user
+            ? 'Mỗi repo bật lên là một workspace. Bạn thấy workspace của mọi repo mà bạn là collaborator trên GitHub. Mỗi repo chỉ bật một lần; người bật là PM và gán role cho người khác.'
+            : 'Mỗi repo bật lên là một workspace. Bạn chỉ thấy repo mà mình là collaborator, và chỉ repo hệ thống vào được bằng SSH mới bật được.'}
         </p>
       </div>
 
       <section className="card conn-bar row between wrap">
         <div className="small">
-          <strong>{conn.provider === 'github' ? 'GitHub' : 'GitLab'} · {conn.account}</strong>{' '}
-          <span className="muted">
-            ({conn.mode === 'app' ? 'GitHub App' : `token …${conn.tokenHint}`}) · SSH key {conn.sshKey.type} {conn.sshKey.fingerprint.slice(0, 20)}… · đồng bộ {ago(conn.lastSyncAt)}
-          </span>
+          <strong>{conn.provider === 'github' ? 'GitHub' : 'GitLab'} · {user ? `@${conn.account}` : conn.account}</strong>{' '}
+          {user ? (
+            <span className="muted">(đăng nhập GitHub) · repo bạn có quyền ghi thì bật được workspace · đồng bộ {ago(conn.lastSyncAt)}</span>
+          ) : (
+            <span className="muted">
+              ({conn.mode === 'app' ? 'GitHub App' : `token …${conn.tokenHint}`}) · SSH key {conn.sshKey.type} {conn.sshKey.fingerprint.slice(0, 20)}… · đồng bộ {ago(conn.lastSyncAt)}
+            </span>
+          )}
         </div>
         {isPm && (
           <div className="row">
             <button className="btn" onClick={sync} disabled={syncing}>{syncing ? 'Đang đồng bộ…' : '↻ Đồng bộ repo'}</button>
-            <Link className="btn" to="/connect">Cài đặt kết nối</Link>
+            {!user && <Link className="btn" to="/connect">Cài đặt kết nối</Link>}
           </div>
         )}
       </section>
 
       <h2>Workspace của bạn</h2>
-      {list.length === 0 && <p className="muted">Chưa có workspace nào bạn tham gia.</p>}
+      {list.length === 0 && (
+        <p className="muted">
+          {user ? 'Chưa có workspace nào. Bật một repo ở danh sách bên dưới để tạo workspace, collaborator của repo đó sẽ thấy khi đăng nhập.' : 'Chưa có workspace nào bạn tham gia.'}
+        </p>
+      )}
       <div className="ws-grid">
         {list.map((w) => {
           const mine = w.members.some((m) => m.login === login)
@@ -108,7 +119,7 @@ export function Workspaces() {
           <section className="card">
             <table className="tasks">
               <thead>
-                <tr><th>Repo</th><th>SSH</th><th>Collaborator</th><th></th></tr>
+                <tr><th>Repo</th><th>{user ? 'Quyền của bạn' : 'SSH'}</th><th>Collaborator</th><th></th></tr>
               </thead>
               <tbody>
                 {others.map((r) => (
@@ -125,7 +136,10 @@ export function Workspaces() {
 }
 
 function RepoRow({ repo, isPm, people, login, open, onToggle }: { repo: RepoEntry; isPm: boolean; people: Member[]; login: string; open: boolean; onToggle: () => void }) {
-  const ssh = !repo.sshAccess
+  const { user } = useSession()
+  const ssh = user
+    ? repo.canWrite ? <span className="ok">✓ Đọc + ghi</span> : <span className="warn">Chỉ đọc (không bật được)</span>
+    : !repo.sshAccess
     ? <span className="danger">✗ Key chưa vào được</span>
     : repo.canWrite ? <span className="ok">✓ Đọc + ghi</span> : <span className="warn">⚠ Chỉ đọc (agent không push được)</span>
   return (
@@ -156,7 +170,8 @@ function EnableForm({ repo, people, login }: { repo: RepoEntry; people: Member[]
   const nav = useNavigate()
   const byLogin = new Map(people.map((p) => [p.login, p]))
   const [members, setMembers] = useState<Member[]>(
-    repo.collaborators.map((l) => ({ login: l, name: byLogin.get(l)?.name ?? l, roles: byLogin.get(l)?.roles ?? [] })),
+    // người bật workspace mặc định là PM
+    repo.collaborators.map((l) => ({ login: l, name: byLogin.get(l)?.name ?? l, roles: l.toLowerCase() === login.toLowerCase() ? ['pm'] : byLogin.get(l)?.roles ?? [] })),
   )
   const [name, setName] = useState(repo.fullName.split('/')[1])
   const [command, setCommand] = useState('npm run dev')

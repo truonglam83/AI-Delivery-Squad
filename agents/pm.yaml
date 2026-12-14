@@ -6,5 +6,5 @@ model: reasoning
 access: read
 temperature: 0.2
 triggered_by: pm
-skills: [analyze-scope, critique-requirements, consolidate-requirements]
-tools_allowed: [docs.read]
+skills: [analyze-scope, draft-client-questions, consolidate-requirements, plan-release, compare-versions, debate-critique]
+tools_allowed: [docs.read, github.read_issue]

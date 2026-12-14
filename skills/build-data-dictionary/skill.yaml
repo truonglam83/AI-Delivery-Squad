@@ -1,0 +1,47 @@
+id: build-data-dictionary
+version: 1.0.0
+name: Lập từ điển dữ liệu
+description: BA liệt kê thực thể và trường dữ liệu khách nhắc tới trong story và quy tắc, kèm kiểu, bắt buộc, ràng buộc và story dùng nó.
+kind: llm
+inputs:
+- name: backlog
+  contract: StoryBacklog
+  description: User story và AC
+- name: rules
+  contract: BusinessRuleSet
+  description: Quy tắc nghiệp vụ
+  required: false
+output:
+  contract: DataDictionary
+  description: Thực thể và trường dữ liệu
+steps:
+- id: 1
+  action: Gom danh từ trong story và quy tắc, chuẩn hoá tên thực thể và trường
+- id: 2
+  action: Ghi kiểu, bắt buộc, ràng buộc lấy từ quy tắc
+- id: 3
+  action: Link mỗi trường về story dùng nó
+rules:
+- database_standards
+tools: []
+checks:
+- id: SK-DD-01
+  method: schema
+  severity: blocker
+  description: DataDictionary hợp lệ, tên thực thể và trường không trùng
+- id: SK-DD-02
+  method: llm
+  severity: major
+  description: Trường có ràng buộc trong quy tắc thì đã ghi ràng buộc kèm mã BR
+  evidence_required: true
+- id: SK-DD-03
+  method: llm
+  severity: minor
+  description: Không có hai tên khác nhau cho cùng một khái niệm
+  evidence_required: true
+definition_of_done:
+- A3 đọc là thiết kế được bảng mà không phải hỏi lại BA
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: ba

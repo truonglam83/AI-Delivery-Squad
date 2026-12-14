@@ -1,0 +1,64 @@
+id: compare-versions
+version: 1.0.0
+name: Lập change request từ tài liệu mới
+description: PM map từng đoạn đổi của tài liệu về REQ, tìm story, AC, task và issue bị ảnh hưởng theo trạng thái, ước lượng làm lại, để H1 duyệt.
+kind: llm
+inputs:
+- name: diff
+  contract: DocumentDiff
+  description: Các đoạn đổi
+- name: requirements
+  contract: RequirementsPackage
+  description: Gói yêu cầu baseline
+- name: tasks
+  contract: TaskPlan
+  description: Task hiện có
+- name: issues
+  contract: IssueSet
+  description: Issue và trạng thái hiện tại
+- name: pm_feedback
+  contract: GateDecision
+  required: false
+  description: Góp ý ở H1 nếu change request bị trả lại; mọi ý là bắt buộc
+- name: debate
+  contract: DebateVerdict
+  required: false
+  description: Kết quả hội đồng debate change request nếu quay lại để sửa; unresolved là điểm phải xử lý
+output:
+  contract: ChangeRequest
+  description: REQ đổi, issue bị ảnh hưởng, ước lượng làm lại
+steps:
+- id: 1
+  action: Map từng đoạn đổi về REQ qua source_ref, đoạn không ảnh hưởng thì ghi lý do
+- id: 2
+  action: Từ REQ tìm story, AC, task và issue bị ảnh hưởng
+- id: 3
+  action: 'Phân loại issue theo trạng thái: Todo sửa mô tả, đang làm gắn cờ, Done tạo change request mới'
+- id: 4
+  action: Ước lượng point làm lại và viết tóm tắt cho H1
+rules:
+- pm_rules
+tools:
+- docs.read
+- github.read_issue
+checks:
+- id: SK-CR-01
+  method: schema
+  severity: blocker
+  description: ChangeRequest hợp lệ
+- id: SK-CR-02
+  method: script
+  severity: blocker
+  description: Mọi đoạn đổi được map vào REQ hoặc ghi không ảnh hưởng; issue nêu ra có thật
+  script: src.checks.change:change_request_maps_every_change
+- id: SK-CR-03
+  method: llm
+  severity: major
+  description: 'Hành động với issue đúng trạng thái: Done không mở lại mà tạo change request mới'
+  evidence_required: true
+definition_of_done:
+- H1 đọc tóm tắt là biết đổi gì, ảnh hưởng task nào, tốn bao nhiêu
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: pm

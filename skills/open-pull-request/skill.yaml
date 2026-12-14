@@ -1,22 +1,25 @@
 id: open-pull-request
 version: 1.0.0
 name: Mở hoặc cập nhật PR
-description: Mở PR từ branch của task với Refs issue (không Closes, để issue còn qua Need test), hoặc dùng lại PR đang mở, rồi assign dev của task vào MR để duyệt code (H5). Chưa add reviewer ở bước này.
+description: Mở PR từ branch của task với Refs issue (không Closes, để issue còn qua Need test), hoặc dùng lại PR đang mở, rồi assign dev đã code và add reviewer là dev khác người code (chỉ khi mở MR mới; lần sửa sau push lên cùng MR, giữ reviewer cũ). Chỉ chạy sau khi sub-agent review đạt.
 kind: deterministic
 implementation: src.workers.github_ops:open_pull_request
 inputs:
   - {name: implementation, contract: ImplementationResult, description: "Kết quả code Dev Agent vừa làm, mọi test tự động pass"}
   - {name: issue, contract: PublishedIssue, description: "Issue của task"}
-  - {name: assignment, contract: Assignment, description: "Để biết dev của task"}
+  - {name: assignment, contract: Assignment, description: "Dev đã code và reviewer đã chia sẵn"}
+  - {name: bugs, contract: BugIssueSet, required: false, description: "Bug đã log; task đã merge thì MR này là MR sửa bug, link tới bug còn mở"}
+  - {name: pull_request, contract: PullRequestRef, required: false, description: "MR trước đó của task"}
+  - {name: merge, contract: MergeResult, required: false, description: "Lần merge gần nhất"}
 output: {contract: PullRequestRef, description: "PR đã mở hoặc cập nhật"}
 steps:
   - {id: 1, action: "Tìm PR đang mở cho branch, có thì dùng lại"}
-  - {id: 2, action: "Chưa có thì mở PR với body Refs issue, tóm tắt và lệnh test"}
-  - {id: 3, action: "Assign dev của task vào MR"}
+  - {id: 2, action: "Chưa có thì mở PR vào develop với body Refs issue, tóm tắt và lệnh test"}
+  - {id: 3, action: "MR mới: assign dev đã code và add reviewer (khác người code) từ assignment"}
 tools: [github.open_pr, github.read_pr, github.assign]
 checks:
   - {id: SK-OPR-01, method: schema, severity: blocker, description: "Output parse được thành PullRequestRef"}
 definition_of_done:
   - Mỗi branch có đúng một PR mở
-  - Dev của task là assignee của MR, chưa có reviewer
+  - Dev đã code là assignee, reviewer là dev khác người code
 failure: {max_attempts: 3, on_exhausted: escalate, escalate_to: dev}

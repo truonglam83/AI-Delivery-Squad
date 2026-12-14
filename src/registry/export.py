@@ -16,7 +16,11 @@ def export_workflow(reg: Registry, workflow_id: str) -> dict:
                         model=ag.model, access=ag.access, independent_of=n.independent_of)
         elif n.type == "gate":
             item.update(kind=n.mode, role=n.role, actor=n.actor,
-                        auto_when=n.auto_when.model_dump() if n.auto_when else None)
+                        auto_when=n.auto_when.model_dump() if n.auto_when else None, debate=n.debate)
+        elif n.type == "debate":
+            item.update(kind="debate", question=n.question, judge=reg.agents[n.judge].name,
+                        panel=[{"agent": reg.agents[p.agent].name, "lens": p.lens, "reserve": p.reserve,
+                                "when": p.when.model_dump() if p.when else None} for p in n.panel])
         else:
             item.update(kind="end", outcome=n.outcome, spawns=n.spawns)
         if n.max_visits:
@@ -36,11 +40,15 @@ def export_workflow(reg: Registry, workflow_id: str) -> dict:
 def to_mermaid(reg: Registry, workflow_id: str) -> str:
     data = export_workflow(reg, workflow_id)
     shape = {"agent": ("[", "]"), "worker": ("[/", "/]"), "trigger": ("([", "])"),
-             "approval": ("{{", "}}"), "checkpoint": ("{{", "}}"), "end": ("((", "))")}
+             "approval": ("{{", "}}"), "checkpoint": ("{{", "}}"), "escalation": ("{{", "}}"),
+             "debate": ("[[", "]]"), "end": ("((", "))")}
     lines = ["flowchart TD"]
     for n in data["nodes"]:
         a, b = shape[n["kind"]]
-        label = n.get("agent") or (f"{n['kind']}: {n.get('role')}" if n["type"] == "gate" else n.get("outcome"))
+        if n["type"] == "debate":
+            label = "debate: " + ", ".join(p["agent"] for p in n["panel"]) + f" · trọng tài {n['judge']}"
+        else:
+            label = n.get("agent") or (f"{n['kind']}: {n.get('role')}" if n["type"] == "gate" else n.get("outcome"))
         lines.append(f'  {n["id"]}{a}"{n["id"]}<br/>{label}"{b}')
     for e in data["edges"]:
         lines.append(f'  {e["from"]} -->|{e["label"]}| {e["to"]}' if e["label"] else f'  {e["from"]} --> {e["to"]}')

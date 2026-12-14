@@ -14,6 +14,7 @@ export function Issues() {
   const [person, setPerson] = useState('')
   const [milestone, setMilestone] = useState('')
   const [mine, setMine] = useState(false)
+  const [confirm, setConfirm] = useState(false)
 
   const people = useMemo(() => [...new Set(issues.flatMap((i) => [i.assignee, i.reviewer, i.tester]).filter(Boolean) as string[])].sort(), [issues])
   const milestones = useMemo(() => [...new Set(issues.map((i) => i.milestone).filter(Boolean) as string[])], [issues])
@@ -26,6 +27,7 @@ export function Issues() {
     .filter((i) => !milestone || i.milestone === milestone)
     .filter((i) => !person || rel(person)(i))
     .filter((i) => !mine || (me && rel(me.login)(i)))
+    .filter((i) => !confirm || i.needsConfirm)
     .sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || a.number - b.number)
 
   return (
@@ -51,6 +53,7 @@ export function Issues() {
           {milestones.map((m) => <option key={m}>{m}</option>)}
         </select>
         <label className="small"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Liên quan tới tôi</label>
+        <label className="small"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> Chỉ need: confirm</label>
         <span className="muted small">{shown.length} / {issues.length}</span>
       </div>
       <section className="card">

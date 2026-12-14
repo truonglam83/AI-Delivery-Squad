@@ -1,0 +1,61 @@
+id: skill_coach
+version: 1.0.0
+description: Vòng cập nhật skill sau các lần chạy thử - A10 gom lỗi lặp lại, đề xuất sửa skill, chạy hồi quy trên ví dụ cũ, người sở hữu skill duyệt ở H10. Chạy hằng ngày hoặc khi người bấm chạy, ngoài flow giao task.
+scope: project
+state:
+  project: ProjectConfig
+  run_log: RunFeedbackLog
+  feedback: SkillFeedback
+  patch: SkillPatch
+  regression: RegressionResult
+  patch_decision: GateDecision
+inputs: [project, run_log]
+start: analyze
+nodes:
+  - id: analyze
+    type: skill
+    agent: skill_coach
+    skill: analyze-run-feedback
+    bind: {run_log: run_log}
+    writes: feedback
+    next: propose
+
+  - id: propose
+    type: skill
+    agent: skill_coach
+    skill: propose-skill-patch
+    bind: {feedback: feedback, owner_feedback: patch_decision}
+    writes: patch
+    next: regression
+
+  - id: regression
+    type: skill
+    agent: skill_regression
+    skill: run-skill-regression
+    bind: {patch: patch}
+    writes: regression
+    next: g_skill_patch
+
+  # H10: người sở hữu skill duyệt patch; Approve thì merge patch, version mới áp dụng cho task chạy sau
+  - id: g_skill_patch
+    type: gate
+    mode: approval
+    role: lead
+    actor: any
+    shows: [feedback, patch, regression]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Patch có chặn được lỗi lặp lại trong ví dụ, đủ nhỏ, và không làm ví dụ cũ tệ hơn chưa?"}
+    options: [approve, change_request, reject]
+    writes: patch_decision
+    route:
+      field: decision
+      cases: {approve: done, change_request: propose, reject: rejected}
+    max_visits: 3
+    on_max_visits: rejected
+
+  - id: done
+    type: end
+    outcome: success
+
+  - id: rejected
+    type: end
+    outcome: blocked

@@ -7,6 +7,7 @@ inputs:
   - {name: requirements, contract: RequirementsPackage, description: "Bộ yêu cầu đã duyệt"}
   - {name: spec, contract: TechSpec, description: "Thiết kế kỹ thuật"}
   - {name: lead_feedback, contract: GateDecision, required: false, description: "Góp ý của Lead ở cổng G1b"}
+  - {name: debate, contract: DebateVerdict, required: false, description: "Kết quả hội đồng debate kế hoạch nếu quay lại để sửa; unresolved là điểm phải xử lý"}
 output: {contract: TaskPlan, description: "Danh sách task"}
 steps:
   - {id: 1, action: "Chia theo lát cắt dọc (một story một hoặc vài task), tách task db nếu có migration"}

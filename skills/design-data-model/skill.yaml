@@ -1,0 +1,50 @@
+id: design-data-model
+version: 1.0.0
+name: Thiết kế dữ liệu
+description: Tech Lead thiết kế bảng, cột, index và migration có rollback từ từ điển dữ liệu, tận dụng bảng sẵn có.
+kind: llm
+inputs:
+- name: data_dictionary
+  contract: DataDictionary
+  description: Thực thể và trường
+- name: spec
+  contract: TechSpec
+  description: Thiết kế tổng
+output:
+  contract: DataModel
+  description: Bảng, cột, index, migration
+steps:
+- id: 1
+  action: Map thực thể vào bảng có sẵn hoặc bảng mới
+- id: 2
+  action: Thêm index cho truy vấn chính
+- id: 3
+  action: Viết migration có up và down, không xoá cột hoặc bảng đang dùng
+rules:
+- database_standards
+- tech_lead_rules
+knowledge:
+- architecture
+tools:
+- repo.read
+checks:
+- id: SK-DM-01
+  method: schema
+  severity: blocker
+  description: DataModel hợp lệ; migration có down; không migration nào destructive
+- id: SK-DM-02
+  method: script
+  severity: blocker
+  description: Mọi trường trong từ điển dữ liệu có cột lưu
+  script: src.checks.change:data_model_covers_dictionary
+- id: SK-DM-03
+  method: llm
+  severity: major
+  description: Index phục vụ đúng truy vấn chính của story
+  evidence_required: true
+definition_of_done:
+- Dev viết migration theo đúng thiết kế mà không phải hỏi lại
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: lead

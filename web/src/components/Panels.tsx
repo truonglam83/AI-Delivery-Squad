@@ -88,11 +88,10 @@ const ARTIFACT_ICON: Record<Artifact['kind'], string> = {
   pr: '🔀',
   review: '📝',
   test_result: '✅',
-  test_report: '📊',
   bug: '🐞',
 }
 
-export function Artifacts({ items, onExport }: { items: Artifact[]; onExport?: (a: Artifact) => void }) {
+export function Artifacts({ items }: { items: Artifact[] }) {
   const [open, setOpen] = useState<number>()
   if (!items.length) return <p className="muted">Chưa có artifact.</p>
   return (
@@ -109,10 +108,7 @@ export function Artifacts({ items, onExport }: { items: Artifact[]; onExport?: (
               <span>{a.title}</span>
             )}
             <span className="muted small">{ago(a.createdAt)}</span>
-            {a.kind === 'test_report' && !a.url && onExport && (
-              <button className="btn small" onClick={() => onExport(a)}>⬇ Tải .xlsx</button>
-            )}
-            {a.body && a.kind !== 'test_report' && (
+            {a.body && (
               <button className="btn ghost small" onClick={() => setOpen(open === k ? undefined : k)}>
                 {open === k ? 'Ẩn' : 'Xem'}
               </button>

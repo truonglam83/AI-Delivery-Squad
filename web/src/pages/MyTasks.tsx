@@ -1,16 +1,20 @@
 import { Link } from 'react-router-dom'
 import type { Issue, ProjectRun, RunState } from '../api'
+import { ProjectGate } from '../components/ProjectGate'
+import { StartProject } from '../components/StartProject'
+import { Spinner } from '../components/common'
 import { TaskTable } from '../components/TaskTable'
 import { ago, useIssues, useTick } from '../state/hooks'
 import { ROLE_LABEL, useSession } from '../state/session'
 import { useBase, useWs } from '../state/workspace'
 
 const STAGE_LABEL: Record<ProjectRun['stage'], string> = {
-  ingest: 'Đang đọc tài liệu',
-  debate: 'PM ⇄ BA đang debate',
-  g1: 'Chờ duyệt yêu cầu (G1)',
+  ingest: 'Agent đang đọc tài liệu',
+  debate: 'Hội đồng agent đang debate',
+  g1: 'Hội đồng leo thang: chờ người chốt yêu cầu (G1)',
   tech_lead: 'Tech Lead Agent đang lập task',
-  g1b: 'Chờ Lead duyệt danh sách task (G1b)',
+  plan_debate: 'Hội đồng agent debate kế hoạch',
+  g1b: 'Hội đồng leo thang: chờ Lead chốt kế hoạch (G1b)',
   issues_created: 'Đã tạo issue',
 }
 
@@ -30,14 +34,29 @@ function Section({ title, hint, issues, runs, empty }: { title: string; hint?: s
 
 export function MyTasks() {
   useTick()
-  const { me, has, login } = useSession()
-  const { ws } = useWs()
+  const { me, has, login, user } = useSession()
+  const { ws, api } = useWs()
   const base = useBase()
-  const { issues, runs, projectRuns } = useIssues()
-  if (!me) return <p className="muted">Bạn ({login}) không phải thành viên workspace {ws.name}. Đổi người ở thanh trên hoặc thêm thành viên trong cài đặt workspace.</p>
+  const { issues, runs, projectRuns, reload } = useIssues()
+  if (!me || me.roles.length === 0)
+    return (
+      <p className="muted">
+        {user
+          ? `Bạn là collaborator của repo ${ws.repo} nhưng chưa có role trong workspace ${ws.name}. Nhờ người tạo workspace (@${ws.createdBy}) gán role ở trang Repo & thành viên.`
+          : `Bạn (${login}) không phải thành viên workspace ${ws.name}. Đổi người ở thanh trên hoặc thêm thành viên trong cài đặt workspace.`}
+      </p>
+    )
   const open = issues.filter((i) => i.status !== 'Done')
   const waitingMe = open.filter((i) => runs[i.number]?.status === 'waiting' && runs[i.number]?.waitingFor === me.login)
-  const mineAny = (i: Issue) => [i.assignee, i.reviewer, i.tester].includes(me.login)
+  // need: confirm = agent dừng hỏi người; còn lại chỉ là nút bấm bắt đầu (khi dự án bật manual_*_start)
+  const confirmMe = waitingMe.filter((i) => !!runs[i.number]?.confirm)
+  const startMe = waitingMe.filter((i) => !runs[i.number]?.confirm)
+  // Chỉ task của chính mình: mình là dev, reviewer, tester của task, hoặc task đang chờ mình chốt
+  const mineAny = (i: Issue) => [i.assignee, i.reviewer, i.tester].includes(me.login) || waitingMe.includes(i)
+  const myOther = open.filter((i) => mineAny(i) && !waitingMe.includes(i))
+  const myProjectRuns = projectRuns.filter(
+    (p) => has('pm', 'ba') || p.waitingFor === me.login || (!!p.waitingRole && me.roles.includes(p.waitingRole)),
+  )
 
   return (
     <div className="stack">
@@ -46,70 +65,73 @@ export function MyTasks() {
         <p className="muted small">Workspace {ws.name} · repo {ws.repo}</p>
         <p className="muted">
           Vai trò: {me.roles.map((r) => ROLE_LABEL[r]).join(', ')} ·{' '}
-          {waitingMe.length ? <strong className="accent">{waitingMe.length} việc đang chờ bạn duyệt</strong> : 'Không có việc nào đang chờ bạn'}
+          {confirmMe.length ? <strong className="accent">{confirmMe.length} việc need: confirm đang chờ bạn chốt</strong> : 'Không có việc nào cần bạn chốt, agent đang tự chạy'}
         </p>
-        <p className="principle small">Agent và sub-agent làm việc chính (phân tích, viết code, review, test). Người chỉ bấm Run, duyệt ở các cổng và bắt lỗi cơ bản mà người kiểm tra được.</p>
+        <p className="principle small">Agent và sub-agent làm việc chính (phân tích, viết code, review, test). Hội đồng agent tự debate và tự chốt; người chỉ vào khi hội đồng leo thang (bất đồng, tin cậy thấp, rủi ro cao), và Lead review evidence trên git rồi approve thì task mới Done.</p>
       </div>
 
-      {has('pm', 'ba', 'lead') && projectRuns.length > 0 && (
+      {(myProjectRuns.length > 0 || (has('pm') && !!api.startProject)) && (
         <section className="card">
           <div className="card-head">
             <h2>Tài liệu và yêu cầu</h2>
             <span className="muted small">Tầng Dự án: tài liệu → debate → G1 → Tech Lead → issue</span>
           </div>
-          <table className="tasks">
+          {has('pm') && <StartProject api={api} login={me.login} onDone={reload} />}
+          {myProjectRuns.length > 0 && <table className="tasks">
             <thead>
               <tr><th>Tài liệu</th><th>Giai đoạn</th><th>Debate</th><th>Cập nhật</th><th></th></tr>
             </thead>
             <tbody>
-              {projectRuns.map((p) => (
-                <tr key={p.id} className={p.waitingFor === me.login ? 'need-me' : ''}>
-                  <td>📄 {p.document}</td>
-                  <td>{STAGE_LABEL[p.stage]}</td>
-                  <td className="muted">{p.debateRound} vòng</td>
-                  <td className="muted small">{ago(p.updatedAt)}</td>
-                  <td>
-                    {p.waitingFor === me.login && <span className="muted small">Duyệt ở graph Dự án (đang làm ở luồng agent/skill)</span>}
-                  </td>
-                </tr>
-              ))}
+              {myProjectRuns.map((p) => {
+                const mine = p.waitingFor === me.login || (!!p.waitingRole && me.roles.includes(p.waitingRole))
+                return [
+                  <tr key={p.id} className={mine ? 'need-me' : ''}>
+                    <td>📄 {p.document}</td>
+                    <td>
+                      {p.running ? <Spinner label={`${STAGE_LABEL[p.stage] ?? 'Agent đang chạy'}… trang tự cập nhật`} /> : p.gate && !STAGE_LABEL[p.stage] ? p.gate : STAGE_LABEL[p.stage]}
+                      {p.error && <div className="danger small">Lỗi: {p.error}</div>}
+                    </td>
+                    <td className="muted">{p.debateRound} vòng</td>
+                    <td className="muted small">{ago(p.updatedAt)}</td>
+                    <td>{p.gate && !p.draft && mine && <span className="muted small">Đang chờ bạn chốt</span>}</td>
+                  </tr>,
+                  p.gate && !p.running && p.draft !== undefined ? (
+                    <tr key={`${p.id}-gate`}>
+                      <td colSpan={5}>
+                        <ProjectGate run={p} onDone={reload} />
+                      </td>
+                    </tr>
+                  ) : null,
+                ]
+              })}
             </tbody>
-          </table>
+          </table>}
         </section>
       )}
 
       <Section
-        title="Cần bạn duyệt"
-        hint="Agent làm phần chính. Bạn chỉ bấm Run, duyệt kết quả và bắt lỗi cơ bản"
-        issues={waitingMe.sort((a, b) => a.number - b.number)}
+        title="Cần bạn chốt (need: confirm)"
+        hint="Chỉ những chỗ agent dừng lại hỏi: hội đồng không tự chốt được, Lead duyệt evidence cuối, hoặc vượt số vòng"
+        issues={confirmMe.sort((a, b) => a.number - b.number)}
         runs={runs}
-        empty="Không có gì cần bạn duyệt lúc này."
+        empty="Không có gì cần bạn chốt lúc này."
       />
-      <Section
-        title="Agent đang làm"
-        hint="Agent và sub-agent đang chạy trên việc của bạn, bấm vào để xem tới bước nào"
-        issues={open.filter((i) => runs[i.number]?.status === 'running' && mineAny(i))}
-        runs={runs}
-        empty="Không có agent nào đang chạy trên việc của bạn."
-      />
-      {has('dev', 'tester') && (
+      {startMe.length > 0 && (
         <Section
-          title="Việc khác của tôi"
-          hint="Đang ở bước của người khác hoặc chờ tới lượt"
-          issues={open.filter((i) => mineAny(i) && !waitingMe.includes(i) && runs[i.number]?.status !== 'running')}
+          title="Chờ bạn bấm bắt đầu"
+          hint="Dự án đang bật manual_task_start / manual_test_start"
+          issues={startMe.sort((a, b) => a.number - b.number)}
           runs={runs}
-          empty="Không còn việc nào khác."
+          empty=""
         />
       )}
-      {has('lead') && (
-        <Section
-          title="Đang chờ người khác duyệt (toàn workspace)"
-          hint="Theo dõi để nhắc người duyệt, gắn needs: lead khi lặp quá 3 lần"
-          issues={open.filter((i) => runs[i.number]?.status === 'waiting' && runs[i.number]?.waitingFor !== me.login && !!runs[i.number]?.waitingFor)}
-          runs={runs}
-          empty="Không có cổng nào đang chờ."
-        />
-      )}
+      {(has('dev', 'tester') || myOther.length > 0) && <Section
+        title="Task của bạn"
+        hint="Task bạn là dev, reviewer hoặc tester; agent đang tự chạy, bấm vào để xem tới bước nào"
+        issues={myOther.sort((a, b) => a.number - b.number)}
+        runs={runs}
+        empty="Bạn không còn task nào đang mở."
+      />}
 
       {has('pm', 'ba') && !has('dev', 'tester') && (
         <p className="muted">

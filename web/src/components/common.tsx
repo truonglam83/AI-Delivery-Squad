@@ -1,10 +1,20 @@
+import { useTick } from '../state/hooks'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Issue, RunState, Status } from '../api'
 import { useWs } from '../state/workspace'
 import { TASK_WORKFLOW } from '../api/workflow'
 import { useSession } from '../state/session'
-import { allowedAt, CHECK_GATES, parseDecision } from '../api/decision'
+
+/** Vòng xoay nhỏ khi chờ agent hoặc server. */
+export function Spinner({ label }: { label?: string }) {
+  return (
+    <span className="spin-wrap" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      {label && <span>{label}</span>}
+    </span>
+  )
+}
 
 export const STATUS_CLASS: Record<Status, string> = {
   Todo: 'st-todo',
@@ -36,14 +46,26 @@ export function Person({ login, label }: { login?: string; label?: string }) {
 export const nodeLabel = (id?: string) => TASK_WORKFLOW.nodes.find((n) => n.id === id)?.label ?? id ?? ''
 
 /** Mô tả bước hiện tại + agent đang chạy. */
+/** Tiến độ của bước đang chạy: "45%" khi biết thời gian dự kiến, không thì "12s". */
+export function stepProgress(run: RunState | undefined, nodeId?: string): string | undefined {
+  const st = [...(run?.steps ?? [])].reverse().find((x) => x.status === 'running' && (!nodeId || x.nodeId === nodeId))
+  if (!st) return undefined
+  const elapsed = Date.now() - Date.parse(st.startedAt)
+  if (st.expectedMs) return `${Math.max(1, Math.min(99, Math.round((elapsed / st.expectedMs) * 100)))}%`
+  return `${Math.max(0, Math.round(elapsed / 1000))}s`
+}
+
 export function StepCell({ run }: { run?: RunState }) {
+  useTick(1000)
   if (!run) return null
-  if (run.status === 'running')
+  if (run.status === 'running') {
+    const pct = stepProgress(run, run.currentNode)
     return (
       <span className="step running">
-        <span className="pulse" /> {nodeLabel(run.currentNode)} đang chạy
+        <Spinner /> {nodeLabel(run.currentNode)} đang chạy{pct ? ` · ${pct}` : ''}
       </span>
     )
+  }
   if (run.status === 'waiting')
     return (
       <span className="step waiting" title={run.waitingNote}>
@@ -56,21 +78,20 @@ export function StepCell({ run }: { run?: RunState }) {
 
 /**
  * Nút hành động đúng người, đúng bước:
- *  - Run Dev Agent (dev được giao, Todo / được yêu cầu sửa)
- *  - Run QA Runner (tester, Need test)
- *  - Duyệt cổng G2/G3/G4 (người được chờ)
+ *  - Bắt đầu task / Bắt đầu test (chỉ khi dự án bật manual_task_start / manual_test_start)
+ *  - Chốt cổng escalation H4/H6/H8 khi hội đồng debate leo thang, H9 khi vượt số vòng, bằng chứng thiếu (người được chờ)
  */
 export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: RunState; compact?: boolean }) {
   const { me } = useSession()
   const { api, ws } = useWs()
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<string>() // nút đang gửi: run | approve | reject
   const [err, setErr] = useState<string>()
   const [rejecting, setRejecting] = useState(false)
   const [comment, setComment] = useState('')
   if (!me || !run) return null
 
-  const act = async (f: () => Promise<void>) => {
-    setBusy(true)
+  const act = async (key: string, f: () => Promise<void>) => {
+    setBusy(key)
     setErr(undefined)
     try {
       await f()
@@ -79,7 +100,7 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
     } catch (e) {
       setErr((e as Error).message)
     } finally {
-      setBusy(false)
+      setBusy(undefined)
     }
   }
 
@@ -87,47 +108,48 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
   const node = run.currentNode
   const gate = TASK_WORKFLOW.nodes.find((n) => n.id === node && n.kind === 'gate')
 
-  if (run.status === 'running') return compact ? null : <span className="muted small">Agent đang chạy…</span>
+  if (run.status === 'running') return <span className="muted small"><Spinner label={compact ? 'Agent đang chạy' : `${nodeLabel(run.currentNode)} đang chạy… trang tự cập nhật khi xong`} /></span>
   if (!isMine || run.status !== 'waiting' || !gate) return null
+  const lastErr = !compact && run.error ? <span className="error small">Lần chạy trước lỗi: {run.error}</span> : null
 
   if (gate.gateMode === 'trigger') {
-    const label = gate.gateRole === 'tester' ? '▶ Run QA Runner' : gate.id === 'dev_fix' ? '▶ Run Dev Agent sửa theo review' : '▶ Run Dev Agent'
+    const label = gate.gateRole === 'tester' ? '▶ Bắt đầu test' : '▶ Bắt đầu task'
     const blocked = run.waitingNote?.startsWith('Chờ bug')
     if (blocked) return compact ? null : <span className="muted small">{run.waitingNote}</span>
     return (
       <span className="actions">
-        <button className="btn primary" disabled={busy} onClick={() => act(() => api.startRun(issue.number, me.login))}>
-          {label}
+        <button className="btn primary" disabled={!!busy} onClick={() => act('run', () => api.startRun(issue.number, me.login))}>
+          {busy === 'run' ? <Spinner label="Đang khởi động agent…" /> : label}
         </button>
+        {lastErr}
         {err && <span className="error small">{err}</span>}
       </span>
     )
   }
 
-  if (CHECK_GATES.includes(gate.id) && !compact) return <GateCheck issue={issue} gateId={gate.id} me={me.login} />
-
   const texts: Record<string, [string, string, string]> = {
-    g3_peer_review: ['✓ Approve và merge', '↩ Request changes', 'Cần sửa gì?'],
-    g4_test_signoff: ['✓ Pass hết', '🐞 Xác nhận bug', 'Mô tả bug (sẽ tạo Bug issue)'],
-    escalate: ['▶ Cho chạy tiếp', '■ Dừng issue', 'Lý do dừng'],
-    g_solution_review: ['✓ Duyệt hướng xử lý', '✎ Yêu cầu đổi hướng', 'Hướng xử lý cần đổi thế nào?'],
+    g3_peer_review: ['✓ Chốt merge', '↩ Request changes', 'Cần sửa gì?'],
+    g4_test_signoff: ['✓ Chốt pass', '🐞 Xác nhận bug', 'Mô tả bug (sẽ tạo Bug issue)'],
+    escalate: ['▶ Cho chạy tiếp', '✎ Đổi hướng', 'Hướng làm tiếp?'],
+    g_solution_review: ['✓ Chốt hướng xử lý', '✎ Yêu cầu đổi hướng', 'Hướng xử lý cần đổi thế nào?'],
+    g_evidence: ['✓ Approve evidence, Done', '↩ Change request: test lại', 'Lead thấy sai gì?'],
   }
   const [ok, no, ph] = texts[gate.id] ?? ['Duyệt', 'Từ chối', 'Lý do']
 
   if (compact)
     return (
       <Link className="btn primary" to={`/w/${ws.id}/tasks/${issue.number}`}>
-        Duyệt →
+        Chốt →
       </Link>
     )
 
   return (
     <span className="actions">
-      <button className="btn primary" disabled={busy} onClick={() => act(() => api.decideGate(issue.number, gate.id, 'approve', me.login))}>
-        {ok}
+      <button className="btn primary" disabled={!!busy} onClick={() => act('approve', () => api.decideGate(issue.number, gate.id, 'approve', me.login))}>
+        {busy === 'approve' ? <Spinner label="Đang gửi…" /> : ok}
       </button>
       {!rejecting ? (
-        <button className="btn" disabled={busy} onClick={() => setRejecting(true)}>
+        <button className="btn" disabled={!!busy} onClick={() => setRejecting(true)}>
           {no}
         </button>
       ) : (
@@ -135,10 +157,10 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
           <input autoFocus placeholder={ph} value={comment} onChange={(e) => setComment(e.target.value)} />
           <button
             className="btn danger"
-            disabled={busy || !comment.trim()}
-            onClick={() => act(() => api.decideGate(issue.number, gate.id, 'reject', me.login, comment.trim()))}
+            disabled={!!busy || !comment.trim()}
+            onClick={() => act('reject', () => api.decideGate(issue.number, gate.id, 'reject', me.login, comment.trim()))}
           >
-            Gửi
+            {busy === 'reject' ? <Spinner label="Đang gửi…" /> : 'Gửi'}
           </button>
           <button className="btn ghost" onClick={() => setRejecting(false)}>
             Huỷ
@@ -147,81 +169,5 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
       )}
       {err && <span className="error small">{err}</span>}
     </span>
-  )
-}
-
-const NEXT: Record<string, [string, string]> = {
-  g_solution_review: ['Test Writer viết test, rồi Dev Agent code', 'Solution Agent đề xuất lại hướng xử lý'],
-  g3_peer_review: ['Merge MR, chuyển Need test và assign tester', 'Ping dev đã code bấm Run để Dev Agent sửa'],
-  g4_test_signoff: ['Xuất xlsx test case, đóng issue', 'Log bug, Dev Agent sửa'],
-  escalate: ['Cho agent sửa tiếp', 'Dừng task'],
-}
-
-/** Cổng duyệt bằng Check: agent viết nhận xét vào ô lớn, người đọc rồi Submit. Dòng đầu quyết định đi tiếp hay quay lại. */
-function GateCheck({ issue, gateId, me }: { issue: Issue; gateId: string; me: string }) {
-  const { api } = useWs()
-  const [text, setText] = useState<string>()
-  const [checking, setChecking] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string>()
-  const parsed = text !== undefined ? parseDecision(text) : undefined
-  const decision = parsed && allowedAt(gateId).includes(parsed) ? parsed : undefined
-  const [okNext, backNext] = NEXT[gateId] ?? ['Đi tiếp', 'Quay lại']
-
-  const check = async () => {
-    setChecking(true)
-    setErr(undefined)
-    try {
-      setText(await api.checkGate(issue.number, gateId, me))
-    } catch (e) {
-      setErr((e as Error).message)
-    } finally {
-      setChecking(false)
-    }
-  }
-  const submit = async () => {
-    if (!decision || text === undefined) return
-    setBusy(true)
-    setErr(undefined)
-    try {
-      await api.decideGate(issue.number, gateId, decision, me, text)
-    } catch (e) {
-      setErr((e as Error).message)
-      setBusy(false)
-    }
-  }
-
-  if (text === undefined)
-    return (
-      <div className="gate-check">
-        <button className="btn primary" disabled={checking} onClick={check}>
-          {checking ? 'Agent đang check…' : '🔍 Check'}
-        </button>
-        <span className="muted small">{checking ? 'Review Assistant đang đọc nội dung ở trên và viết nhận xét' : 'Agent đọc nội dung ở trên và viết nhận xét, bạn đọc rồi Submit.'}</span>
-        {err && <span className="error small">{err}</span>}
-      </div>
-    )
-
-  return (
-    <div className="gate-check open">
-      <div className="row between wrap">
-        <strong>Nhận xét của Review Assistant</strong>
-        <span className="small">
-          Kết quả:{' '}
-          {decision === 'approve' ? (
-            <span className="badge dec-ok">Approve → {okNext}</span>
-          ) : decision ? (
-            <span className="badge dec-back">{decision === 'reject' ? 'Reject' : 'Change request'} → {backNext}</span>
-          ) : (
-            <span className="badge warn">Dòng đầu cần là "Kết quả: {allowedAt(gateId).map((d) => (d === 'approve' ? 'Approve' : d === 'reject' ? 'Reject' : 'Change request')).join(' / ')}"</span>
-          )}
-        </span>
-      </div>
-      <textarea className="check-text" value={text} onChange={(e) => setText(e.target.value)} rows={Math.min(24, Math.max(10, text.split('\n').length + 1))} />
-      <div className="row end">
-        {err && <span className="error small">{err}</span>}
-        <button className="btn primary" disabled={!decision || busy} onClick={submit}>Submit</button>
-      </div>
-    </div>
   )
 }

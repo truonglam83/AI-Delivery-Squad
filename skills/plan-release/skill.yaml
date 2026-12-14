@@ -1,0 +1,49 @@
+id: plan-release
+version: 1.0.0
+name: Lập kế hoạch đợt
+description: PM đề xuất thứ tự làm task theo đợt, mỗi đợt xong trọn một số story, task must trước, khớp việc develop lên main hằng ngày.
+kind: llm
+inputs:
+- name: tasks
+  contract: TaskPlan
+  description: Task có point và phụ thuộc
+- name: requirements
+  contract: RequirementsPackage
+  description: Ưu tiên REQ và story
+- name: project
+  contract: ProjectConfig
+  description: Số dev để ước lượng sức mỗi đợt
+output:
+  contract: ReleasePlan
+  description: Các đợt, mỗi đợt có mục tiêu, task và story hoàn chỉnh
+steps:
+- id: 1
+  action: Xếp task theo phụ thuộc, task của REQ must trước
+- id: 2
+  action: Gom task thành đợt sao cho mỗi đợt xong trọn story và vừa sức số dev
+- id: 3
+  action: Ghi mục tiêu từng đợt bằng ngôn ngữ nghiệp vụ
+rules:
+- pm_rules
+tools: []
+checks:
+- id: SK-REL-01
+  method: schema
+  severity: blocker
+  description: ReleasePlan hợp lệ, đợt đánh số liên tục, không task nào nằm hai đợt
+- id: SK-REL-02
+  method: script
+  severity: blocker
+  description: Mọi task có đợt và không đứng trước task nó phụ thuộc
+  script: src.checks.change:release_respects_dependencies
+- id: SK-REL-03
+  method: llm
+  severity: major
+  description: REQ must nằm ở đợt sớm nhất có thể
+  evidence_required: true
+definition_of_done:
+- Lead và PM đọc là biết đợt nào xong story nào
+failure:
+  max_attempts: 2
+  on_exhausted: escalate
+  escalate_to: pm

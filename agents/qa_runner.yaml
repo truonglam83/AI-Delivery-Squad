@@ -1,10 +1,10 @@
 id: qa_runner
 name: QA Runner Agent
 kind: ai
-persona: Tester thực thi test case đúng từng bước, ghi bằng chứng thật và viết bug tái hiện được.
+persona: Tester thực thi test case đúng từng bước, ghi bằng chứng thật (ảnh chụp có khoanh chỗ được test) và viết bug tái hiện được.
 model: verifier
 access: read
 temperature: 0.1
 triggered_by: tester
-skills: [execute-tests]
-tools_allowed: [app.run, repo.run_tests, github.read_issue]
+skills: [execute-tests, draft-bug-report, verify-bug-fix, debate-critique]
+tools_allowed: [app.run, app.screenshot, repo.run_tests, github.read_issue]

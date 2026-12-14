@@ -1,0 +1,137 @@
+id: task_doc_change
+version: 2.0.0
+description: Issue đang làm bị gắn label doc-changed - A5 đánh giá ảnh hưởng, không ảnh hưởng thì chạy tiếp; có ảnh hưởng thì A4 sửa test case, A5 đề xuất lại, hội đồng debate hướng xử lý mới (H4 chỉ khi hội đồng gọi người), A6 sửa test, A7 sửa code rồi quay về sub-agent review như task thường.
+scope: issue
+state:
+  project: ProjectConfig
+  task: Task
+  issue: PublishedIssue
+  assignment: Assignment
+  spec: TechSpec
+  diff: DocumentDiff
+  requirements_update: RequirementsUpdate
+  test_suite: TestSuite
+  solution: SolutionProposal
+  test_code: TestCodeResult
+  implementation: ImplementationResult
+  version_impact: VersionImpact
+  suite_update: TestSuiteUpdate
+  new_solution: SolutionProposal
+  solution_decision: GateDecision
+  solution_debate: DebateVerdict
+  new_test_code: TestCodeResult
+  new_implementation: ImplementationResult
+  escalation: GateDecision
+inputs: [project, task, issue, assignment, spec, diff, requirements_update, test_suite, solution, test_code, implementation]
+initial_status: in_progress
+start: assess_impact
+nodes:
+  # Điểm kiểm version: chạy khi issue có label doc-changed (H4, H6 hoặc lúc chốt Done)
+  - id: assess_impact
+    post_to: issue
+    type: skill
+    agent: solution
+    skill: assess-version-impact
+    bind: {task: task, diff: diff, requirements_update: requirements_update, solution: solution, implementation: implementation}
+    writes: version_impact
+    route:
+      field: verdict
+      cases: {none: unaffected, minor: update_tests, rework: update_tests}
+
+  - id: update_tests
+    post_to: issue
+    type: skill
+    agent: qa_designer
+    skill: update-test-cases
+    bind: {task: task, test_suite: test_suite, requirements_update: requirements_update, version_impact: version_impact}
+    writes: suite_update
+    next: repropose
+
+  - id: repropose
+    post_to: issue
+    type: skill
+    agent: solution
+    skill: propose-solution
+    bind: {task: task, project: project, assignment: assignment, spec: spec, test_suite: suite_update.suite, lead_feedback: solution_decision, debate: solution_debate}
+    writes: new_solution
+    next: debate_solution
+
+  # Hội đồng debate hướng xử lý mới theo tài liệu bản mới (như flow task)
+  - id: debate_solution
+    post_to: issue
+    type: debate
+    subject: [task, version_impact, suite_update, new_solution]
+    question: "Hướng xử lý mới đã theo đúng tài liệu bản mới, test case đã sửa đủ AC đổi, code cũ trên branch được dùng lại hợp lý chưa?"
+    panel:
+      - {agent: tech_lead, lens: "Kiến trúc: đúng thiết kế đã sửa, đơn giản nhất, dùng lại code cũ khi được"}
+      - {agent: qa_designer, lens: "Test: test case đã sửa phủ đủ AC đổi"}
+      - {agent: reviewer, lens: "Bảo mật và dữ liệu khi thay đổi lớn", when: {state: new_solution, field: impact, values: [high]}}
+      - {agent: solution, lens: "Bảo vệ hướng xử lý mới"}
+    judge: moderator
+    feedback: solution_decision
+    writes: solution_debate
+    route:
+      field: outcome
+      cases: {consensus: g_solution_review, revise: repropose, escalate: g_solution_review}
+    max_visits: 6
+    on_max_visits: g_solution_review
+
+  # H4: chỉ gọi Lead khi hội đồng không tự chốt được hướng xử lý mới
+  - id: g_solution_review
+    post_to: issue
+    type: gate
+    mode: escalation
+    debate: solution_debate
+    role: lead
+    actor: lead
+    shows: [version_impact, suite_update, new_solution, solution_debate]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hội đồng agent không tự chốt được hướng xử lý mới theo tài liệu bản mới. Đọc lý do: duyệt để sửa code, hay đề xuất lại?"}
+    options: [approve, change_request]
+    writes: solution_decision
+    route:
+      field: decision
+      cases: {approve: rewrite_tests, change_request: repropose}
+    max_visits: 3
+    on_max_visits: escalate
+
+  - id: rewrite_tests
+    type: skill
+    agent: test_writer
+    skill: write-tests
+    bind: {task: task, test_suite: suite_update.suite, solution: new_solution}
+    writes: new_test_code
+    next: update_impl
+
+  - id: update_impl
+    type: skill
+    agent: dev
+    skill: update-implementation
+    bind: {task: task, assignment: assignment, version_impact: version_impact, solution: new_solution, test_code: new_test_code}
+    writes: new_implementation
+    next: done
+
+  - id: escalate
+    post_to: issue
+    type: gate
+    mode: approval
+    role: lead
+    actor: lead
+    shows: [version_impact, new_solution]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hướng xử lý đã sửa 3 lần chưa đạt: tiếp tục, đổi người hay dừng task?"}
+    options: [approve, reject]
+    writes: escalation
+    route:
+      field: decision
+      cases: {approve: repropose, reject: blocked}
+
+  - id: unaffected
+    type: end
+    outcome: success
+
+  - id: done
+    type: end
+    outcome: success
+
+  - id: blocked
+    type: end
+    outcome: blocked

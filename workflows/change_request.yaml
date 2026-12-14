@@ -1,0 +1,117 @@
+id: change_request
+version: 2.0.0
+description: Khách gửi tài liệu mới giữa chừng - đọc bản mới, so với baseline, lập change request, hội đồng agent debate change request, H1 chỉ hỏi người khi hội đồng không tự chốt được, sửa yêu cầu và thiết kế, quyết hành động với từng task.
+scope: project
+state:
+  project: ProjectConfig
+  source: DocumentSource
+  baseline: DocumentBundle
+  requirements: RequirementsPackage
+  spec: TechSpec
+  tasks: TaskPlan
+  issues: IssueSet
+  documents: DocumentBundle
+  diff: DocumentDiff
+  change_request: ChangeRequest
+  cr_decision: GateDecision
+  cr_debate: DebateVerdict
+  requirements_update: RequirementsUpdate
+  design_update: DesignUpdate
+  issue_sync: IssueSyncResult
+inputs: [project, source, baseline, requirements, spec, tasks, issues]
+start: ingest
+nodes:
+  - id: ingest
+    type: skill
+    agent: ingestor
+    skill: ingest-documents
+    bind: {source: source}
+    writes: documents
+    next: diff
+
+  - id: diff
+    type: skill
+    agent: ingestor
+    skill: diff-documents
+    bind: {baseline: baseline, documents: documents, requirements: requirements}
+    writes: diff
+    next: compare
+
+  - id: compare
+    type: skill
+    agent: pm
+    skill: compare-versions
+    bind: {diff: diff, requirements: requirements, tasks: tasks, issues: issues, pm_feedback: cr_decision, debate: cr_debate}
+    writes: change_request
+    next: debate_change
+
+  # Hội đồng debate change request: PM bảo vệ; BA soi story đổi, Tech Lead soi task và ước lượng bị ảnh hưởng,
+  # QA dự bị khi trọng tài thấy test case cũ bị ảnh hưởng nhiều. Khách đổi phạm vi là quyết định kinh doanh:
+  # trọng tài escalate khi cần chọn duyệt hết, một phần hay hoãn.
+  - id: debate_change
+    type: debate
+    subject: [diff, change_request, requirements, issues]
+    question: "Change request đã map đủ đoạn đổi, đúng issue bị ảnh hưởng, ước lượng hợp lý để áp dụng chưa? Có điểm nào là quyết định kinh doanh cần PM chốt (duyệt hết, một phần, hoãn)?"
+    panel:
+      - {agent: ba, lens: "Story và AC: đoạn đổi nào làm thêm, sửa, bỏ story; có sót đoạn nào không"}
+      - {agent: tech_lead, lens: "Task và thiết kế: issue nào bị ảnh hưởng, task đang làm dở phải làm lại bao nhiêu"}
+      - {agent: qa_designer, lens: "Test case cũ nào phải sửa hoặc bỏ", reserve: true}
+      - {agent: pm, lens: "Bảo vệ change request: giải trình cách map và ước lượng"}
+    judge: moderator
+    feedback: cr_decision
+    writes: cr_debate
+    route:
+      field: outcome
+      cases: {consensus: g_change_request, revise: compare, escalate: g_change_request}
+    max_visits: 6
+    on_max_visits: g_change_request
+
+  # H1: chỉ hỏi PM/BA khi hội đồng không tự chốt được change request
+  - id: g_change_request
+    type: gate
+    mode: escalation
+    debate: cr_debate
+    role: pm
+    actor: any
+    shows: [diff, change_request, cr_debate]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Hội đồng agent không tự chốt được change request. Đọc lý do và điểm còn mở: áp dụng, hay yêu cầu lập lại?"}
+    options: [approve, change_request]
+    writes: cr_decision
+    route:
+      field: decision
+      cases: {approve: update_requirements, change_request: compare}
+    max_visits: 3
+    on_max_visits: blocked
+
+  - id: update_requirements
+    type: skill
+    agent: ba
+    skill: update-requirements
+    bind: {change_request: change_request, diff: diff, requirements: requirements}
+    writes: requirements_update
+    next: update_design
+
+  - id: update_design
+    type: skill
+    agent: tech_lead
+    skill: update-design
+    bind: {requirements_update: requirements_update, spec: spec, tasks: tasks, issues: issues}
+    writes: design_update
+    next: flag_issues
+
+  # W2: Todo cập nhật mô tả, đang làm gắn doc-changed, Done tạo issue change request mới
+  - id: flag_issues
+    type: skill
+    agent: github_sync
+    skill: flag-affected-issues
+    bind: {change_request: change_request, design_update: design_update, issues: issues}
+    writes: issue_sync
+    next: done
+
+  - id: done
+    type: end
+    outcome: success
+
+  - id: blocked
+    type: end
+    outcome: blocked

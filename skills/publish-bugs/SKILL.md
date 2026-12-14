@@ -5,6 +5,7 @@ Mỗi bug thành một issue riêng, link về issue gốc của dev để truy 
 
 ## Cách làm
 - **Bước 1.** Tiêu đề `[BUG-001] …`, body bắt đầu bằng `Bug của #<issue gốc>`, có bước tái hiện, mong đợi, thực tế, bằng chứng. Label `type: bug`, `status: Todo`.
+- **Bước 2.** Giữ bug các vòng trước trong `bugs`. Bug nào `bug_fix` báo `fixed` thì đóng issue bug, comment MR đã sửa nó (`pull_request` khi bug nằm trong `pull_request.bug_issues`), đặt `closed: true`.
 
 ## Đầu ra mẫu
 ```json

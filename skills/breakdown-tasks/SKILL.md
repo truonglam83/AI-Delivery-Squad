@@ -4,6 +4,8 @@
 Mỗi task là một PR: một dev làm trong 1 đến 3 ngày, review được trong một lần đọc, test được bằng AC của nó.
 
 ## Cách làm
+Có `debate` (quay lại từ hội đồng debate kế hoạch) thì xử lý hết `debate.unresolved` trước, mỗi điểm sửa đúng target được nêu.
+
 - **Bước 1.** Ưu tiên lát cắt dọc theo story. Migration DB tách thành task `layer: db` riêng và để task dùng nó `depends_on` vào.
 - **Bước 2.** `ac_ids` là AC task này chịu trách nhiệm làm cho pass. Point theo Fibonacci 1, 2, 3, 5, 8. Trên 8 thì tách.
 - **Bước 3.** `depends_on` chỉ khi thật sự cần code của task kia. Không vòng.

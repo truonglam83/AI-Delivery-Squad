@@ -12,7 +12,7 @@ python -m src.registry prompt dev implement-task   # xem prompt thật agent nh�
 ## Nguyên tắc nền
 
 - **Agent làm việc chính.** Phân tích, viết yêu cầu, thiết kế, chia task, viết test, code, review, chạy test, log bug đều do agent tự làm.
-- **Con người chỉ duyệt và bắt lỗi cơ bản.** Người xem kết quả agent đưa ra, bấm Duyệt hoặc ghi góp ý ngắn. Người không tự viết tài liệu, code hay test.
+- **Agent tự chốt, người chỉ chốt chặn.** Hội đồng agent tự debate và tự đi tiếp khi đồng thuận. Người chỉ vào khi cổng leo thang (debate không chốt được, tin cậy thấp, rủi ro cao) và kiểm gói bằng chứng cuối task. Người không tự viết tài liệu, code hay test.
 - **Mỗi agent có thể chia việc cho nhiều sub-agent.** Sub-agent kế thừa quyền và checklist của agent cha, không được rộng hơn.
 
 ## Bốn lớp
@@ -22,7 +22,7 @@ python -m src.registry prompt dev implement-task   # xem prompt thật agent nh�
 | Contract | `src/contracts/artifacts.py` | Pydantic model cho mọi thứ trao tay giữa các bước. Cấm field lạ, tự kiểm luật nội bộ (ví dụ review PASSED thì không được có lỗi chặn; tiêu chí cụ thể nằm ở rule). |
 | Skill | `skills/<id>/skill.yaml` + `SKILL.md` | Một năng lực có hợp đồng: input, output, các bước, rules, tool, checklist, điều kiện xong, xử lý khi thất bại. |
 | Agent | `agents/<id>.yaml` | Persona + model + quyền (read/write) + danh sách skill + tool được cấp. |
-| Workflow | `workflows/*.yaml` | Đồ thị node (skill, cổng người, end), binding state, route, trạng thái issue, chốt chặn vòng lặp. |
+| Workflow | `workflows/*.yaml` | Đồ thị node (skill, debate, cổng người, end), binding state, route, trạng thái issue, chốt chặn vòng lặp. |
 
 `config/tools.yaml` đăng ký tool và đánh dấu tool ghi. `workflows/statuses.yaml` là 6 trạng thái và các chuyển được phép.
 
@@ -48,6 +48,9 @@ python -m src.registry prompt dev implement-task   # xem prompt thật agent nh�
 | WF-STATUS | Mọi chuyển trạng thái nằm trong `statuses.yaml` |
 | WF-INDEP | Node kiểm tra độc lập dùng agent chỉ đọc, khác agent và khác model với node bị kiểm |
 | WF-AUTO | Checkpoint tự duyệt dựa trên field có thật của state |
+| WF-DEBATE | Node debate: hội đồng có skill `debate-critique`, trọng tài chỉ đọc có `debate-judge` và không ngồi trong hội đồng, route phủ consensus/revise/escalate, có `max_visits`; cổng escalation trỏ tới DebateVerdict |
+| WF-ASSIST | Cổng duyệt có agent chỉ đọc soạn sẵn review (skill trả GateReviewDraft) khi người bấm Check |
+| WF-POST | `post_to` trỏ tới state có thật; cổng duyệt của task bắt buộc post nhận xét lên GitHub |
 | AGENT-ACCESS | Agent `access: read` không được cấp tool ghi |
 | AGENT-KIND / AGENT-TOOL | Agent AI chỉ dùng skill llm, worker chỉ dùng skill deterministic; agent có đủ tool skill cần |
 | SKILL-DOC, CHECK-SCRIPT, CHECK-DUP, IMPL, REF-* | Tài liệu skill, hàm check, hàm worker, rules, knowledge, tool, contract đều tồn tại |
@@ -56,15 +59,15 @@ python -m src.registry prompt dev implement-task   # xem prompt thật agent nh�
 
 | Hệ thống migration | Ở đây |
 | --- | --- |
-| Người nhận lot (claim) | Cổng `dev_run` mode trigger |
+| Người nhận lot (claim) | Cổng `dev_run` mode trigger; mặc định tự bấm (`manual_task_start: false`) |
 | screen-planner chỉ đọc → units.md | `propose-solution` (agent `solution`, access read) → `SolutionProposal` |
-| Checkpoint kế hoạch | `g_solution_review`: Lead duyệt hướng xử lý cho mọi task (H4) |
+| Checkpoint kế hoạch | `debate_solution` (hội đồng agent phản biện, trọng tài chấm) rồi `g_solution_review` mode escalation: Lead chỉ chốt (H4) khi leo thang |
 | screen-test-writer tách khỏi người code | `write-tests` (agent `test_writer`) viết test đỏ trước; check SK-IMPL-06 chặn Dev Agent sửa test |
 | Verify độc lập, chỉ đọc, model khác | `review_ai` và `run_tests` có `independent_of`, agent model `verifier`, access read |
 | Gate record, evidence | Mỗi cổng ghi `GateDecision`; `ac_evidence`, `case_map`, `evidence` trong contract |
-| MR: self-review + reviewer khác tác giả | Review Agent rồi `g3_peer_review`; Assigner không bao giờ để reviewer trùng dev |
-| Tester khác tác giả, bug theo root cause | `g4_test_signoff`; `ImplementationResult.root_causes` bắt buộc cho mọi bug đã sửa; bug quay về lập kế hoạch và viết test tái hiện |
-| Chốt DONE bằng tool | `close-issue` gọi `done_verified`, từ chối nếu lần test gần nhất chưa pass, kể cả khi người đã bấm duyệt |
+| MR: self-review + reviewer khác tác giả | Review Agent, `debate_code`, rồi `g3_peer_review` (escalation); Assigner không bao giờ để reviewer trùng dev |
+| Tester khác tác giả, bug theo root cause | `debate_test` rồi `g4_test_signoff` (escalation); `ImplementationResult.root_causes` bắt buộc cho mọi bug đã sửa; bug quay về lập kế hoạch và viết test tái hiện |
+| Chốt DONE bằng tool | `close-issue` gọi `done_verified`, từ chối nếu lần test gần nhất chưa pass, kể cả khi người đã bấm duyệt; trước đó Lead phải approve evidence ở H11 (`g_evidence`) |
 | Delivery tách riêng | Chưa làm, để workflow riêng sau |
 
 ## Thêm một skill mới

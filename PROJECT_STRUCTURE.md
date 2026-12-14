@@ -1,3 +1,5 @@
+> **Lưu ý (14/12/2026):** cây thư mục và mô tả module dưới đây là kế hoạch ban đầu và đã cũ; mục 3 đã vẽ lại theo flow hiện tại. Xem [README.md](README.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ENGINE.md](docs/ENGINE.md) và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md) (flow tự động, agent tự debate) cho thiết kế hiện tại.
+
 # Cấu trúc Dự án & Quy trình Thực thi: AI Delivery Squad
 
 Tài liệu này mô tả chi tiết toàn bộ cấu trúc thư mục, chức năng từng module, quy trình luân chuyển dữ liệu (State Workflow) và hướng dẫn các bước chạy hệ thống.
@@ -109,52 +111,21 @@ AI-Delivery-Squad/
 
 ## 3. Quy trình thực thi (Step-by-Step Execution Flow)
 
+Flow cũ (7 bước tuần tự PM → Tech Lead → debate → Dev → Review) đã được thay bằng flow tự động: hội đồng agent tự debate ở từng bước quan trọng, người chỉ chốt khi task gắn label `need: confirm`, và Lead duyệt evidence cuối mỗi task. Sơ đồ khối của task:
+
+```mermaid
+flowchart LR
+    S[Bắt đầu] --> C[Checkpoint: A5 đề xuất hướng xử lý] --> D1{{⚖ Debate hướng xử lý}}
+    D1 -. gọi người .-> H4[H4 Lead]
+    D1 --> T[Viết test → Code → Review] --> MR[Mở MR] --> D2{{⚖ Debate code}}
+    D2 -. gọi người .-> H6[H6 Reviewer]
+    D2 --> CI[Chờ CI xanh rồi merge] --> RT[QA Runner chạy test] --> D3{{⚖ Debate kết quả test}}
+    D3 -. gọi người .-> H8[H8 Tester]
+    D3 -- bug --> BUG[Bug issue, MR mới] -- chạy lại từ đầu --> S
+    D3 --> EV[Evidence đẩy lên git] --> H11[H11 Lead duyệt evidence] --> DONE([Done])
 ```
-[Bắt đầu]
-   │
-   ├─► STEP 1: Input Ingestion (src/ingestor.py)
-   │   └─ Trích xuất input từ: Prompt CLI | File .docx | File .xlsx
-   │   └─ Kết quả: Chuỗi Markdown chuẩn hóa -> Gán vào state["raw_input"]
-   │
-   ├─► STEP 2: Requirements Analysis (src/nodes/pm.py)
-   │   └─ Đọc: state["raw_input"] + rules/pm_rules.md
-   │   └─ Hành động: Bóc tách In/Out Scope, Agile User Stories, Ma trận Business Rules, Business AC
-   │   └─ Kết quả: Gán vào state["prd_and_stories"]
-   │
-   ├─► STEP 3: Tech Lead Draft Spec (src/nodes/planner.py)
-   │   └─ Đọc: state["prd_and_stories"] + rules/tech_lead_rules.md + rules/database_standards.md
-   │   └─ Hành động: Lập Draft Spec, Data Model (DDL), phân phối TASK-DB-XX cho Dev & AC-DB-XX cho QA
-   │   └─ Kết quả: Gán vào state["draft_spec"]
-   │
-   ├─► STEP 4: Debate Room & Consensus (src/nodes/debate.py)
-   │   └─ Đọc: state["prd_and_stories"] + state["draft_spec"] + rules/debate_rules.md
-   │   └─ Hành động: PM Critic (Check Scope) + Dev Critic (Check Feasibility) -> Tech Lead Refinement
-   │   └─ Kết quả: Gán state["debate_minutes"] và chốt state["approved_spec"]
-   │
-   ├─► STEP 5: Developer Implementation (src/nodes/developer.py) ◄──────────────┐
-   │   └─ Đọc: state["approved_spec"] + rules/coding_standards.md               │
-   │           + rules/testing_standards.md + rules/database_standards.md       │
-   │   └─ Đọc thêm: state["review_feedback"] (nếu là vòng sửa lỗi)              │ (FAILED &
-   │   └─ Hành động: Viết FE/BE, Reversible Migrations (V.../U...), Unit Test   │  retries < 3)
-   │   └─ Kết quả: Gán state["source_code"], state["test_code"],                 │
-   │               state["db_migration_code"], iteration_count += 1             │
-   │                                                                            │
-   ├─► STEP 6: Quality Gate & Review (src/nodes/reviewer.py)                    │
-   │   └─ Đọc: source_code + test_code + db_migration_code + approved_spec      │
-   │           + rules/review_checklist.md                                      │
-   │   └─ Hành động: Chấm điểm 100đ, phân loại [BLOCKER] vs [NIT]               │
-   │   └─ Kết quả: state["review_status"] = "PASSED" | "FAILED"                 │
-   │               state["review_feedback"] = "Chi tiết điểm và lỗi cần sửa..." │
-   │                                                                            │
-   ├─► Phân nhánh điều kiện (src/graph.py)                                      │
-   │   ├─ Nếu FAILED và retries < 3 ───────────────────────────────────────────┘
-   │   ├─ Nếu FAILED và retries >= 3 ─► Abort / Báo cáo cần can thiệp thủ công (Escalate)
-   │   └─ Nếu PASSED ─────────────────► Tiến hành xuất Artifacts
-   │
-   └─► STEP 7: Artifact Export & Delivery Report (main.py / server.py)
-       └─ Ghi mã nguồn, test, script migration SQL ra thư mục output/
-       └─ Tạo DELIVERY_REPORT.md và stream logs thời gian thực tới Web UI / Terminal
-```
+
+Bảng từng bước, ai làm và khi nào người được gọi: mục 2 của [README.md](README.md) và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md).
 
 ---
 

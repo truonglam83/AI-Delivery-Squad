@@ -6,5 +6,5 @@ model: worker
 access: read
 temperature: 0.2
 triggered_by: system
-skills: [design-test-cases]
+skills: [design-test-cases, design-regression-cases, update-test-cases, debate-critique]
 tools_allowed: []

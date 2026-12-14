@@ -1,5 +1,5 @@
 id: execute-tests
-version: 1.0.0
+version: 1.1.0
 name: Chạy test case
 description: QA Runner chạy app từ code đã merge, thực hiện từng test case, ghi kết quả có bằng chứng và soạn bug cho case fail.
 kind: llm
@@ -10,17 +10,19 @@ inputs:
   - {name: merge, contract: MergeResult, description: "Bản code đã merge cần test"}
 output: {contract: TestRunResult, description: "Kết quả từng case và bug nháp"}
 preconditions:
-  - Tester được giao đã bấm Run
+  - MR đã merge (QA Runner tự chạy, hoặc tester bấm Run khi dự án bật manual_test_start)
 steps:
   - {id: 1, action: "Khởi động app tại merge_sha"}
   - {id: 2, action: "Chạy từng test case theo đúng steps, ghi actual và evidence"}
-  - {id: 3, action: "Soạn BugReport cho mỗi case fail hoặc blocked, link issue gốc"}
+  - {id: 3, action: "Chụp màn hình ở bước kiểm tra kết quả, khoanh đúng chỗ được test, lưu vào screenshots"}
+  - {id: 4, action: "Soạn BugReport cho mỗi case fail hoặc blocked, link issue gốc"}
 rules: [testing_standards]
-tools: [app.run, repo.run_tests, github.read_issue]
+tools: [app.run, app.screenshot, repo.run_tests, github.read_issue]
 checks:
   - {id: SK-TRUN-01, method: schema, severity: blocker, description: "TestRunResult hợp lệ - verdict khớp kết quả, case fail có bug"}
   - {id: SK-TRUN-02, method: script, script: "src.checks.testing:run_covers_suite", severity: blocker, description: "Chạy đủ mọi case, bug link đúng issue gốc"}
+  - {id: SK-TRUN-04, method: schema, severity: blocker, description: "Case pass hoặc fail có ít nhất một ảnh chụp đã khoanh"}
   - {id: SK-TRUN-03, method: llm, severity: major, evidence_required: true, description: "Evidence là output thật (log, response), không phải mô tả"}
 definition_of_done:
-  - Mọi case có kết quả và bằng chứng
+  - Mọi case có kết quả và bằng chứng; case đã chạy có ảnh chụp khoanh chỗ được test
 failure: {max_attempts: 2, on_exhausted: escalate, escalate_to: tester}

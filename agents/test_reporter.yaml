@@ -1,0 +1,9 @@
+id: test_reporter
+name: W4 Test Report
+kind: worker
+persona: Worker xuất file xlsx test case kèm ảnh bằng chứng và gói bằng chứng cuối task cho người verify, không dùng LLM.
+model: none
+access: write
+triggered_by: system
+skills: [export-test-report, build-evidence-pack]
+tools_allowed: [report.write_xlsx, report.write_evidence]

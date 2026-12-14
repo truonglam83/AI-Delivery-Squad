@@ -5,20 +5,32 @@ import { Shell, WorkspaceShell } from './components/Layout'
 import { Connect } from './pages/Connect'
 import { Issues } from './pages/Issues'
 import { MyTasks } from './pages/MyTasks'
+import { EvidenceReview } from './pages/EvidenceReview'
 import { Overview } from './pages/Overview'
 import { Settings } from './pages/Settings'
 import { TaskDetail } from './pages/TaskDetail'
 import { Workspaces } from './pages/Workspaces'
+import { loadAuth, type AuthState } from './api/auth'
+import { Login } from './pages/Login'
 import { SessionProvider } from './state/session'
 
 export default function App() {
+  const [auth, setAuth] = useState<AuthState>()
   const [people, setPeople] = useState<Member[]>()
+  const [err, setErr] = useState<string>()
   useEffect(() => {
-    registry.listPeople().then(setPeople)
+    loadAuth()
+      .then((a) => {
+        setAuth(a)
+        if (a.mode === 'demo' || a.user) return registry.listPeople().then(setPeople)
+      })
+      .catch((e) => setErr(String(e)))
   }, [])
-  if (!people) return <p className="muted" style={{ padding: 24 }}>Đang tải…</p>
+  if (err) return <p className="danger" style={{ padding: 24 }}>Không kết nối được server: {err}</p>
+  if (auth?.mode === 'github' && !auth.user) return <Login />
+  if (!auth || !people) return <p className="muted" style={{ padding: 24 }}>Đang tải…</p>
   return (
-    <SessionProvider people={people}>
+    <SessionProvider people={people} user={auth.mode === 'github' ? auth.user ?? undefined : undefined}>
       <HashRouter>
         <Routes>
           <Route element={<Shell />}>
@@ -29,6 +41,7 @@ export default function App() {
               <Route path="issues" element={<Issues />} />
               <Route path="tasks/:n" element={<TaskDetail />} />
               <Route path="overview" element={<Overview />} />
+              <Route path="evidence" element={<EvidenceReview />} />
               <Route path="settings" element={<Settings />} />
             </Route>
           </Route>

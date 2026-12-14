@@ -189,9 +189,18 @@ class Validator:
             for s in n.shows:
                 if s not in wf.state:
                     self.err("WF-STATE", nw, f"shows '{s}' không có trong state")
+            if n.post_to and n.post_to not in wf.state:
+                self.err("WF-POST", nw, f"post_to '{n.post_to}' không có trong state")
+            if (n.type == "gate" and n.mode in ("approval", "checkpoint", "escalation") and "issue" in wf.state
+                    and not n.post_to):
+                self.err("WF-POST", nw, "cổng duyệt của task phải post nhận xét lên GitHub (post_to)")
             if n.type == "skill":
                 self._check_skill_node(wf, n, nw)
-            elif n.type == "gate" and n.mode in ("approval", "checkpoint"):
+            elif n.type == "debate":
+                self._check_debate_node(wf, n, nw)
+            elif n.type == "gate" and n.mode in ("approval", "checkpoint", "escalation"):
+                if n.debate and wf.state.get(n.debate) != "DebateVerdict":
+                    self.err("WF-DEBATE", nw, f"debate '{n.debate}' phải là state kiểu DebateVerdict")
                 if n.auto_when:
                     a = n.auto_when
                     if a.state not in wf.state:
@@ -200,6 +209,7 @@ class Validator:
                         vals = route_values(wf.state[a.state], a.field)
                         if vals is None or not set(a.values) <= vals:
                             self.err("WF-AUTO", nw, f"auto_when: {wf.state[a.state]}.{a.field} không có giá trị {a.values}")
+                self._check_assist(n, nw)
                 if n.writes in wf.state and wf.state[n.writes] != "GateDecision":
                     self.err("WF-TYPE", nw, "cổng duyệt phải ghi vào state kiểu GateDecision")
                 if n.route.field != "decision":
@@ -208,6 +218,8 @@ class Validator:
                     self.err("WF-ROUTE", nw, f"route.cases {sorted(n.route.cases)} phải khớp options {sorted(n.options)}")
                 if n.optional_flag and n.optional_flag not in bool_flags:
                     self.err("WF-GATE-FLAG", nw, f"optional_flag '{n.optional_flag}' không phải field bool của ProjectConfig")
+            elif n.type == "gate" and n.optional_flag and n.optional_flag not in bool_flags:
+                self.err("WF-GATE-FLAG", nw, f"optional_flag '{n.optional_flag}' không phải field bool của ProjectConfig")
             elif n.type == "end" and n.spawns:
                 child = self.reg.workflows.get(n.spawns)
                 if child is None:
@@ -220,6 +232,59 @@ class Validator:
         self._check_graph(wf, w)
         self._check_dataflow(wf, w)
         self._check_status_flow(wf, w)
+
+    def _check_debate_node(self, wf: WorkflowSpec, n, nw: str) -> None:
+        from src.registry.specs import DEBATE_CRITIQUE_SKILL, DEBATE_JUDGE_SKILL
+
+        if n.writes in wf.state and wf.state[n.writes] != "DebateVerdict":
+            self.err("WF-TYPE", nw, "debate phải ghi vào state kiểu DebateVerdict")
+        for key in n.subject:
+            if key not in wf.state:
+                self.err("WF-STATE", nw, f"subject '{key}' không có trong state")
+        for fb in ([n.feedback] if isinstance(n.feedback, str) else n.feedback or []):
+            if wf.state.get(fb) != "GateDecision":
+                self.err("WF-DEBATE", nw, f"feedback '{fb}' phải là state kiểu GateDecision")
+        vals = route_values("DebateVerdict", "outcome")
+        if set(n.route.cases) != vals:
+            self.err("WF-ROUTE", nw, f"route.cases phải phủ đúng {sorted(vals)}, đang có {sorted(n.route.cases)}")
+        seen = set()
+        for p in n.panel:
+            if p.agent in seen:
+                self.err("WF-DEBATE", nw, f"agent '{p.agent}' ngồi hai ghế trong panel")
+            seen.add(p.agent)
+            ag = self.reg.agents.get(p.agent)
+            if ag is None:
+                self.err("WF-DEBATE", nw, f"panel: agent '{p.agent}' không tồn tại")
+            elif DEBATE_CRITIQUE_SKILL not in ag.skills:
+                self.err("WF-DEBATE", nw, f"panel: agent '{p.agent}' chưa có skill {DEBATE_CRITIQUE_SKILL}")
+            if p.when:
+                if p.when.state not in wf.state:
+                    self.err("WF-DEBATE", nw, f"panel {p.agent}: when.state '{p.when.state}' không có trong state")
+                else:
+                    ok = route_values(wf.state[p.when.state], p.when.field)
+                    if ok is None or not set(p.when.values) <= ok:
+                        self.err("WF-DEBATE", nw, f"panel {p.agent}: {wf.state[p.when.state]}.{p.when.field} không có giá trị {p.when.values}")
+        judge = self.reg.agents.get(n.judge)
+        if judge is None:
+            self.err("WF-DEBATE", nw, f"trọng tài '{n.judge}' không tồn tại")
+        else:
+            if DEBATE_JUDGE_SKILL not in judge.skills:
+                self.err("WF-DEBATE", nw, f"trọng tài '{n.judge}' chưa có skill {DEBATE_JUDGE_SKILL}")
+            if judge.access != "read":
+                self.err("WF-DEBATE", nw, "trọng tài phải access=read")
+
+    def _check_assist(self, n, nw: str) -> None:
+        a = n.assist
+        ag, sk = self.reg.agents.get(a.agent), self.reg.skills.get(a.skill)
+        if ag is None or sk is None:
+            self.err("WF-ASSIST", nw, f"assist: agent '{a.agent}' hoặc skill '{a.skill}' không tồn tại")
+            return
+        if a.skill not in ag.skills:
+            self.err("WF-ASSIST", nw, f"assist: agent '{a.agent}' không có skill '{a.skill}'")
+        if ag.access != "read":
+            self.err("WF-ASSIST", nw, "assist: agent soạn review phải access=read")
+        if sk.output.contract != "GateReviewDraft":
+            self.err("WF-ASSIST", nw, "assist: skill phải trả GateReviewDraft")
 
     def _check_skill_node(self, wf: WorkflowSpec, n, nw: str) -> None:
         ag = self.reg.agents.get(n.agent)
@@ -236,10 +301,15 @@ class Validator:
             if name not in inputs:
                 self.err("WF-BIND", nw, f"skill '{sk.id}' không có input '{name}'")
                 continue
-            if key not in wf.state:
+            base, _, field = key.partition(".")  # cho phép đọc một field của state, ví dụ suite_update.suite
+            if base not in wf.state:
                 self.err("WF-STATE", nw, f"bind {name} → '{key}' không có trong state")
-            elif wf.state[key] != inputs[name].contract:
-                self.err("WF-TYPE", nw, f"input {name} cần {inputs[name].contract}, state '{key}' là {wf.state[key]}")
+                continue
+            got = _field_contract(wf.state[base], field) if field else wf.state[base]
+            if got is None:
+                self.err("WF-STATE", nw, f"bind {name} → '{key}': {wf.state[base]} không có field contract '{field}'")
+            elif got != inputs[name].contract:
+                self.err("WF-TYPE", nw, f"input {name} cần {inputs[name].contract}, state '{key}' là {got}")
         for name, inp in inputs.items():
             if inp.required and name not in n.bind:
                 self.err("WF-BIND", nw, f"input bắt buộc '{name}' chưa được bind")
@@ -343,13 +413,17 @@ class Validator:
                     avail_in[n.id] = new
                     changed = True
         for n in wf.nodes:
-            for key in n.shows + ([n.auto_when.state] if n.auto_when else []):
+            for key in n.shows + ([n.auto_when.state] if n.auto_when else []) + ([n.debate] if n.debate else []):
                 if key not in avail_in[n.id]:
                     self.err("WF-DATAFLOW", f"{w}#{n.id}", f"'{key}' có thể chưa có giá trị khi tới cổng này")
+            for key in n.subject:
+                if key not in avail_in[n.id]:
+                    self.err("WF-DATAFLOW", f"{w}#{n.id}", f"subject '{key}' có thể chưa có giá trị khi bắt đầu debate")
             if n.type != "skill" or n.skill not in self.reg.skills:
                 continue
             required = {i.name for i in self.reg.skills[n.skill].inputs if i.required}
             for name, key in n.bind.items():
+                key = key.partition(".")[0]
                 if name in required and key not in avail_in[n.id]:
                     self.err("WF-DATAFLOW", f"{w}#{n.id}",
                              f"input bắt buộc '{name}' đọc state '{key}' nhưng có đường đi tới đây mà '{key}' chưa được ghi")
@@ -366,6 +440,9 @@ class Validator:
             for n in wf.nodes:
                 out = {n.sets_status} if n.sets_status else st_in[n.id]
                 hops = [(t, out) for t in _normal_targets(n)]
+                if n.sets_status and n.route and n.route.field == "merged":
+                    # merge CI đỏ (merged=false): engine giữ trạng thái cũ, không đặt sets_status
+                    hops = [(t, st_in[n.id] if k == "false" else out) for k, t in n.route.cases.items()]
                 if n.on_max_visits:
                     hops.append((n.on_max_visits, st_in[n.id]))
                 for t, carried in hops:
@@ -421,3 +498,12 @@ def _sccs(edges: dict[str, list[str]]) -> list[list[str]]:
 def validate(root: Path | None = None) -> tuple[Registry, list[Issue]]:
     reg, issues = load_registry(root)
     return reg, issues + Validator(reg).run()
+
+
+def _field_contract(contract: str, field: str) -> str | None:
+    """Tên contract của một field trong contract khác, None nếu field không phải contract."""
+    from src.contracts.artifacts import CONTRACTS
+    cls = CONTRACTS.get(contract)
+    f = cls.model_fields.get(field) if cls else None
+    ann = getattr(f, "annotation", None)
+    return ann.__name__ if isinstance(ann, type) else None

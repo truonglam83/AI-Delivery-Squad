@@ -1,3 +1,5 @@
+> **Lưu ý (13/12/2026):** file này là kế hoạch ban đầu và đã cũ. Xem [README.md](README.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ENGINE.md](docs/ENGINE.md) và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md) (flow tự động, agent tự debate) cho thiết kế hiện tại.
+
 # Master Execution Plan: AI Delivery Squad
 
 Kế hoạch chi tiết từng bước xây dựng hệ thống **AI Delivery Squad (Orchestrator - Workers Engine)** sử dụng LangGraph, Claude Opus/Gemini Pro và Gemini Flash.

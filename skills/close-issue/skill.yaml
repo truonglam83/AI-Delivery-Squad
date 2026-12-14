@@ -7,10 +7,11 @@ implementation: src.workers.github_ops:close_issue
 inputs:
   - {name: issue, contract: PublishedIssue, description: "Issue gốc"}
   - {name: test_run, contract: TestRunResult, description: "Lần chạy test gần nhất, phải pass hết"}
-  - {name: bugs, contract: BugIssueSet, required: false, description: "Bug đã log trong vòng trước"}
+  - {name: bugs, contract: BugIssueSet, required: false, description: "Mọi bug đã log; bug còn mở được đóng trước, issue gốc đóng sau cùng"}
+  - {name: pull_request, contract: PullRequestRef, required: false, description: "MR cuối cùng (MR sửa bug nếu có)"}
 output: {contract: CloseResult, description: "Issue và bug đã đóng"}
 preconditions:
-  - Cổng G4 approved
+  - Cổng G4 Approve
 steps:
   - {id: 1, action: "Tool kiểm lại lần test gần nhất pass hết, chưa pass thì từ chối"}
   - {id: 2, action: "Đóng từng bug với comment link issue gốc"}
