@@ -15,7 +15,7 @@ def test_dev_options(tmp_path):
     o = sdk_options("dev", tmp_path, env={"GITHUB_TOKEN": "t", "GITHUB_REPO": "a/b", "SECRET": "x"})
     assert o["tools"] == [] and o["strict_mcp_config"] is True and o["cwd"] == str(tmp_path.resolve())
     assert set(o["allowed_tools"]) == {sdk_tool_name(n) for n in [
-        "squad_doc", "repo_read", "repo_write", "repo_run_tests", "git_commit", "git_push"]}
+        "squad_doc", "repo_map", "repo_read", "repo_write", "repo_run_tests", "git_commit", "git_push"]}
     srv = o["mcp_servers"]["squad"]
     assert srv["type"] == "stdio" and srv["args"][1:3] == ["--agent", "dev"]
     assert srv["env"] == {"GITHUB_TOKEN": "t", "GITHUB_REPO": "a/b"}  # không lộ biến môi trường khác

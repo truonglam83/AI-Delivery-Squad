@@ -29,6 +29,8 @@ SERVER_NAME = "squad"
 SERVER_SCRIPT = ROOT / "mcp" / "server.py"
 # Tool đọc tài liệu dự án, agent nào cũng có (xem mcp/server.py).
 DOC_TOOL = "squad_doc"
+# Bản đồ repo dùng chung (src/kit/repo_map.py), chỉ đọc, agent nào cũng có.
+MAP_TOOL = "repo_map"
 _PASS_ENV = ("GITHUB_TOKEN", "GITHUB_REPO", "PATH", "HOME", "LANG")
 
 
@@ -51,7 +53,7 @@ def sdk_options(agent_id: str, worktree: Path, *, docs_dir: Path | None = None, 
         args += ["--audit", str(Path(audit_log).resolve())]
     src_env = os.environ if env is None else env
     server_env = {k: src_env[k] for k in _PASS_ENV if src_env.get(k)}
-    allowed = [sdk_tool_name(DOC_TOOL)] + [sdk_tool_name(mcp_name(t)) for t in sorted(policy.allowed)]
+    allowed = [sdk_tool_name(DOC_TOOL), sdk_tool_name(MAP_TOOL)] + [sdk_tool_name(mcp_name(t)) for t in sorted(policy.allowed)]
     return {
         "mcp_servers": {SERVER_NAME: {"type": "stdio", "command": python, "args": args, "env": server_env}},
         "tools": [],

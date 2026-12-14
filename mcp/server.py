@@ -20,6 +20,7 @@ from mcp.server.mcpserver.exceptions import ToolError as McpToolError  # noqa: E
 
 from src.mcp_gateway import Gateway, PermissionDenied, Policy, ToolBox, ToolError, mcp_name  # noqa: E402
 from src.mcp_gateway.audit import AuditLog  # noqa: E402
+from src.kit.repo_map import RepoMapCache  # noqa: E402
 from src.mcp_gateway.resources import ResourceStore  # noqa: E402
 
 
@@ -40,8 +41,10 @@ def build_server(agent: str, worktree: Path, docs_dir: Path | None = None, githu
     gate = _Gate()
     server = MCPServer(
         name="ai-delivery-squad",
-        instructions=(f"Bạn đang chạy với vai trò agent '{agent}'. Đọc rule, skill, knowledge qua resource "
-                      "squad://... trước khi làm. Chỉ dùng tool được liệt kê."),
+        instructions=(f"Bạn đang chạy với vai trò agent '{agent}'. Rule, knowledge và hướng dẫn skill của bước này "
+                      "đã nằm trong prompt, đừng đọc lại; chỉ dùng squad_doc cho tài liệu chưa có trong prompt. "
+                      "Cần biết repo có gì thì gọi repo_map một lần thay vì liệt kê từng thư mục. "
+                      "Chỉ dùng tool được liệt kê."),
     )
 
     # ---------------------------------------------------------------- resources (chỉ đọc)
@@ -73,6 +76,15 @@ def build_server(agent: str, worktree: Path, docs_dir: Path | None = None, githu
             return store.read(kind, name)
         except ValueError as e:
             raise McpToolError(str(e)) from e
+
+    # ---------------------------------------------------------------- bản đồ repo dùng chung, agent nào cũng có
+    # Tính một lần mỗi commit (src/kit/repo_map.py), các agent và task sau đọc lại từ cache.
+    maps = RepoMapCache(root / ".runs" / "cache" / "repo_map")
+
+    @server.tool(name="repo_map")
+    def repo_map() -> str:
+        """Bản đồ worktree: cây file, số dòng, class/hàm chính, lệnh test. Gọi trước khi đọc từng file."""
+        return maps.get(worktree)
 
     # ---------------------------------------------------------------- tools (chỉ những tool agent được phép)
     def docs_read(path: str) -> str:

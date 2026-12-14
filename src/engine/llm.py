@@ -1,7 +1,8 @@
 """Runner gọi Claude thật cho skill kind=llm (agent trả JSON, không dùng tool).
 
-- System prompt dựng từ khai báo (src/registry/prompt.py), đánh dấu cache vì cố định theo agent + skill.
-- Input gửi dạng JSON. Câu trả lời phải là một object JSON khớp contract.
+- System prompt dựng theo khối (src/kit/prompt.py): rules/knowledge, skill, vai trò. Mốc cache sau khối
+  rules và sau khối skill, nên agent khác nhau chạy cùng skill dùng chung cache.
+- Input gửi dạng JSON gọn; vòng debate tách phần chung (có mốc cache) và phần riêng của người nói. Câu trả lời phải là một object JSON khớp contract.
 - JSON hỏng hoặc sai contract: gửi lỗi lại cho model sửa, tối đa `repair_attempts` lần.
 - Engine gọi lại với `feedback` khi check báo blocker (xem graph.py).
 - Mỗi lần gọi ghi usage và chi phí vào `last_usage` để engine cộng dồn, so với trần ngân sách.
@@ -18,8 +19,8 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from src.engine.samples import contract
+from src.kit import prompt as kit
 from src.registry.loader import Registry
-from src.registry.prompt import build_prompt
 from src.registry.specs import AgentSpec, SkillSpec
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,9 +55,12 @@ def cost_of(cfg: dict, model: str, u) -> float:
     p = cfg["prices"].get(model)
     if not p:
         return 0.0
+    write = getattr(u, "cache_creation_input_tokens", 0) or 0
+    write_1h = getattr(getattr(u, "cache_creation", None), "ephemeral_1h_input_tokens", 0) or 0
+    write_1h = min(write_1h, write)  # ghi cache 1h giá 2x input, phần còn lại (5m) giá cache_write
     return (getattr(u, "input_tokens", 0) * p["input"] + getattr(u, "output_tokens", 0) * p["output"]
             + (getattr(u, "cache_read_input_tokens", 0) or 0) * p["cache_read"]
-            + (getattr(u, "cache_creation_input_tokens", 0) or 0) * p["cache_write"]) / 1_000_000
+            + (write - write_1h) * p["cache_write"] + write_1h * 2 * p["input"]) / 1_000_000
 
 
 def extract_json(text: str):
@@ -70,11 +74,10 @@ def extract_json(text: str):
 
 
 def render_inputs(inputs: dict) -> str:
-    parts = []
-    for name, val in inputs.items():
-        data = val.model_dump(mode="json") if isinstance(val, BaseModel) else val
-        parts.append(f"## {name}\n```json\n{json.dumps(data, ensure_ascii=False, indent=1)}\n```")
-    return "# Input\n\n" + "\n\n".join(parts) + "\n\nTrả về đúng một object JSON theo định dạng đã nêu."
+    return kit.render_inputs(inputs)
+
+
+FEEDBACK_HEAD = "\n\n# Lần trước bị check chặn, sửa các lỗi sau\n"
 
 
 class ClaudeSkillRunner:
@@ -98,11 +101,11 @@ class ClaudeSkillRunner:
             raise SkillFailed(f"Agent {agent.id} có model={agent.model}, không có trong config/models.yaml")
         return t
 
-    def _call(self, model: str, effort: str, system: str, messages: list) -> tuple[str, object]:
+    def _call(self, model: str, effort: str, system: list, messages: list) -> tuple[str, object]:
         with self.client.beta.messages.stream(
             model=model,
             max_tokens=self.cfg.get("max_tokens", 32000),
-            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+            system=system,
             messages=messages,
             output_config={"effort": effort},
             betas=["server-side-fallback-2026-07-01"],
@@ -120,11 +123,11 @@ class ClaudeSkillRunner:
             raise SkillFailed(f"{skill.id} là skill deterministic, cần worker, không gọi LLM")
         t = self.tier(agent)
         model_cls = contract(skill.output.contract)
-        system = build_prompt(self.reg, agent.id, skill.id)
-        user = render_inputs(inputs)
-        if feedback:
-            user += "\n\n# Lần trước bị check chặn, sửa các lỗi sau\n" + "\n".join(f"- {f}" for f in feedback)
-        messages = [{"role": "user", "content": user}]
+        cache = self.cfg.get("cache", {})
+        system = kit.system_blocks(kit.build_parts(self.reg, agent.id, skill.id),
+                                   shared_ttl=cache.get("shared_ttl"), skill_ttl=cache.get("skill_ttl"))
+        extra = FEEDBACK_HEAD + "\n".join(f"- {f}" for f in feedback) if feedback else ""
+        messages = [{"role": "user", "content": kit.user_content(inputs, extra, ttl=cache.get("round_ttl"))}]
         self.last_usage = Usage()
         error = ""
         for _ in range(self.repair_attempts + 1):

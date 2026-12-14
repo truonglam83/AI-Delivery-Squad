@@ -12,6 +12,7 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 - [docs/AGENTS_AND_SKILLS.md](docs/AGENTS_AND_SKILLS.md): mô tả từng agent và skill, sinh từ YAML bằng `python -m src.registry catalog > docs/AGENTS_AND_SKILLS.md`.
 - [docs/ENGINE.md](docs/ENGINE.md): engine là gì, cách chạy, thao tác git khi chạy thật.
 - [docs/SKILL_SYSTEM.md](docs/SKILL_SYSTEM.md): cách khai báo agent, skill, workflow.
+- [docs/SHARED_KIT.md](docs/SHARED_KIT.md): bộ đồ nghề dùng chung `src/kit/` (prompt cache theo khối, JSON gọn, bản đồ repo) để đỡ tốn token.
 
 ---
 
@@ -307,6 +308,7 @@ AI-Delivery-Squad/
 │   ├── checks/        # script kiểm output skill
 │   ├── workers/       # ingest, assign, github_ops, github_comments, skill_regression
 │   ├── engine/        # chạy workflow bằng LangGraph, runner Claude, Agent SDK, preflight; xem docs/ENGINE.md
+│   ├── kit/           # phần dùng chung để đỡ tốn token: prompt theo khối, JSON gọn, bản đồ repo; xem docs/SHARED_KIT.md
 │   ├── mcp_gateway/   # lõi MCP: quyền, log, thực thi tool, cấu hình Agent SDK
 │   ├── ingestor.py    # đọc text, docx, xlsx
 │   └── utils/         # rules_loader

@@ -128,7 +128,7 @@ def test_server_over_stdio(repo, tmp_path):
             "--audit", str(tmp_path / "audit.jsonl")])
         async with mcp.Client(params) as c:
             names = {t.name for t in (await c.list_tools()).tools}
-            assert names == {"squad_doc", "repo_read", "repo_write", "repo_run_tests", "git_commit", "git_push"}
+            assert names == {"squad_doc", "repo_map", "repo_read", "repo_write", "repo_run_tests", "git_commit", "git_push"}
             rule = await c.read_resource("squad://rules/coding_standards")
             assert rule.contents[0].text.startswith("#")
             ok = await c.call_tool("repo_read", {"path": "a.txt"})

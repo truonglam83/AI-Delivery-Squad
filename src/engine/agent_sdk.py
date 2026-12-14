@@ -91,6 +91,7 @@ class AgentSdkRunner:
         self.test_command, self.docs_dir = test_command, docs_dir
         # GitHub của workspace (repo, token) cho MCP server của agent; None = lấy GITHUB_* từ môi trường
         self.github_env = github_env
+        self.repo_map_chars = int(self.cfg.get("repo_map_chars", 8000))  # 0 = không gửi bản đồ repo
         self.last_usage = Usage()
 
     def _options(self, agent, skill, worktree: Path):
@@ -108,6 +109,17 @@ class AgentSdkRunner:
             self.options_cls = ClaudeAgentOptions
         return self.options_cls(**kw)
 
+    def _repo_map(self, worktree: Path) -> str:
+        """Bản đồ repo dùng chung (src/kit/repo_map.py), cache theo commit nên nhiều agent, nhiều bước chỉ tính một lần."""
+        if not self.repo_map_chars:
+            return ""
+        from src.kit.repo_map import RepoMapCache
+
+        try:
+            return RepoMapCache(ROOT / ".runs" / "cache" / "repo_map", self.repo_map_chars).get(worktree)
+        except OSError:
+            return ""
+
     async def _run(self, prompt: str, options):
         result = None
         async for m in self.query_fn(prompt, options):
@@ -123,6 +135,10 @@ class AgentSdkRunner:
         prompt = render_inputs(inputs) + (
             f"\n\nBạn làm việc trong worktree `{worktree}` (nhánh task/{getattr(task, 'id', '')}), chỉ bằng các tool MCP được cấp. "
             "Xong việc thì trả kết quả cuối đúng schema đã cho.")
+        repo_map = self._repo_map(worktree)
+        if repo_map:
+            prompt += ("\n\n" + repo_map + "\n\nBản đồ trên đã có sẵn (tool repo_map trả lại đúng nội dung này): "
+                       "đọc thẳng file cần dùng bằng repo_read, đừng liệt kê lại từng thư mục.")
         if feedback:
             prompt += "\n\n# Lần trước bị check chặn, sửa các lỗi sau\n" + "\n".join(f"- {f}" for f in feedback)
         res = asyncio.run(self._run(prompt, self._options(agent, skill, worktree)))
