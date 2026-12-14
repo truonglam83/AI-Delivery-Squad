@@ -286,13 +286,13 @@ nodes:
     post_to: issue
     type: debate
     subject: [task, test_suite, test_run, bug_fix]
-    question: "Kết quả chạy test có đủ bằng chứng chưa? Case fail (nếu có) là bug thật của code (change_request), hay test case/môi trường sai (escalate để người chốt)?"
+    question: "Kết quả chạy test có đủ bằng chứng chưa? Case fail (nếu có) là bug thật của code (change_request), hay test case/môi trường sai (escalate để người chốt)? Nếu Lead vừa yêu cầu sửa ở H11, đọc góp ý của Lead: phần Lead chỉ ra là bug thì log bug (change_request), chỉ thiếu bằng chứng thì test lại cho đủ."
     panel:
       - {agent: qa_runner, lens: "Bằng chứng: mỗi case có ảnh khoanh đúng chỗ, kết quả thực tế so đúng mong đợi"}
       - {agent: qa_designer, lens: "Spec: case fail có đúng AC không, hay test case viết sai", when: {state: test_run, field: verdict, values: [fail]}}
       - {agent: dev, lens: "Bảo vệ code: chỉ ra case sai spec hoặc lỗi môi trường, nhận bug thật", when: {state: test_run, field: verdict, values: [fail]}}
     judge: moderator
-    feedback: g4_decision
+    feedback: [g4_decision, evidence_decision]
     writes: test_debate
     route:
       field: outcome
@@ -335,7 +335,8 @@ nodes:
     sets_status: in_progress
     next: analyze_root_cause
 
-  # A5 tái hiện bug và tìm nguyên nhân gốc trước khi đề xuất sửa cho Lead
+  # A5 tái hiện bug và tìm nguyên nhân gốc. Bug là issue mới với MR mới nên chạy lại từ đầu như một task:
+  # QA thêm test case cho bug, rồi Checkpoint, debate, code... (không nhảy thẳng vào Checkpoint)
   - id: analyze_root_cause
     post_to: issue
     type: skill
@@ -343,7 +344,7 @@ nodes:
     skill: analyze-root-cause
     bind: {task: task, test_run: test_run, bugs: bugs, solution: solution}
     writes: root_causes
-    next: propose_solution
+    next: design_tests
 
   # Bước chốt: xuất file xlsx test case kèm ảnh bằng chứng rồi mới đóng issue
   - id: export_report
@@ -394,24 +395,25 @@ nodes:
     sets_status: done
     next: done
 
+  # Vượt số vòng: task dừng ở H9, issue gắn label blocked (đỏ) cùng need: confirm.
+  # Không có node Blocked trong flow: Lead cho chạy tiếp thì gỡ label và làm lại từ Checkpoint;
+  # muốn bỏ task thì Lead đóng issue trên GitHub.
   - id: escalate
     post_to: issue
     type: gate
     mode: approval
     role: lead
     actor: lead
+    labels: [blocked]
     shows: [task]
-    assist: {agent: reviewer, skill: draft-gate-review, question: "Task đã vượt giới hạn vòng sửa: nên tiếp tục (Approve) hay dừng (Reject)?"}
-    options: [approve, reject]
+    assist: {agent: reviewer, skill: draft-gate-review, question: "Task đã vượt giới hạn vòng sửa và đang gắn label blocked. Cho chạy tiếp như cũ (Approve) hay đổi hướng theo ghi chú (Change request); cả hai đều chạy lại từ Checkpoint. Muốn bỏ task thì đóng issue trên GitHub."}
+    options: [approve, change_request]
     writes: escalation
     route:
       field: decision
-      cases: {approve: propose_solution, reject: blocked}
+      cases: {approve: propose_solution, change_request: propose_solution}
 
   - id: done
     type: end
     outcome: success
 
-  - id: blocked
-    type: end
-    outcome: blocked

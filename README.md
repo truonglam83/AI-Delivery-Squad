@@ -164,9 +164,9 @@ flowchart LR
     D3 -. gọi người .-> H8[H8 · Tester chốt]:::human
     D3 -- pass --> EV[Evidence: xlsx, ảnh, JSON<br/>đẩy lên git, gửi link]:::agent
     H8 --> EV
-    D3 -- bug thật --> BUG[Log bug issue<br/>MR mới cho bug]:::agent --> C
+    D3 -- bug thật --> BUG[Log bug issue<br/>MR mới cho bug]:::agent -- chạy lại từ đầu --> S
     EV --> H11[H11 · Lead duyệt evidence]:::human -- approve --> DONE([Done: đóng bug, rồi issue gốc]):::agent
-    H11 -- thiếu --> RT
+    H11 -- change request: test lại, bug thì log bug --> RT
 ```
 
 ![Sơ đồ workflow task trên UI: khối debate màu tím, task đang dừng ở H6](docs/img/workflow-task.png)
@@ -184,7 +184,7 @@ Lead duyệt evidence nhiều task một lượt; PM Overview đo hiệu quả t
 | # | Bước | Ai làm | Trạng thái issue | Người |
 |---|---|---|---|---|
 | 1 | Viết test case từ AC | A4 QA Designer | Todo | |
-| 2 | H3 · Bắt đầu task: tự chạy (`manual_task_start: true` để dev bấm Run như cũ) ● kiểm version | engine | | Không |
+| 2 | H3 · Task tự chạy (`manual_task_start: true` để dev bấm Run như cũ) ● kiểm version | engine | | Không |
 | 3 | Đề xuất hướng xử lý: cách làm, file đụng tới, rủi ro (chỉ đọc code) | A5 Solution Agent | In progress | |
 | 4 | **Hội đồng hướng xử lý**: Tech Lead, QA Designer, Review (chỉ khi impact cao), Solution bảo vệ | debate | | |
 | 5 | H4 · Lead chốt hướng xử lý ● kiểm version | escalation | | Chỉ khi hội đồng gọi |
@@ -193,7 +193,7 @@ Lead duyệt evidence nhiều task một lượt; PM Overview đo hiệu quả t
 | 8 | **Hội đồng code review**: Tech Lead, Review Agent, QA dự bị, Dev Agent bảo vệ. Revise thì A7 tự sửa và push lên cùng MR | debate | | |
 | 9 | H6 · Reviewer chốt MR ● kiểm version | escalation | | Chỉ khi hội đồng gọi |
 | 10 | **Chờ CI xanh** rồi merge vào `develop`, assign tester. CI đỏ: comment check đỏ lên MR, Dev Agent sửa trên cùng MR | W2 | Need test | |
-| 11 | H7 · Bắt đầu test: tự chạy (`manual_test_start: true` để tester bấm Run) | engine | | Không |
+| 11 | H7 · QA tự chạy (`manual_test_start: true` để tester bấm Run) | engine | | Không |
 | 12 | Chạy test case, chụp màn hình khoanh chỗ được test, kiểm lại bug đã sửa | A9 QA Runner | Testing | |
 | 13 | **Hội đồng kết quả test**: QA Runner; có case fail thì thêm Dev và QA Designer cãi lỗi ở code hay ở test case | debate | | |
 | 14 | H8 · Tester chốt kết quả test. Đồng thuận "bug thật" thì tự log bug issue, sửa ở branch `bug/<BUG-ID>` với **MR mới** link bug và issue gốc | escalation | | Chỉ khi hội đồng gọi |
@@ -212,7 +212,7 @@ Lead duyệt evidence nhiều task một lượt; PM Overview đo hiệu quả t
 - Hội đồng kết luận revise: agent đề xuất tự sửa (A2, A3, A5 hoặc A7) rồi debate lại, không cần người.
 - AI review thấy lỗi chặn trước khi tạo MR: A7 sửa tiếp.
 - Hội đồng test kết luận bug thật: W2 log bug link issue gốc, A5 phân tích root cause, đề xuất lại, đi lại toàn bộ.
-- **H9:** vòng code hoặc vòng bug quá giới hạn thì Lead quyết tiếp tục hay dừng (blocked). Luôn là người.
+- **H9:** vòng code hoặc vòng bug quá giới hạn thì issue gắn label `blocked` (đỏ) trên GitHub và chờ Lead. Lead cho chạy tiếp hoặc đổi hướng thì agent làm lại từ Checkpoint và gỡ label; muốn bỏ task thì Lead đóng issue. Flow không có node Blocked. Luôn là người.
 
 ### 2.3. Khi khách cập nhật tài liệu giữa chừng
 

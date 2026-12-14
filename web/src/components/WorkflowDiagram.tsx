@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { NodeState, RunState, WorkflowDef, WorkflowNode } from '../api'
 import { TASK_GROUPS, type WorkflowGroup } from '../api/workflow'
+import { useTick } from '../state/hooks'
+import { stepProgress } from './common'
 
 /**
  * Vẽ sơ đồ workflow từ định nghĩa (workflows/task.yaml) và tô màu theo RunState.
@@ -36,6 +38,7 @@ export function WorkflowDiagram({ def, run, names, selected, onSelect }: {
   selected?: string; onSelect?: (debateNodeId: string) => void
 }) {
   const [hover, setHover] = useState<string>()
+  useTick(1000)
   const byId = Object.fromEntries(def.nodes.map((n) => [n.id, n]))
   const groups = grouping(def)
   const blockOf: Record<string, string> = {}
@@ -165,7 +168,7 @@ export function WorkflowDiagram({ def, run, names, selected, onSelect }: {
           const debate = members.length === 1 && members[0].kind === 'debate' ? members[0] : undefined
           const minutes = debate && run?.debates?.find((d) => d.nodeId === debate.id)
           const debateSub = !debate ? undefined
-            : st === 'running' ? '● đang debate'
+            : st === 'running' ? `● đang debate${stepProgress(run, debate.id) ? ' · ' + stepProgress(run, debate.id) : ''}`
             : minutes ? `${OUTCOME[minutes.outcome] ?? minutes.outcome}${minutes.confidence != null ? ` · ${minutes.confidence.toFixed(2)}` : ''}`
             : `${debate.panel?.filter((p) => !p.reserve).length ?? 0} agent + trọng tài`
           const pick = debate && onSelect ? () => onSelect(debate.id) : undefined
@@ -208,7 +211,7 @@ export function WorkflowDiagram({ def, run, names, selected, onSelect }: {
                 <li key={m.id} className={`s-${s}`}>
                   <i className={`dot s-${s}`} />
                   <span>{m.label}</span>
-                  {s !== 'pending' && s !== 'done' && <em> · {STATE_WORD[s]}</em>}
+                  {s !== 'pending' && s !== 'done' && <em> · {STATE_WORD[s]}{s === 'running' && stepProgress(run, m.id) ? ` ${stepProgress(run, m.id)}` : ''}</em>}
                   {m.kind === 'gate' && m.gateMode === 'escalation' && s === 'pending' && <em> · dừng khi agent hỏi</em>}
                   {m.kind === 'gate' && m.gateMode === 'approval' && s === 'pending' && <em> · luôn cần người</em>}
                 </li>

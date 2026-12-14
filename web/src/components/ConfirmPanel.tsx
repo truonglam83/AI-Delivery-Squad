@@ -3,14 +3,15 @@ import type { Issue, RunState } from '../api'
 import { useSession } from '../state/session'
 import { useWs } from '../state/workspace'
 import { nodeLabel, Person, Spinner } from './common'
+import { AutoTextarea, parseResult, ResultHint, withResultLine } from './ReviewText'
 
 /** Nhãn nút theo cổng: [chốt đi tiếp, yêu cầu sửa]. */
 const BUTTONS: Record<string, [string, string]> = {
   g_solution_review: ['✓ Chốt hướng xử lý', '✎ Yêu cầu đổi hướng'],
   g3_peer_review: ['✓ Chốt merge', '↩ Yêu cầu sửa code'],
   g4_test_signoff: ['✓ Chốt pass', '🐞 Xác nhận bug'],
-  g_evidence: ['✓ Approve evidence, Done', '↩ Thiếu evidence, chạy lại test'],
-  escalate: ['▶ Cho chạy tiếp', '■ Dừng task'],
+  g_evidence: ['✓ Approve evidence, Done', '↩ Change request: test lại, log bug nếu có'],
+  escalate: ['▶ Cho chạy tiếp, gỡ blocked', '✎ Đổi hướng rồi chạy tiếp'],
 }
 
 /**
@@ -22,11 +23,12 @@ export function ConfirmPanel({ issue, run }: { issue: Issue; run: RunState }) {
   const { me } = useSession()
   const { api } = useWs()
   const c = run.confirm!
-  const [text, setText] = useState(c.draft ?? '')
+  const [text, setText] = useState(() => withResultLine(c.draft ?? "", c.recommendation ?? undefined))
   const [busy, setBusy] = useState<'approve' | 'reject'>()
   const [err, setErr] = useState<string>()
   const mine = !!me && run.waitingFor === me.login
   const [ok, no] = BUTTONS[c.gate] ?? ['✓ Chốt', '↩ Yêu cầu sửa']
+  const result = parseResult(text)
 
   const decide = async (d: 'approve' | 'reject') => {
     setBusy(d)
@@ -102,16 +104,18 @@ export function ConfirmPanel({ issue, run }: { issue: Issue; run: RunState }) {
       {mine ? (
         <div className="stack">
           <label className="muted small" htmlFor="confirm-text">
-            Nhận xét gửi kèm (agent soạn sẵn, bạn sửa trực tiếp). Yêu cầu sửa thì agent làm theo đúng nội dung này.
+            Nhận xét gửi kèm (agent soạn sẵn, bạn sửa trực tiếp). Dòng "Kết quả:" quyết định nút Submit: Approve thì chốt, Change request thì agent làm theo đúng nội dung này.
           </label>
-          <textarea id="confirm-text" rows={5} value={text} onChange={(e) => setText(e.target.value)} />
+          <AutoTextarea id="confirm-text" value={text} onChange={setText} />
           <div className="actions">
-            <button className="btn primary" disabled={!!busy} onClick={() => decide('approve')}>
-              {busy === 'approve' ? <Spinner label="Đang gửi…" /> : ok}
+            <button
+              className={result === 'change_request' ? 'btn warn-btn' : 'btn primary'}
+              disabled={!!busy || !result}
+              onClick={() => decide(result === 'approve' ? 'approve' : 'reject')}
+            >
+              {busy ? <Spinner label="Đang gửi…" /> : result === 'change_request' ? no : ok}
             </button>
-            <button className="btn" disabled={!!busy || !text.trim()} onClick={() => decide('reject')}>
-              {busy === 'reject' ? <Spinner label="Đang gửi…" /> : no}
-            </button>
+            <ResultHint result={result} />
             {err && <span className="error small">{err}</span>}
           </div>
         </div>

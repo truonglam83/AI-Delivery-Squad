@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ProjectRun } from '../api'
 import { useSession } from '../state/session'
 import { useWs } from '../state/workspace'
+import { AutoTextarea, parseResult, ResultHint, withResultLine } from './ReviewText'
 
 const GATE_LABEL: Record<string, string> = {
   g1_requirements: 'H1 · Hội đồng agent cần người chốt bộ yêu cầu',
@@ -15,13 +16,15 @@ const GATE_LABEL: Record<string, string> = {
 export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => void }) {
   const { api } = useWs()
   const { me } = useSession()
-  const [text, setText] = useState(run.draft ?? '')
+  const [text, setText] = useState(() => withResultLine(run.draft ?? ''))
   const [open, setOpen] = useState<string>()
   const [data, setData] = useState<unknown>()
   const [busy, setBusy] = useState<string>()
   const [err, setErr] = useState<string>()
   if (!run.gate || !api.decideProjectGate || !me) return null
   const canAct = !run.waitingRole || me.roles.includes(run.waitingRole)
+  const parsed = parseResult(text)
+  const result = parsed === 'change_request' && !run.options?.includes('change_request') ? undefined : parsed
 
   const show = async (key: string) => {
     if (open === key) return setOpen(undefined)
@@ -64,13 +67,17 @@ export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => vo
         </div>
       )}
       {open && <pre className="json-view">{data === undefined ? 'Đang tải…' : JSON.stringify(data, null, 2)}</pre>}
-      <textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} disabled={!canAct} />
+      <AutoTextarea value={text} onChange={setText} disabled={!canAct} />
       {canAct ? (
         <span className="actions">
-          <button className="btn primary" disabled={!!busy} onClick={() => submit('approve')}>{busy === 'approve' ? <Spinner label="Đang gửi, agent chạy tiếp…" /> : '✓ Chốt'}</button>
-          {run.options?.includes('change_request') && (
-            <button className="btn" disabled={!!busy || !text.trim()} onClick={() => submit('change_request')}>{busy === 'change_request' ? <Spinner label="Đang gửi…" /> : '↩ Yêu cầu sửa'}</button>
-          )}
+          <button
+            className={result === 'change_request' ? 'btn warn-btn' : 'btn primary'}
+            disabled={!!busy || !result}
+            onClick={() => submit(result!)}
+          >
+            {busy && busy !== 'reject' ? <Spinner label="Đang gửi…" /> : result === 'change_request' ? '↩ Submit: yêu cầu sửa' : '✓ Submit: chốt'}
+          </button>
+          <ResultHint result={result} />
           {run.options?.includes('reject') && (
             <button className="btn danger" disabled={!!busy} onClick={() => submit('reject')}>{busy === 'reject' ? <Spinner label="Đang dừng…" /> : '■ Dừng'}</button>
           )}

@@ -422,3 +422,8 @@ label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 1
 .card .kpis + .grid2 { margin-top: 12px; }
 .evidence-table .outcome { white-space: nowrap; }
 .evidence-table td.small > div { white-space: nowrap; }
+
+/* Ô nhận xét tự cao vừa nội dung; nút Submit theo dòng "Kết quả:" */
+textarea.auto-grow { resize: none; overflow: hidden; min-height: 3.2em; line-height: 1.5; }
+.btn.warn-btn { background: var(--wait-ink); border-color: var(--wait-ink); color: #fff; }
+.badge.block { background: var(--danger); color: #fff; }

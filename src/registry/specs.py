@@ -6,7 +6,7 @@ giữa các file, nằm ở `validator.py`.
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -215,6 +215,7 @@ class Node(Spec):
     role: Optional[Role] = None
     actor: Optional[Literal["assignee", "reviewer", "tester", "lead", "any"]] = None  # lead = assignment.lead của task
     shows: list[str] = []
+    labels: list[str] = Field(default=[], description="gate: label gắn thêm lên issue khi đang chờ người (vd. blocked), gỡ cùng need: confirm")
     options: list[Literal["approve", "change_request", "reject"]] = []
     assist: Optional[GateAssist] = Field(default=None, description="Bắt buộc cho cổng duyệt: agent soạn review")
     optional_flag: Optional[str] = Field(default=None, description="Tên field ProjectConfig bật/tắt cổng")
@@ -228,7 +229,7 @@ class Node(Spec):
     question: Optional[str] = Field(default=None, description="debate: hội đồng cần trả lời câu hỏi gì")
     panel: list[Panelist] = Field(default=[], description="debate: thành viên, nói theo thứ tự khai báo")
     judge: Optional[str] = Field(default=None, description="debate: agent trọng tài, không được ngồi trong panel")
-    feedback: Optional[str] = Field(default=None, description="debate: state GateDecision của cổng sau, để vòng debate lại nghe góp ý của người")
+    feedback: Optional[Union[str, list[str]]] = Field(default=None, description="debate: state GateDecision (một hoặc nhiều cổng sau), vòng debate lại nghe góp ý mới nhất của người")
     # escalation gate
     debate: Optional[str] = Field(default=None, description="escalation: state DebateVerdict quyết cổng có cần người không")
     # end

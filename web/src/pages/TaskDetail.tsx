@@ -71,6 +71,7 @@ export function TaskDetail() {
           <TypeBadge t={issue.type} />
           <StatusBadge s={issue.status} />
           {issue.labels.filter((l) => l.startsWith('need')).map((l) => <span key={l} className="badge warn">{l}</span>)}
+          {issue.labels.includes('blocked') && <span className="badge block">blocked</span>}
           <span className="muted small">{issue.milestone}</span>
         </div>
         <h1>
@@ -94,7 +95,7 @@ export function TaskDetail() {
           <div className="now">
             <div>
               <div className="muted small">
-                {run.status === 'running' ? 'Agent đang tự chạy, không cần người' : run.status === 'waiting' ? 'Chờ bấm bắt đầu' : 'Trạng thái'}
+                {run.status === 'running' ? 'Agent đang tự chạy, không cần người' : run.status === 'waiting' ? (run.waitingFor ? 'Chờ bấm bắt đầu' : 'Xếp hàng, agent sẽ tự chạy') : 'Trạng thái'}
               </div>
               <StepCell run={run} />
               {run.waitingFor && run.status === 'waiting' && <span className="small"> · người bấm: <Person login={run.waitingFor} /></span>}

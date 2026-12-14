@@ -17,7 +17,7 @@ GATE_NOTE = {"dev_run": "Chờ dev bấm Bắt đầu task (H3)", "g_solution_re
              "g3_peer_review": "Hội đồng chưa tự chốt được MR: chờ reviewer (H6)", "tester_run": "Chờ tester bấm Bắt đầu test (H7)",
              "g4_test_signoff": "Hội đồng chưa tự chốt được kết quả test: chờ tester (H8)",
              "g_evidence": "Evidence đã đẩy lên git: chờ Lead review và approve để Done",
-             "escalate": "Chờ Lead quyết tiếp tục hay dừng (H9)"}
+             "escalate": "Vượt số vòng, issue gắn label blocked: chờ Lead cho chạy tiếp (H9)"}
 
 
 def _first(trace: list, event: str) -> str:

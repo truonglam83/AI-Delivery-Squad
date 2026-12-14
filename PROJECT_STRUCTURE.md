@@ -121,7 +121,7 @@ flowchart LR
     D2 -. gọi người .-> H6[H6 Reviewer]
     D2 --> CI[Chờ CI xanh rồi merge] --> RT[QA Runner chạy test] --> D3{{⚖ Debate kết quả test}}
     D3 -. gọi người .-> H8[H8 Tester]
-    D3 -- bug --> BUG[Bug issue, MR mới] --> C
+    D3 -- bug --> BUG[Bug issue, MR mới] -- chạy lại từ đầu --> S
     D3 --> EV[Evidence đẩy lên git] --> H11[H11 Lead duyệt evidence] --> DONE([Done])
 ```
 

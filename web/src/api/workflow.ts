@@ -10,7 +10,7 @@ export const TASK_WORKFLOW: WorkflowDef = {
   id: 'task',
   name: 'Graph Task',
   nodes: [
-    { id: 'dev_run', label: 'H3 · Bắt đầu task', kind: 'gate', gateMode: 'trigger', gateRole: 'dev', status: 'In progress', pos: [0, 0] },
+    { id: 'dev_run', label: 'H3 · Task tự chạy', kind: 'gate', gateMode: 'trigger', gateRole: 'dev', status: 'In progress', pos: [0, 0] },
     { id: 'propose_solution', label: 'A5 Solution Agent', kind: 'agent', agent: 'solution', status: 'In progress', pos: [1, 0] },
     { id: 'debate_solution', label: 'Debate hướng xử lý', kind: 'debate', panel: [
       { agent: 'tech_lead', lens: 'Kiến trúc, đơn giản nhất, rủi ro' }, { agent: 'qa_designer', lens: 'Test phủ đủ AC' },
@@ -24,7 +24,6 @@ export const TASK_WORKFLOW: WorkflowDef = {
     { id: 'design_tests', label: 'QA Designer', kind: 'agent', agent: 'qa_designer', pos: [0, 1] },
     { id: 'analyze_root_cause', label: 'A5 · gốc bug', kind: 'agent', agent: 'solution', status: 'In progress', pos: [1, 1] },
     { id: 'escalate', label: 'H9 · Lead xử lý', kind: 'gate', gateMode: 'approval', gateRole: 'lead', pos: [2, 1] },
-    { id: 'blocked', label: 'Blocked', kind: 'end', pos: [3, 1] },
     { id: 'review_ai', label: 'Review Agent', kind: 'agent', agent: 'reviewer', status: 'In progress', pos: [5, 1] },
     { id: 'review_tests', label: 'Review test', kind: 'agent', agent: 'reviewer', status: 'In progress', pos: [6, 1] },
     { id: 'review_security', label: 'Review bảo mật', kind: 'agent', agent: 'reviewer', status: 'In progress', pos: [7, 1] },
@@ -35,7 +34,7 @@ export const TASK_WORKFLOW: WorkflowDef = {
     ], judge: 'Debate Moderator', status: 'In review', pos: [1, 2] },
     { id: 'g3_peer_review', label: 'H6 · Reviewer chốt', kind: 'gate', gateMode: 'escalation', gateRole: 'reviewer', status: 'In review', pos: [2, 2] },
     { id: 'merge', label: 'Merge · assign tester', kind: 'worker', agent: 'github_sync', status: 'Need test', pos: [3, 2] },
-    { id: 'tester_run', label: 'H7 · Bắt đầu test', kind: 'gate', gateMode: 'trigger', gateRole: 'tester', status: 'Testing', pos: [4, 2] },
+    { id: 'tester_run', label: 'H7 · QA tự chạy', kind: 'gate', gateMode: 'trigger', gateRole: 'tester', status: 'Testing', pos: [4, 2] },
     { id: 'run_tests', label: 'QA Runner', kind: 'agent', agent: 'qa_runner', status: 'Testing', pos: [5, 2] },
     { id: 'verify_fixes', label: 'QA · verify bug', kind: 'agent', agent: 'qa_runner', status: 'Testing', pos: [6, 2] },
     { id: 'debate_test', label: 'Debate kết quả test', kind: 'debate', panel: [
@@ -86,15 +85,14 @@ export const TASK_WORKFLOW: WorkflowDef = {
     { from: 'g4_test_signoff', to: 'escalate', label: '> 4 lần' },
     { from: 'draft_bugs', to: 'log_bugs' },
     { from: 'log_bugs', to: 'analyze_root_cause' },
-    { from: 'analyze_root_cause', to: 'propose_solution', label: 'MR mới', keepLabel: true },
+    { from: 'analyze_root_cause', to: 'design_tests', label: 'issue + MR mới', keepLabel: true },
     { from: 'export_report', to: 'build_evidence' },
     { from: 'build_evidence', to: 'g_evidence' },
     { from: 'g_evidence', to: 'close', label: 'ok' },
-    { from: 'g_evidence', to: 'run_tests', label: 'thiếu' },
+    { from: 'g_evidence', to: 'run_tests', label: 'sửa' },
     { from: 'g_evidence', to: 'escalate', label: '> 3 lần' },
     { from: 'close', to: 'done' },
     { from: 'escalate', to: 'propose_solution', label: 'tiếp' },
-    { from: 'escalate', to: 'blocked', label: 'dừng' },
   ],
 }
 
@@ -118,7 +116,6 @@ export const TASK_GROUPS: WorkflowGroup[] = [
   { id: 'b_test', label: 'Chạy test', nodes: ['run_tests', 'verify_fixes'], pos: [4, 1] },
   { id: 'debate_test', label: '⚖ Debate kết quả test', nodes: ['debate_test'], pos: [5, 1] },
   { id: 'g4_test_signoff', label: 'H8 · Tester chốt', nodes: ['g4_test_signoff'], pos: [6, 1] },
-  { id: 'blocked', label: 'Blocked', nodes: ['blocked'], pos: [0, 2] },
   { id: 'escalate', label: 'H9 · Lead xử lý', nodes: ['escalate'], pos: [1, 2] },
   { id: 'b_bug', label: 'Bug', nodes: ['draft_bugs', 'log_bugs', 'analyze_root_cause'], pos: [2, 2] },
   { id: 'b_done', label: 'Done', nodes: ['close', 'done'], pos: [4, 2] },
