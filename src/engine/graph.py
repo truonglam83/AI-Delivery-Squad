@@ -402,7 +402,9 @@ class GraphBuilder:
             previous = DebateVerdict.model_validate(raw_prev) if raw_prev else None
             if previous and previous.debate_id != node.id:
                 previous = None
-            fb = data.get(node.feedback) if node.feedback else None
+            # Góp ý mới nhất của người trong các cổng feedback (vd. tester ở H8 hoặc Lead ở H11)
+            fbs = [data.get(k) for k in ([node.feedback] if isinstance(node.feedback, str) else node.feedback or [])]
+            fb = max((f for f in fbs if f), key=lambda f: str(f.get("decided_at") or ""), default=None)
             fb_at = str((fb or {}).get("decided_at") or "")
             rnd, cycle, in_cycle = D.round_info(previous, fb_at)
             policy, max_rounds = D.policy_of(data)

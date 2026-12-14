@@ -90,7 +90,7 @@ export const TASK_WORKFLOW: WorkflowDef = {
     { from: 'export_report', to: 'build_evidence' },
     { from: 'build_evidence', to: 'g_evidence' },
     { from: 'g_evidence', to: 'close', label: 'ok' },
-    { from: 'g_evidence', to: 'run_tests', label: 'thiếu' },
+    { from: 'g_evidence', to: 'run_tests', label: 'sửa' },
     { from: 'g_evidence', to: 'escalate', label: '> 3 lần' },
     { from: 'close', to: 'done' },
     { from: 'escalate', to: 'propose_solution', label: 'tiếp' },

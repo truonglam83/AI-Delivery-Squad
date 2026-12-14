@@ -286,13 +286,13 @@ nodes:
     post_to: issue
     type: debate
     subject: [task, test_suite, test_run, bug_fix]
-    question: "Kết quả chạy test có đủ bằng chứng chưa? Case fail (nếu có) là bug thật của code (change_request), hay test case/môi trường sai (escalate để người chốt)?"
+    question: "Kết quả chạy test có đủ bằng chứng chưa? Case fail (nếu có) là bug thật của code (change_request), hay test case/môi trường sai (escalate để người chốt)? Nếu Lead vừa yêu cầu sửa ở H11, đọc góp ý của Lead: phần Lead chỉ ra là bug thì log bug (change_request), chỉ thiếu bằng chứng thì test lại cho đủ."
     panel:
       - {agent: qa_runner, lens: "Bằng chứng: mỗi case có ảnh khoanh đúng chỗ, kết quả thực tế so đúng mong đợi"}
       - {agent: qa_designer, lens: "Spec: case fail có đúng AC không, hay test case viết sai", when: {state: test_run, field: verdict, values: [fail]}}
       - {agent: dev, lens: "Bảo vệ code: chỉ ra case sai spec hoặc lỗi môi trường, nhận bug thật", when: {state: test_run, field: verdict, values: [fail]}}
     judge: moderator
-    feedback: g4_decision
+    feedback: [g4_decision, evidence_decision]
     writes: test_debate
     route:
       field: outcome

@@ -1,3 +1,4 @@
+import { useTick } from '../state/hooks'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Issue, RunState, Status } from '../api'
@@ -45,14 +46,26 @@ export function Person({ login, label }: { login?: string; label?: string }) {
 export const nodeLabel = (id?: string) => TASK_WORKFLOW.nodes.find((n) => n.id === id)?.label ?? id ?? ''
 
 /** Mô tả bước hiện tại + agent đang chạy. */
+/** Tiến độ của bước đang chạy: "45%" khi biết thời gian dự kiến, không thì "12s". */
+export function stepProgress(run: RunState | undefined, nodeId?: string): string | undefined {
+  const st = [...(run?.steps ?? [])].reverse().find((x) => x.status === 'running' && (!nodeId || x.nodeId === nodeId))
+  if (!st) return undefined
+  const elapsed = Date.now() - Date.parse(st.startedAt)
+  if (st.expectedMs) return `${Math.max(1, Math.min(99, Math.round((elapsed / st.expectedMs) * 100)))}%`
+  return `${Math.max(0, Math.round(elapsed / 1000))}s`
+}
+
 export function StepCell({ run }: { run?: RunState }) {
+  useTick(1000)
   if (!run) return null
-  if (run.status === 'running')
+  if (run.status === 'running') {
+    const pct = stepProgress(run, run.currentNode)
     return (
       <span className="step running">
-        <Spinner /> {nodeLabel(run.currentNode)} đang chạy
+        <Spinner /> {nodeLabel(run.currentNode)} đang chạy{pct ? ` · ${pct}` : ''}
       </span>
     )
+  }
   if (run.status === 'waiting')
     return (
       <span className="step waiting" title={run.waitingNote}>
@@ -119,7 +132,7 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
     g4_test_signoff: ['✓ Chốt pass', '🐞 Xác nhận bug', 'Mô tả bug (sẽ tạo Bug issue)'],
     escalate: ['▶ Cho chạy tiếp', '■ Dừng issue', 'Lý do dừng'],
     g_solution_review: ['✓ Chốt hướng xử lý', '✎ Yêu cầu đổi hướng', 'Hướng xử lý cần đổi thế nào?'],
-    g_evidence: ['✓ Approve evidence, Done', '↩ Thiếu evidence, chạy lại test', 'Evidence thiếu gì?'],
+    g_evidence: ['✓ Approve evidence, Done', '↩ Change request: test lại', 'Lead thấy sai gì?'],
   }
   const [ok, no, ph] = texts[gate.id] ?? ['Duyệt', 'Từ chối', 'Lý do']
 

@@ -38,6 +38,7 @@ export function TaskTable({ issues, runs, empty, showPeople = true }: { issues: 
                   {i.parent && <span className="muted">của #{i.parent}</span>}
                   {i.needsConfirm && <span className="badge warn">need: confirm</span>}
                   {i.needsLead && <span className="badge warn">needs: lead</span>}
+                  {i.labels.includes('blocked') && <span className="badge block">blocked</span>}
                   <span className="muted">{i.points} pt</span>
                 </div>
               </td>

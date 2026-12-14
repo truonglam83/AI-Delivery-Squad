@@ -137,6 +137,8 @@ export interface RunStep {
   agent?: string
   model?: string
   startedAt: string
+  /** Thời gian dự kiến của bước (ms), để hiện % khi đang chạy. Không có thì chỉ hiện thời gian đã chạy. */
+  expectedMs?: number
   endedAt?: string
   tokens?: number
   summary?: string

@@ -241,8 +241,9 @@ class Validator:
         for key in n.subject:
             if key not in wf.state:
                 self.err("WF-STATE", nw, f"subject '{key}' không có trong state")
-        if n.feedback and wf.state.get(n.feedback) != "GateDecision":
-            self.err("WF-DEBATE", nw, f"feedback '{n.feedback}' phải là state kiểu GateDecision")
+        for fb in ([n.feedback] if isinstance(n.feedback, str) else n.feedback or []):
+            if wf.state.get(fb) != "GateDecision":
+                self.err("WF-DEBATE", nw, f"feedback '{fb}' phải là state kiểu GateDecision")
         vals = route_values("DebateVerdict", "outcome")
         if set(n.route.cases) != vals:
             self.err("WF-ROUTE", nw, f"route.cases phải phủ đúng {sorted(vals)}, đang có {sorted(n.route.cases)}")

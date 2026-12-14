@@ -40,12 +40,12 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v10'
+const VERSION = 'v11'
 const HOUR = 3600_000
 /** Bản demo chạy chậm lại để xem được từng bước. */
 const SLOW = 2
 /** Số task agent chạy cùng lúc; task khác xếp hàng rồi chạy lần lượt. */
-const MAX_LIVE = 1
+const MAX_LIVE = 2
 
 interface DB {
   issues: Issue[]
@@ -438,6 +438,8 @@ class MockEngine implements WorkspaceApi {
   private timers = new Set<ReturnType<typeof setTimeout>>()
   /** Task đang có agent chạy live (để xếp hàng, chạy lần lượt từng task). */
   private live = new Set<number>()
+  /** Góp ý Lead vừa gửi ở H11 (Change request), để vòng test lại đọc. */
+  private leadReview: Record<number, string> = {}
   /** Đồng hồ ảo khi seed (instant mode); undefined = thời gian thật. */
   private vclock?: number
   private key: string
@@ -661,7 +663,7 @@ class MockEngine implements WorkspaceApi {
   private syncLabels(i: Issue) {
     const run = this.db.runs[i.number]
     i.needsConfirm = !!run && run.status === 'waiting' && !!run.confirm
-    i.labels = [`status: ${i.status}`, `type: ${i.type}`, ...(i.needsConfirm ? ['need: confirm'] : []), ...(i.needsLead ? ['needs: lead'] : [])]
+    i.labels = [`status: ${i.status}`, `type: ${i.type}`, ...(i.needsConfirm ? ['need: confirm'] : []), ...(i.needsLead ? ['needs: lead'] : []), ...(run?.currentNode === 'blocked' ? ['blocked'] : [])]
   }
 
   private wait(n: number, nodeId: string, who: string | undefined, note: string) {
@@ -732,6 +734,7 @@ class MockEngine implements WorkspaceApi {
       agent,
       model: agent ? AGENT_MODELS[agent] : undefined,
       startedAt: iso(this.now()),
+      expectedMs: (SCRIPTS[nodeId]?.durationMs ?? 2000) * SLOW,
       status: 'running',
       subagents: SCRIPTS[nodeId]?.subagents?.map(([name], k) => ({ id: `${nodeId}-${k}`, name, status: 'running' as const })),
     })
@@ -776,7 +779,7 @@ class MockEngine implements WorkspaceApi {
           run.currentNode = undefined
         }
         if (i.status === 'Todo')
-          this.wait(n, 'dev_run', this.autoTask ? undefined : i.assignee, this.autoTask ? 'Xếp hàng, task sẽ tự chạy' : 'Chờ dev bấm Bắt đầu task (H3)')
+          this.wait(n, 'dev_run', this.project.manualTaskStart ? i.assignee : undefined, this.project.manualTaskStart ? 'Chờ dev bấm Bắt đầu task (H3)' : 'Xếp hàng, task sẽ tự chạy khi tới lượt')
         return
       case 'propose_solution':
         return 'debate_solution'
@@ -807,14 +810,26 @@ class MockEngine implements WorkspaceApi {
           this.setStatus(i, 'Testing')
           return 'run_tests'
         }
-        this.wait(n, 'tester_run', this.autoTest ? undefined : i.tester, this.autoTest ? 'Xếp hàng, QA Runner sẽ tự chạy' : 'Chờ tester bấm Bắt đầu test (H7)')
+        this.wait(n, 'tester_run', this.project.manualTestStart ? i.tester : undefined, this.project.manualTestStart ? 'Chờ tester bấm Bắt đầu test (H7)' : 'Xếp hàng, QA Runner sẽ tự chạy khi tới lượt')
         return
       case 'run_tests':
         return 'verify_fixes'
       case 'verify_fixes':
         return 'debate_test'
-      case 'debate_test':
+      case 'debate_test': {
+        // Lead vừa yêu cầu sửa ở H11: test lại, hội đồng đọc góp ý của Lead; là bug thật thì log bug và quay về Dev
+        const review = this.leadReview[n]
+        if (review !== undefined) {
+          delete this.leadReview[n]
+          const reason = review.replace(/^\s*kết quả\s*:.*$/im, '').replace(/^\s*nội dung\s*:\s*/im, '').trim() || 'Lead phát hiện sai khi review evidence'
+          this.log(n, 'debate_test', `Hội đồng đọc góp ý của Lead ở H11 và test lại: đồng thuận đây là bug thật`)
+          this.gateStep(n, 'g4_test_signoff', 'Tự qua', 'hội đồng đồng thuận là bug thật, log bug')
+          const bug = this.createBug(i, reason.split('\n')[0].slice(0, 80))
+          this.markBugWait(i, bug.number, reason.split('\n')[0].slice(0, 80))
+          return
+        }
         return this.afterDebate(i, 'g4_test_signoff')
+      }
       case 'export_report':
         return 'build_evidence'
       case 'build_evidence':
@@ -853,7 +868,11 @@ class MockEngine implements WorkspaceApi {
     this.live.add(n)
     if (nodeId === 'open_pr') this.ensurePr(this.issue(n))
     if (!resumed) this.beginNode(n, nodeId)
-    else this.log(n, nodeId, '↻ Tiếp tục từ checkpoint sau khi khởi động lại')
+    else {
+      this.log(n, nodeId, '↻ Tiếp tục từ checkpoint sau khi khởi động lại')
+      const st = [...this.db.runs[n].steps].reverse().find((x) => x.nodeId === nodeId && x.status === 'running')
+      if (st) { st.startedAt = iso(Date.now()); st.expectedMs = (SCRIPTS[nodeId]?.durationMs ?? 2000) * SLOW }
+    }
     this.emit(n)
     const sc = SCRIPTS[nodeId]
     const lines = sc?.logs(this.issue(n), this.db.runs[n], this.project) ?? []
@@ -967,7 +986,8 @@ class MockEngine implements WorkspaceApi {
         this.gateStep(n, nodeId, actor, 'Đã review evidence, approve Done')
         this.chain(n, 'close', live)
       } else {
-        this.gateStep(n, nodeId, actor, `Thiếu evidence: ${comment ?? ''}`)
+        this.gateStep(n, nodeId, actor, `Change request: ${comment ?? ''}`)
+        this.leadReview[n] = comment ?? ''
         for (const id of TEST_CHAIN.slice(1)) run.nodeStates[id] = 'pending'
         this.chain(n, 'run_tests', live)
       }
