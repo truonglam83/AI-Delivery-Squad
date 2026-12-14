@@ -65,7 +65,8 @@ opts = ClaudeAgentOptions(**sdk_options("dev", worktree_cua_task), system_prompt
 3. Cho phép tự chạy đúng các tool agent có quyền, ví dụ `mcp__squad__repo_write`.
 4. Bỏ qua mọi cấu hình MCP khác trên máy (`strict_mcp_config`), chỉ chuyển `GITHUB_TOKEN`, `GITHUB_REPO` sang server.
 
-Agent nào cũng có thêm tool `squad_doc(kind, name)` để đọc rules, knowledge, skills (chỉ đọc).
+Agent nào cũng có thêm hai tool chỉ đọc: `squad_doc(kind, name)` đọc rules, knowledge, skills chưa có trong prompt,
+và `repo_map()` trả bản đồ worktree (cây file, class/hàm, lệnh test), cache theo commit (`src/kit/repo_map.py`).
 
 ```
 Engine (node dev) ──sdk_options("dev")──► Agent SDK ──► Claude
@@ -102,4 +103,4 @@ Tuỳ chọn (tham số hoặc biến môi trường):
 
 - `app_run` (chạy app cho tester) chờ Phase 8.
 - Client GitHub mới test bằng dữ liệu giả, chưa chạy với GitHub thật.
-- Chưa có bản tóm tắt "as-is" tự sinh cho repo dự án khách (kiến trúc, module, API) để agent khỏi phải tự đi tìm.
+- Bản đồ repo "as-is" mới có cây file, symbol, lệnh test (tool `repo_map`, xem `docs/SHARED_KIT.md`); chưa có tóm tắt kiến trúc, API.

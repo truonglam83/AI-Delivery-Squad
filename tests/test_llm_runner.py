@@ -28,7 +28,8 @@ class FakeClaude:
 
     def _stream(self, **kw):
         self.calls.append(kw)
-        name = re.search(r"# Skill: (.+?) \(v", kw["system"][0]["text"]).group(1)
+        system = "\n".join(b["text"] for b in kw["system"])
+        name = re.search(r"# Skill: (.+?) \(v", system).group(1)
         sid = self.by_name[name]
         queue = self.script.get(sid)
         if queue:
@@ -72,7 +73,10 @@ def test_request_uses_tier_model_cached_system_and_counts_cost(eng):
     r, out = _run_skill(eng, fake, "analyze-scope", "pm", {"documents": docs})
     kw = fake.calls[0]
     assert kw["model"] == "claude-opus-5-5" and kw["output_config"] == {"effort": "high"}
-    assert kw["system"][0]["cache_control"] == {"type": "ephemeral"}
+    # Khối rules (dùng chung nhiều skill) cache 1h, khối skill cache 5m, khối vai trò đứng cuối không cache
+    assert [b.get("cache_control") for b in kw["system"]] == [
+        {"type": "ephemeral", "ttl": "1h"}, {"type": "ephemeral"}, None]
+    assert kw["system"][0]["text"].startswith("# Quy chuẩn: pm_rules") and kw["system"][2]["text"].startswith("# Vai trò")
     assert "documents" in kw["messages"][0]["content"]
     assert type(out).__name__ == "ScopeAnalysis"
     assert r.last_usage.calls == 1 and r.last_usage.cost_usd == pytest.approx((1000 * 4 + 500 * 20) / 1e6)
