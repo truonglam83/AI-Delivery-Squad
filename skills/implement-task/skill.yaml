@@ -13,6 +13,8 @@ inputs:
   - {name: review, contract: ReviewResult, required: false, description: "Kết quả sub-agent Review (A8) trước khi mở MR, nếu FAILED"}
   - {name: peer_review, contract: GateDecision, required: false, description: "Change request của reviewer ở H6; comment là phần Nội dung"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug tester đã log"}
+  - {name: pull_request, contract: PullRequestRef, required: false, description: "MR gần nhất của task; đã merge thì vòng sửa bug phải dùng branch mới"}
+  - {name: merge, contract: MergeResult, required: false, description: "Lần merge gần nhất"}
   - {name: debate, contract: DebateVerdict, required: false, description: "Kết quả hội đồng debate code review nếu quay lại để sửa; unresolved là điểm phải sửa"}
 output: {contract: ImplementationResult, description: "Branch, commit, file đổi, kết quả test"}
 preconditions:
@@ -32,6 +34,7 @@ checks:
   - {id: SK-IMPL-02, method: script, script: "src.checks.code:implementation_complete", severity: blocker, description: "Test pass và mọi AC của task có bằng chứng"}
   - {id: SK-IMPL-03, method: script, script: "src.checks.code:bugs_addressed", severity: blocker, description: "Vòng sửa bug thì mọi bug được liệt kê trong fixed_bugs"}
   - {id: SK-IMPL-04, method: script, script: "src.checks.code:review_feedback_addressed", severity: blocker, description: "Vòng sửa review thì mọi blocker được xử lý"}
+  - {id: SK-IMPL-07, method: script, script: "src.checks.code:bug_fix_on_new_branch", severity: blocker, description: "Task đã merge mà còn bug mở thì sửa ở branch mới bug/<BUG-ID>-<mô tả> để mở MR mới"}
   - {id: SK-IMPL-06, method: script, script: "src.checks.code:implementation_keeps_tests", severity: blocker, description: "Không sửa file test do agent viết test tạo ra"}
   - {id: SK-IMPL-05, method: llm, severity: major, evidence_required: true, description: "Chỉ sửa file có trong kế hoạch; file ngoài kế hoạch phải giải thích trong summary"}
 definition_of_done:

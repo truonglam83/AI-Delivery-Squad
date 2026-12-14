@@ -83,7 +83,7 @@ export function TaskDetail() {
           )}
           <span>Review: lần {issue.reviewRound + 1}/{project.loopLimit}</span>
           <span>Bug: {issue.bugRound}</span>
-          {issue.parent && <span>Bug của <Link to={`${base}/tasks/${issue.parent}`}>#{issue.parent}</Link></span>}
+          {issue.parent && <span>Bug của <Link to={`${base}/tasks/${issue.parent}`}>#{issue.parent}</Link>{issue.prNumber ? ` · MR #${issue.prNumber} link về #${issue.parent}` : ''}</span>}
         </div>
         {!confirm && (
           <div className="now">
@@ -127,10 +127,20 @@ export function TaskDetail() {
           {children.length > 0 && (
             <>
               <h3>Bug con</h3>
+              <p className="muted small">
+                Mỗi bug có MR sửa riêng, link về issue này. Issue chỉ đóng khi mọi bug đã đóng
+                {children.some((b) => b.status !== 'Done') ? ` (còn ${children.filter((b) => b.status !== 'Done').length} bug mở).` : '.'}
+              </p>
               <ul className="plain">
                 {children.map((b) => (
                   <li key={b.number}>
-                    <Link to={`${base}/tasks/${b.number}`}>#{b.number} {b.title}</Link> <StatusBadge s={b.status} /> <span className="muted small">{ago(b.statusChangedAt)}</span>
+                    <Link to={`${base}/tasks/${b.number}`}>#{b.number} {b.title}</Link> <StatusBadge s={b.status} />
+                    {b.prNumber && (
+                      <>
+                        {' '}<a className="small" href={project.webBase ? `${project.webBase}/pull/${b.prNumber}` : undefined} target="_blank" rel="noreferrer">MR #{b.prNumber} ↗</a>
+                      </>
+                    )}
+                    {' '}<span className="muted small">{ago(b.statusChangedAt)}</span>
                   </li>
                 ))}
               </ul>

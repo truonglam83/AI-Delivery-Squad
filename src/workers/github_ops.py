@@ -35,21 +35,47 @@ def publish_issues(inputs: dict, ctx: WorkerContext) -> IssueSet:
     return IssueSet(issues=out)
 
 
+def open_bugs(bugs) -> list:
+    """Bug chưa đóng (bug vòng trước đã test lại pass thì đã đóng)."""
+    return [b for b in (bugs.bugs if bugs else []) if not b.closed]
+
+
+def merged_branch(inputs: dict) -> str | None:
+    """Branch của MR đã merge gần nhất (MR task hoặc MR bug vòng trước); None nếu MR hiện tại chưa merge."""
+    pr, merge = inputs.get("pull_request"), inputs.get("merge")
+    return pr.head_branch if pr and merge and merge.pr_number == pr.number else None
+
+
 def open_pull_request(inputs: dict, ctx: WorkerContext) -> PullRequestRef:
+    """Mở MR cho task. Vòng sửa bug (task đã merge) thì mở MR MỚI từ branch riêng, link tới bug và issue gốc."""
     gh, impl, issue, assignment = _gh(ctx), inputs["implementation"], inputs["issue"], inputs["assignment"]
+    bugs = open_bugs(inputs.get("bugs")) if merged_branch(inputs) else []
+    if bugs and impl.branch == merged_branch(inputs):
+        raise RuntimeError(f"Sửa bug phải mở MR mới: branch {impl.branch} đã merge, dùng branch bug/<BUG-ID>-<mô tả> tách từ {ctx.base_branch}")
     existing = gh.find_open_pr(impl.branch)
     if existing:
         number, url = existing
         created = False
         gh.comment(number, impl.message)  # lần sửa sau Change request: báo reviewer đã sửa gì, ngay trên MR
     else:
-        body = f"Refs #{issue.number}\n\n{impl.message}\n\n---\n{impl.summary}\n\nTest: `{impl.test_command}`"
-        number, url = gh.open_pr(impl.branch, f"[{impl.task_id}] {impl.summary[:80]}", body, ctx.base_branch)
+        if bugs:
+            ids = ", ".join(b.bug_id for b in bugs)
+            title = f"[{ids}] Sửa bug của #{issue.number}"
+            head = "Sửa bug: " + ", ".join(f"#{b.number}" for b in bugs) + f"\nIssue gốc: #{issue.number}"
+        else:
+            title, head = f"[{impl.task_id}] {impl.summary[:80]}", f"Refs #{issue.number}"
+        body = f"{head}\n\n{impl.message}\n\n---\n{impl.summary}\n\nTest: `{impl.test_command}`"
+        number, url = gh.open_pr(impl.branch, title, body, ctx.base_branch)
         created = True
+        for b in bugs:  # bug và issue gốc đều thấy link MR sửa bug
+            gh.comment(b.number, f"MR sửa bug: {url}")
+        if bugs:
+            gh.comment(issue.number, f"MR sửa bug {', '.join(f'#{b.number}' for b in bugs)}: {url}")
     if created:
         gh.assign(number, [assignment.developer])  # dev đã code, được ping khi reviewer Change request
         gh.request_review(number, [assignment.reviewer])  # dev khác người code review ở H6
-    return PullRequestRef(number=number, url=url, head_branch=impl.branch, created=created)
+    return PullRequestRef(number=number, url=url, head_branch=impl.branch, created=created,
+                          bug_issues=[b.number for b in bugs], parent_issue=issue.number)
 
 
 def merge_pull_request(inputs: dict, ctx: WorkerContext) -> MergeResult:
@@ -61,8 +87,17 @@ def merge_pull_request(inputs: dict, ctx: WorkerContext) -> MergeResult:
 
 
 def publish_bugs(inputs: dict, ctx: WorkerContext) -> BugIssueSet:
+    """Log bug mới thành issue riêng. Giữ bug các vòng trước: bug tester test lại thấy đã sửa thì đóng luôn."""
     gh, run, refined = _gh(ctx), inputs["test_run"], inputs.get("bug_reports")
+    fixed = {c.bug_number for c in (inputs["bug_fix"].checks if inputs.get("bug_fix") else []) if c.result == "fixed"}
+    pr = inputs.get("pull_request")
     out = []
+    for b in (inputs["bugs"].bugs if inputs.get("bugs") else []):
+        if not b.closed and b.number in fixed:
+            fix = pr.number if pr and b.number in pr.bug_issues else b.fix_pr
+            gh.close_issue(b.number, f"Đã sửa trong MR #{fix}, test lại pass" if fix else "Đã sửa, test lại pass")
+            b = b.model_copy(update={"closed": True, "fix_pr": fix})
+        out.append(b)
     for b in (refined.bugs if refined else run.bug_drafts):  # ưu tiên bug A9 đã viết lại
         # Repo cá nhân không có GitHub issue type, nên loại và mức độ phân biệt bằng label
         labels = [ctx.status_labels.get("todo", "status: Todo"), ctx.type_labels["bug"], f"severity: {b.severity}"]
@@ -83,11 +118,16 @@ def close_issue(inputs: dict, ctx: WorkerContext) -> CloseResult:
     if errors:
         raise RuntimeError("Không đóng issue: " + "; ".join(errors))
     gh, issue, bugs = _gh(ctx), inputs["issue"], inputs.get("bugs")
+    # Issue gốc chỉ đóng khi mọi bug đã đóng: bug còn mở (vòng cuối) đóng trước, kèm MR đã sửa nó
     closed = []
-    for b in (bugs.bugs if bugs else []):
-        gh.close_issue(b.number, f"Đã sửa và test lại pass trong #{issue.number}")
+    pr = inputs.get("pull_request")
+    for b in open_bugs(bugs):
+        fix = pr.number if pr and b.number in pr.bug_issues else b.fix_pr
+        gh.close_issue(b.number, f"Đã sửa trong MR #{fix}, test lại pass" if fix else f"Đã sửa, test lại pass trong #{issue.number}")
         closed.append(b.number)
-    gh.close_issue(issue.number, "Tester xác nhận pass toàn bộ test case")
+    all_bugs = [b.number for b in (bugs.bugs if bugs else [])]
+    note = f" · bug đã đóng: {', '.join(f'#{n}' for n in all_bugs)}" if all_bugs else ""
+    gh.close_issue(issue.number, "Tester xác nhận pass toàn bộ test case" + note)
     return CloseResult(issue_number=issue.number, closed_bugs=closed)
 
 

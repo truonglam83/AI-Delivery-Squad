@@ -77,10 +77,10 @@ Khi người góp ý ở cổng (Change request), debate mở **lượt mới**:
 | 8 | H6 (escalation) | Reviewer | Chỉ khi hội đồng gọi |
 | 9 | Merge, QA Runner tự chạy test case, kiểm lại bug | W2, A9 | |
 | 10 | **Hội đồng kết quả test**: QA Runner; có case fail thì thêm Dev và QA Designer cãi lỗi ở code hay ở test case | debate | |
-| 11 | H8 (escalation): đồng thuận "bug thật" thì tự log bug và quay vòng sửa | Tester | Chỉ khi hội đồng gọi |
+| 11 | H8 (escalation): đồng thuận "bug thật" thì tự log bug và quay vòng sửa. Mỗi vòng bug sửa ở branch mới `bug/<BUG-ID>-…` và mở **MR mới**, MR link tới bug và issue gốc | Tester | Chỉ khi hội đồng gọi |
 | 12 | Xuất xlsx test case, **gói bằng chứng** | W4 | |
 | 13 | Verify bằng chứng: đủ thì tự qua, thiếu thì gọi tester | Tester | Chỉ khi thiếu bằng chứng |
-| 14 | Đóng issue (tool vẫn kiểm test pass) | W2 | |
+| 14 | Đóng issue (tool vẫn kiểm test pass). Bug đã test lại pass đóng trước, **issue gốc chỉ đóng khi mọi bug đã đóng** | W2 | |
 
 H9 (vòng sửa quá giới hạn) giữ nguyên: luôn là người quyết.
 

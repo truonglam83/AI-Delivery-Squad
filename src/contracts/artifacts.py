@@ -708,6 +708,8 @@ class PublishedBug(Contract):
     number: int = Field(ge=1)
     url: str
     parent_issue: int = Field(ge=1)
+    fix_pr: int | None = Field(default=None, description="MR riêng sửa bug này (mỗi vòng bug một MR mới, link với issue gốc)")
+    closed: bool = Field(default=False, description="Đã đóng sau khi tester test lại pass")
 
 
 class BugIssueSet(Contract):
@@ -787,6 +789,8 @@ class PullRequestRef(Contract):
     url: str
     head_branch: str
     created: bool = Field(description="false nếu PR đã tồn tại và chỉ được cập nhật")
+    bug_issues: list[int] = Field(default=[], description="MR sửa bug: các bug issue MR này sửa")
+    parent_issue: int | None = Field(default=None, description="Issue gốc MR link tới (cả MR của task lẫn MR sửa bug)")
 
 
 class ReviewFinding(Contract):

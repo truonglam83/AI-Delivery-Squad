@@ -137,6 +137,8 @@ nodes:
       review: review
       peer_review: g3_decision
       bugs: bugs
+      pull_request: pull_request
+      merge: merge
       debate: code_debate
     writes: implementation
     sets_status: in_progress
@@ -191,7 +193,7 @@ nodes:
     type: skill
     agent: github_sync
     skill: open-pull-request
-    bind: {implementation: implementation, issue: issue, assignment: assignment}
+    bind: {implementation: implementation, issue: issue, assignment: assignment, bugs: bugs, pull_request: pull_request, merge: merge}
     writes: pull_request
     sets_status: in_review
     next: debate_code
@@ -325,7 +327,7 @@ nodes:
     type: skill
     agent: github_sync
     skill: publish-bugs
-    bind: {test_run: test_run, bug_reports: bug_reports}
+    bind: {test_run: test_run, bug_reports: bug_reports, bugs: bugs, bug_fix: bug_fix, pull_request: pull_request}
     writes: bugs
     sets_status: in_progress
     next: analyze_root_cause
@@ -385,7 +387,7 @@ nodes:
     type: skill
     agent: github_sync
     skill: close-issue
-    bind: {issue: issue, test_run: test_run, bugs: bugs}
+    bind: {issue: issue, test_run: test_run, bugs: bugs, pull_request: pull_request}
     writes: closed
     sets_status: done
     next: done

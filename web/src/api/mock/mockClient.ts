@@ -72,7 +72,7 @@ const slug = (s: string) =>
     .replace(/^-|-$/g, '')
     .slice(0, 32)
 
-const branchOf = (i: Issue) => `${i.type === 'bug' ? 'fix' : 'feat'}/${i.number}-${slug(i.title.replace(/^Bug:\s*/, ''))}`
+const branchOf = (i: Issue) => `${i.type === 'bug' ? 'bug' : 'feat'}/${i.number}-${slug(i.title.replace(/^Bug:\s*/, ''))}`
 const web = (p: ProjectConfig, path: string) => (p.webBase ? `${p.webBase}/${path}` : undefined)
 
 const SCRIPTS: Record<string, NodeScript> = {
@@ -185,11 +185,12 @@ const SCRIPTS: Record<string, NodeScript> = {
     durationMs: 1500,
     logs: (i, _r, p) => [
       `git push origin ${i.branch} (SSH key của workspace)`,
-      `Mở MR vào ${p.defaultBranch}: Closes #${i.number}`,
+      i.parent ? `Mở MR mới vào ${p.defaultBranch}: Sửa bug #${i.number} · Issue gốc #${i.parent}` : `Mở MR vào ${p.defaultBranch}: Refs #${i.number}`,
+      ...(i.parent ? [`Comment link MR lên bug #${i.number} và issue gốc #${i.parent}`] : []),
       `Assign dev ${i.assignee}, add reviewer ${i.reviewer} vào MR`,
       'Đổi label: status: In review',
     ],
-    summary: (i) => `MR #${i.prNumber}, assign ${i.assignee}, reviewer ${i.reviewer}`,
+    summary: (i) => i.parent ? `MR mới #${i.prNumber} sửa bug #${i.number}, link issue gốc #${i.parent}` : `MR #${i.prNumber}, assign ${i.assignee}, reviewer ${i.reviewer}`,
     artifacts: (i, _r, p) => [{ kind: 'pr', title: `PR #${i.prNumber} · ${i.branch}`, url: web(p, `pull/${i.prNumber}`) }],
   },
   review_ai: {

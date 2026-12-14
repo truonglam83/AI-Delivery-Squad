@@ -39,6 +39,14 @@ class FakeSkillRunner:
             # Mẫu chỉ ghi bằng chứng cho AC của task mẫu: phủ cho mọi AC của task đang chạy
             first = next(iter(out.ac_evidence.values()))
             out = out.model_copy(update={"ac_evidence": {a: out.ac_evidence.get(a, first) for a in task.ac_ids}})
+        if "branch" in type(out).model_fields and inputs.get("bugs") is not None:
+            # Vòng sửa bug sau khi task đã merge: agent thật tách branch mới (SK-IMPL-07), agent giả cũng vậy
+            from src.workers.github_ops import merged_branch, open_bugs
+
+            bugs = open_bugs(inputs["bugs"])
+            if merged_branch(inputs) and bugs:
+                out = out.model_copy(update={"branch": f"bug/{bugs[0].bug_id}-fix", "fixed_bugs": [b.number for b in bugs],
+                                            "root_causes": {b.number: "Sai điều kiện biên khi tính" for b in bugs}})
         patch = self.overrides.get(skill.id)
         if patch:
             out = type(out).model_validate(patch(out.model_dump(mode="json")))
