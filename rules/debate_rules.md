@@ -1,3 +1,5 @@
+> **Cách engine chạy debate (14/12/2026):** mỗi hội đồng là một node `type: debate` trong workflow. Thành viên nói lần lượt bằng skill `debate-critique` theo góc nhìn (lens) của mình, người đề xuất ngồi cuối để bảo vệ; trọng tài độc lập `moderator` chấm bằng `debate-judge`. Mỗi điểm phản biện phải có target, evidence trích từ nội dung đang debate, severity và đề xuất sửa. Đồng thuận thì flow tự đi tiếp; người chỉ được gọi khi luật dự án yêu cầu (xem docs/DYNAMIC_WORKFLOW.md). Các nguyên tắc bên dưới vẫn là tiêu chí phản biện.
+
 # Quy Chuẩn Tranh Biện Kỹ Thuật & Đồng Thuận Đa Vai Trò (Technical RFC & 3-Amigos Debate Protocol)
 
 ## 1. Tôn Chỉ & Sứ Mệnh Của Vòng Tranh Luận (Shift-Left Quality)

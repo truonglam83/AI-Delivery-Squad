@@ -1,0 +1,29 @@
+id: build-evidence-pack
+version: 1.0.0
+name: Gói bằng chứng cho người verify
+description: "Cuối task, gom bằng chứng để người chỉ cần verify: link MR và commit (src), kết quả test tự động, test case pass kèm ảnh, file xlsx, kết luận các hội đồng debate, và một file JSON chứa toàn bộ output. Thiếu bằng chứng nào thì ghi vào missing để cổng verify gọi người."
+kind: deterministic
+implementation: src.workers.evidence:build_evidence_pack
+inputs:
+  - {name: task, contract: Task, description: "Task, để đối chiếu AC"}
+  - {name: issue, contract: PublishedIssue, description: "Issue để post gói bằng chứng"}
+  - {name: implementation, contract: ImplementationResult, description: "Branch, commit, file đổi, test tự động"}
+  - {name: pull_request, contract: PullRequestRef, description: "MR chứa source code"}
+  - {name: merge, contract: MergeResult, description: "Merge SHA"}
+  - {name: test_run, contract: TestRunResult, description: "Kết quả chạy test case kèm ảnh"}
+  - {name: test_report, contract: TestReport, description: "File xlsx test case"}
+  - {name: solution_debate, contract: DebateVerdict, required: false, description: "Kết luận hội đồng hướng xử lý"}
+  - {name: code_debate, contract: DebateVerdict, required: false, description: "Kết luận hội đồng code review"}
+  - {name: test_debate, contract: DebateVerdict, required: false, description: "Kết luận hội đồng kết quả test"}
+output: {contract: EvidencePack, description: "Gói bằng chứng, complete=false thì missing nói rõ thiếu gì"}
+steps:
+  - {id: 1, action: "Lấy link MR, branch, commit, merge SHA, file đã đổi"}
+  - {id: 2, action: "Kiểm test tự động pass và mọi AC của task có bằng chứng"}
+  - {id: 3, action: "Kiểm mọi test case pass, có ảnh chụp, đã có file xlsx"}
+  - {id: 4, action: "Ghi kết luận các hội đồng debate và lưu file JSON toàn bộ output"}
+tools: [report.write_evidence]
+checks:
+  - {id: SK-EVID-01, method: schema, severity: blocker, description: "EvidencePack hợp lệ, complete khớp missing"}
+definition_of_done:
+  - Người verify mở comment trên issue là thấy đủ src, test, ảnh, file, JSON mà không phải tìm
+failure: {max_attempts: 1, on_exhausted: escalate, escalate_to: tester}

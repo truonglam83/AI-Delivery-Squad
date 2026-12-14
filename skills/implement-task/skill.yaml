@@ -13,6 +13,7 @@ inputs:
   - {name: review, contract: ReviewResult, required: false, description: "Kết quả sub-agent Review (A8) trước khi mở MR, nếu FAILED"}
   - {name: peer_review, contract: GateDecision, required: false, description: "Change request của reviewer ở H6; comment là phần Nội dung"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug tester đã log"}
+  - {name: debate, contract: DebateVerdict, required: false, description: "Kết quả hội đồng debate code review nếu quay lại để sửa; unresolved là điểm phải sửa"}
 output: {contract: ImplementationResult, description: "Branch, commit, file đổi, kết quả test"}
 preconditions:
   - Dev được giao đã bấm Run

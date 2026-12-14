@@ -194,6 +194,8 @@ table.tasks tr.need-me td:first-child { box-shadow: inset 3px 0 0 var(--wait); }
 .wf-node rect { fill: var(--surface); stroke: var(--pending); stroke-width: 1.5; }
 .wf-node.kind-gate rect { stroke-dasharray: 5 3; }
 .wf-node.kind-worker rect { fill: var(--sunken); }
+.wf-node.kind-debate rect { stroke-width: 2; }
+.wf-node .wf-debate-inner { fill: none; stroke: var(--pending); stroke-width: 1; stroke-dasharray: 2 2; }
 .wf-label { font-size: 12px; font-weight: 600; fill: var(--ink-3); }
 .wf-sub { font-size: 10px; fill: var(--text-2); }
 .wf-who { font-size: 11px; font-weight: 600; fill: var(--wait); }

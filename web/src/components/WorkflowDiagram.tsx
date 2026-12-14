@@ -109,12 +109,19 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
             <g key={n.id} className={`wf-node kind-${n.kind} s-${st}`} transform={`translate(${x},${y})`}>
               <title>
                 {n.label}
-                {n.agent ? ` · agents/${n.agent}.yaml` : ''} · {st}
+                {n.agent ? ` · agents/${n.agent}.yaml` : ''}
+                {n.panel ? ` · hội đồng: ${n.panel.map((p) => `${p.agent}${p.reserve ? ' (dự bị)' : ''}`).join(', ')} · trọng tài ${n.judge}` : ''} · {st}
               </title>
               <rect width={BOX_W} height={BOX_H} rx={n.kind === 'end' ? 25 : n.kind === 'gate' ? 4 : 10} />
-              <text x={BOX_W / 2} y={n.kind === 'agent' || n.kind === 'gate' ? 21 : 30} textAnchor="middle" className="wf-label">
+              {n.kind === 'debate' && <rect className="wf-debate-inner" x={4} y={4} width={BOX_W - 8} height={BOX_H - 8} rx={7} />}
+              <text x={BOX_W / 2} y={n.kind === 'agent' || n.kind === 'gate' || n.kind === 'debate' ? 21 : 30} textAnchor="middle" className="wf-label">
                 {n.label}
               </text>
+              {n.kind === 'debate' && (
+                <text x={BOX_W / 2} y={38} textAnchor="middle" className="wf-sub">
+                  {st === 'running' ? '● đang debate' : `⚖ ${n.panel?.filter((p) => !p.reserve).length ?? 0} agent + trọng tài`}
+                </text>
+              )}
               {(n.kind === 'agent' || n.kind === 'gate') && (
                 <text x={BOX_W / 2} y={38} textAnchor="middle" className="wf-sub">
                   {n.kind === 'agent'
@@ -123,7 +130,13 @@ export function WorkflowDiagram({ def, run, names }: { def: WorkflowDef; run?: R
                       : 'AI agent'
                     : st === 'waiting'
                       ? n.gateMode === 'trigger' ? 'chờ bấm Run' : 'chờ người duyệt'
-                      : n.gateMode === 'trigger' ? 'người bấm Run' : n.gateMode === 'checkpoint' ? 'checkpoint' : 'người duyệt'}
+                      : n.gateMode === 'trigger'
+                        ? 'người bấm Run'
+                        : n.gateMode === 'checkpoint'
+                          ? 'checkpoint'
+                          : n.gateMode === 'escalation'
+                            ? 'người chốt khi cần'
+                            : 'người duyệt'}
                 </text>
               )}
               {who && (

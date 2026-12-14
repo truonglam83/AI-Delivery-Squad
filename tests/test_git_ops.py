@@ -7,6 +7,7 @@ import urllib.parse
 from pathlib import Path
 
 import pytest
+import yaml
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -137,16 +138,16 @@ def test_real_workspace_prepares_repo_and_runs_project(monkeypatch, tmp_path):
     assert c.post(f"{W}/project-runs", json={"files": [{"name": "x.exe", "contentBase64": "AA=="}]}).status_code == 400
     rid = c.post(f"{W}/project-runs", json={"files": files}).json()["runId"]
     pr = c.get(f"{W}/project-runs").json()[0]
-    assert pr["id"] == rid and pr["gate"] == "g1_requirements"
-    assert c.post(f"{W}/project-runs/{rid}/gates/g1_requirements", json={"decision": "approve"}).status_code == 204
-    pr = c.get(f"{W}/project-runs").json()[0]
-    c.post(f"{W}/project-runs/{rid}/gates/{pr['gate']}", json={"decision": "approve"})
+    # Hội đồng debate đồng thuận: không cổng nào cần người, issue tạo luôn
+    assert pr["id"] == rid and pr["gate"] is None and pr["stage"] == "issues_created" and pr["debateRound"] == 1
     issues = c.get(f"{W}/issues").json()
     assert issues and all(i["number"] in gh.issues for i in issues)  # issue tạo trên GitHub (giả) của repo
 
 
 def test_background_mode_returns_immediately():
-    ws = srv.Workspace(":memory:", background=True)
+    proj = yaml.safe_load(srv.PROJECT_FILE.read_text(encoding="utf-8"))
+    ws = srv.Workspace(":memory:", background=True, project={
+        **proj, "manual_task_start": True, "autonomy": {"always_human": ["g_solution_review"]}})
     n = sorted(ws.task_runs())[0]
     ws.start_run(n, "an")
     assert ws.run(n)["status"] in ("running", "waiting")

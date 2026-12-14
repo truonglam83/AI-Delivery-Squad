@@ -10,10 +10,14 @@ STATUS_LABEL = {"todo": "Todo", "in_progress": "In progress", "in_review": "In r
                 "need_test": "Need test", "testing": "Testing", "done": "Done"}
 ARTIFACT_KIND = {"design_tests": "test_cases", "design_regression": "test_cases", "update_tests": "test_cases",
                  "propose_solution": "spec", "review_ai": "review", "open_pr": "pr", "run_tests": "test_result",
-                 "verify_fixes": "test_result", "log_bugs": "bug", "analyze_root_cause": "bug", "implement": "code"}
-GATE_NOTE = {"dev_run": "Chờ dev bấm Run Dev Agent", "g_solution_review": "Chờ Lead duyệt hướng xử lý (H4)",
-             "g3_peer_review": "Chờ reviewer duyệt MR (H6)", "tester_run": "Chờ tester bấm Run QA Runner",
-             "g4_test_signoff": "Chờ tester xác nhận kết quả test (H8)", "escalate": "Chờ Lead quyết tiếp tục hay dừng (H9)"}
+                 "verify_fixes": "test_result", "log_bugs": "bug", "analyze_root_cause": "bug", "implement": "code",
+                 "debate_solution": "review", "debate_code": "review", "debate_test": "review",
+                 "build_evidence": "test_result"}
+GATE_NOTE = {"dev_run": "Chờ dev bấm Run Dev Agent", "g_solution_review": "Hội đồng chưa tự chốt được hướng xử lý: chờ Lead (H4)",
+             "g3_peer_review": "Hội đồng chưa tự chốt được MR: chờ reviewer (H6)", "tester_run": "Chờ tester bấm Run QA Runner",
+             "g4_test_signoff": "Hội đồng chưa tự chốt được kết quả test: chờ tester (H8)",
+             "g_evidence": "Gói bằng chứng còn thiếu: chờ tester verify",
+             "escalate": "Chờ Lead quyết tiếp tục hay dừng (H9)"}
 
 
 def _first(trace: list, event: str) -> str:
@@ -39,6 +43,13 @@ def run_state(view: RunView, wf: WorkflowSpec, issue_number: int) -> dict:
             steps.append({"id": f"{nid}-{i}", "nodeId": nid, "label": f"{t['agent']} · {t['skill']}", "agent": nodes[nid].agent,
                           "startedAt": at, "endedAt": at, "status": "done",
                           "summary": f"{len(problems)} lỗi check" if problems else "Đạt contract và check"})
+        elif t["event"] == "debate":
+            states[nid] = "done"
+            label = {"consensus": "đồng thuận", "revise": "cần sửa", "escalate": "cần người chốt"}[t["outcome"]]
+            steps.append({"id": f"{nid}-{i}", "nodeId": nid, "label": f"Hội đồng debate · vòng {t['round']}",
+                          "agent": "moderator", "startedAt": at, "endedAt": at, "status": "done",
+                          "summary": f"{label}, tin cậy {t['confidence']:.2f}, rủi ro {t['risk']}"
+                                     + (f" · {'; '.join(t['reasons'])}" if t.get("reasons") else "")})
         elif t["event"] == "gate":
             steps.append({"id": f"{nid}-{i}", "nodeId": nid, "label": nid, "startedAt": at, "endedAt": at, "status": "done",
                           "summary": f"{t.get('actor') or ''}: {t.get('decision')}" + (f" · {t['comment']}" if t.get("comment") else "")})
@@ -51,7 +62,10 @@ def run_state(view: RunView, wf: WorkflowSpec, issue_number: int) -> dict:
     if view.waiting:
         gate = view.waiting["gate"]
         states[gate] = "waiting"
-        out.update(currentNode=gate, waitingFor=view.waiting.get("actor"), waitingNote=GATE_NOTE.get(gate, f"Chờ duyệt {gate}"))
+        note = GATE_NOTE.get(gate, f"Chờ duyệt {gate}")
+        if view.waiting.get("escalation"):
+            note += ". Lý do: " + "; ".join(view.waiting["escalation"])
+        out.update(currentNode=gate, waitingFor=view.waiting.get("actor"), waitingNote=note)
         if view.waiting.get("draft", {}) and view.waiting["draft"].get("text"):
             artifacts.append({"kind": "review", "title": f"Bản review A8 soạn sẵn cho {gate}",
                               "body": view.waiting["draft"]["text"], "createdAt": last_at})

@@ -6,7 +6,7 @@ kind: llm
 inputs:
   - {name: scope, contract: ScopeAnalysis, description: "Phạm vi"}
   - {name: backlog, contract: StoryBacklog, description: "Backlog sau debate"}
-  - {name: debate_log, contract: DebateLog, description: "Log debate"}
+  - {name: debate, contract: DebateVerdict, description: "Kết quả hội đồng debate yêu cầu (điểm còn mở, lý do cần người chốt nếu có)"}
 output: {contract: RequirementsPackage, description: "Bộ yêu cầu chờ duyệt"}
 steps:
   - {id: 1, action: "Viết summary 3-6 câu cho người duyệt"}

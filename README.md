@@ -4,7 +4,10 @@ Hệ thống agent tự động hoá việc giao phần mềm, từ tài liệu 
 
 Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt flow và agent](https://claude.ai/artifact/NHa2XVfTsVPmwCL1n3MRtg). README này tóm tắt bản chốt đó và trỏ vào code.
 
+> **Flow tự động (14/12/2026):** người bấm chạy một lần, **hội đồng agent tự debate** để chốt yêu cầu, kế hoạch, hướng xử lý, code và kết quả test; người chỉ được gọi khi debate không tự chốt được, và verify **gói bằng chứng** (ảnh, JSON, file test case, link MR) cuối mỗi task. Chi tiết: [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md). Bảng flow ở mục 2 dưới đây là flow cũ để tham chiếu; khi khác nhau thì DYNAMIC_WORKFLOW thắng.
+
 **Đọc tiếp:**
+- [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md): flow tự động bằng hội đồng debate, luật khi nào gọi người, gói bằng chứng.
 - [docs/DECISIONS.md](docs/DECISIONS.md): mọi quyết định đã chốt, theo thứ tự. Đọc trước khi làm tiếp.
 - [docs/AGENTS_AND_SKILLS.md](docs/AGENTS_AND_SKILLS.md): mô tả từng agent và skill, sinh từ YAML bằng `python -m src.registry catalog > docs/AGENTS_AND_SKILLS.md`.
 - [docs/ENGINE.md](docs/ENGINE.md): engine là gì, cách chạy, thao tác git khi chạy thật.
@@ -108,7 +111,7 @@ Mỗi bước gọi agent hiện vòng xoay, agent chạy nền nên đóng tran
 ## 1. Nguyên tắc nền
 
 - **Agent làm việc chính.** Phân tích, viết yêu cầu, thiết kế, chia task, viết test, code, review, chạy test và log bug đều do agent làm.
-- **Con người chỉ duyệt và bắt lỗi cơ bản.** Người xem kết quả agent đưa ra rồi bấm Duyệt hoặc ghi góp ý ngắn. Người không tự viết tài liệu, code hay test. Có 9 điểm người tham gia, mã H1 đến H9.
+- **Agent tự debate, người chỉ chốt khi cần.** Mỗi kết quả quan trọng qua một hội đồng agent và trọng tài độc lập. Đồng thuận thì tự đi tiếp; các cổng H1, H2, H4, H6, H8 chỉ hỏi người khi hội đồng không tự chốt được (luật `autonomy` của dự án). Người verify gói bằng chứng cuối task. H9 vẫn luôn là người quyết.
 - **Agent có thể chia việc cho sub-agent.** Ví dụ QA Runner chạy song song từng test case. Quyền của sub-agent không được rộng hơn agent cha.
 - **Kiểm tra độc lập.** Agent kiểm tra (A8 Review, A9 QA Runner) chỉ được đọc và chạy model khác với Dev Agent. Người review luôn khác người code.
 - **Done do tool chốt.** Issue chỉ đóng khi lần chạy test gần nhất pass hết, không dựa vào lời agent.
@@ -201,11 +204,12 @@ Task có cờ xử lý theo trạng thái, task khác chạy tiếp:
 | A7 | Dev Agent | `agents/dev.yaml` | Code cho mọi test pass, sửa bug theo root cause | Ghi | Thực thi |
 | A8 | Review Agent | `agents/reviewer.yaml` | Sub-agent review trước khi tạo MR (kèm soát bảo mật và chất lượng test); soạn sẵn review ở mọi cổng người duyệt | Đọc | Verifier |
 | A9 | QA Runner | `agents/qa_runner.yaml` | Chạy test case, chụp màn hình khoanh chỗ được test, viết bug, kiểm lại bug đã sửa | Đọc | Verifier |
+| A11 | Debate Moderator | `agents/moderator.yaml` | Trọng tài độc lập của mọi hội đồng debate: kết luận đồng thuận, sửa tiếp hay gọi người | Đọc | Verifier |
 | A10 | Skill Coach | `agents/skill_coach.yaml` | Gom lỗi lặp lại sau các lần chạy, đề xuất sửa skill cho H10 duyệt | Đọc | Suy luận |
 | W1 | Ingestor | `agents/ingestor.yaml` | Đọc tài liệu thành Markdown | | Không dùng LLM |
 | W2 | GitHub Sync | `agents/github_sync.yaml` | Issue, MR, merge, label trạng thái, bug, đóng issue | Ghi | Không dùng LLM |
 | W3 | Assigner | `agents/assigner.yaml` | Chia đều task, chọn sẵn reviewer và tester | Ghi | Không dùng LLM |
-| W4 | Test Report | `agents/test_reporter.yaml` | Xuất file xlsx test case kèm ảnh ở bước chốt | Ghi | Không dùng LLM |
+| W4 | Test Report | `agents/test_reporter.yaml` | Xuất file xlsx test case kèm ảnh; gói bằng chứng cuối task cho người verify | Ghi | Không dùng LLM |
 | W5 | Skill Regression | `agents/skill_regression.yaml` | Chạy skill cũ và mới trên ví dụ đã lưu trước H10 | Đọc | Không dùng LLM |
 
 Model: Suy luận là Claude Opus; Thực thi là Claude Sonnet hoặc Gemini Flash; Verifier là model khác họ với Thực thi (ví dụ Gemini Pro). Đổi trong YAML của từng agent và `config/llm_router.py`.

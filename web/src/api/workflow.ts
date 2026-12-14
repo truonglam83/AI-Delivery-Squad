@@ -79,14 +79,30 @@ const STATUS_MAP: Record<string, Status> = {
   done: 'Done',
 }
 
-const GATE_MODES: GateMode[] = ['trigger', 'approval', 'checkpoint']
+const GATE_MODES: GateMode[] = ['trigger', 'approval', 'checkpoint', 'escalation']
+
+/** Nhãn cho node mới của flow tự động (debate, bằng chứng); node cũ lấy nhãn từ TASK_WORKFLOW. */
+const EXTRA_LABELS: Record<string, string> = {
+  debate_requirements: 'Hội đồng · yêu cầu',
+  debate_plan: 'Hội đồng · kế hoạch',
+  debate_solution: 'Hội đồng · hướng xử lý',
+  debate_code: 'Hội đồng · code review',
+  debate_test: 'Hội đồng · kết quả test',
+  g_solution_review: 'H4 · Lead chốt (khi cần)',
+  g3_peer_review: 'H6 · Reviewer chốt (khi cần)',
+  g4_test_signoff: 'H8 · Tester chốt (khi cần)',
+  build_evidence: 'Gói bằng chứng',
+  g_evidence: 'Verify bằng chứng',
+  dev_run: 'H3 · Bắt đầu task',
+  tester_run: 'H7 · Bắt đầu test',
+}
 
 /** Chuyển JSON export của engine sang WorkflowDef. Node không có toạ độ thì tự xếp theo bậc. */
 export function fromEngineExport(x: EngineWorkflowExport, id = 'task'): WorkflowDef {
   const known = Object.fromEntries(TASK_WORKFLOW.nodes.map((n) => [n.id, n]))
   const kindOf = (t?: string): NodeKind => {
     const v = (t ?? '').toLowerCase()
-    if (v === 'agent' || v === 'gate' || v === 'end') return v
+    if (v === 'agent' || v === 'gate' || v === 'end' || v === 'debate') return v
     if (GATE_MODES.includes(v as GateMode)) return 'gate'
     return 'worker'
   }
@@ -95,7 +111,7 @@ export function fromEngineExport(x: EngineWorkflowExport, id = 'task'): Workflow
     const mode = [n.kind, n.type].find((v) => GATE_MODES.includes(v as GateMode)) as GateMode | undefined
     return {
       id: n.id,
-      label: n.label ?? known[n.id]?.label ?? n.id,
+      label: n.label ?? EXTRA_LABELS[n.id] ?? known[n.id]?.label ?? n.id,
       kind,
       agent: n.agent ?? undefined,
       skill: n.skill ?? undefined,
@@ -104,6 +120,8 @@ export function fromEngineExport(x: EngineWorkflowExport, id = 'task'): Workflow
       gateRole: (n.actor ?? n.role ?? undefined) as GateRole | undefined,
       status: n.sets_status ? STATUS_MAP[n.sets_status] : undefined,
       pos: known[n.id]?.pos,
+      panel: n.panel ?? undefined,
+      judge: n.judge ?? undefined,
     }
   })
   const edges = x.edges.map((e) => ({ from: e.from, to: e.to, label: e.label ?? undefined }))

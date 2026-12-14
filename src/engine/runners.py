@@ -35,16 +35,62 @@ class FakeSkillRunner:
         task = inputs.get("task")
         if task is not None and "task_id" in type(out).model_fields:
             out = out.model_copy(update={"task_id": task.id})
+        if task is not None and "ac_evidence" in type(out).model_fields and out.ac_evidence:
+            # Mẫu chỉ ghi bằng chứng cho AC của task mẫu: phủ cho mọi AC của task đang chạy
+            first = next(iter(out.ac_evidence.values()))
+            out = out.model_copy(update={"ac_evidence": {a: out.ac_evidence.get(a, first) for a in task.ac_ids}})
         patch = self.overrides.get(skill.id)
         if patch:
             out = type(out).model_validate(patch(out.model_dump(mode="json")))
+        ctx = inputs.get("context")
+        if ctx is not None and type(ctx).__name__ == "DebateContext":
+            out = _fit_debate(out, ctx)
         return out
 
 
+def _fit_debate(out: BaseModel, ctx) -> BaseModel:
+    """Mẫu viết cho vòng 1: đánh số lại điểm theo vòng đang chạy và cho trọng tài chỉ giữ điểm có người nêu."""
+    from src.contracts.artifacts import DebateJudgement, DebateTurn
 
-def _debate_agree(d: dict) -> dict:
-    last = {**d["rounds"][-1], "consensus": True, "objections": [o for o in d["rounds"][-1].get("objections", []) if o.get("severity") != "blocker"]}
-    return {**d, "rounds": d["rounds"][:-1] + [last]}
+    if isinstance(out, DebateTurn):
+        taken = {p.id for sp in ctx.current for p in sp.turn.points}
+        pts, k = [], 0
+        for p in out.points:
+            k += 1
+            while f"P{ctx.round}-{k:02d}" in taken:
+                k += 1
+            pts.append(p.model_copy(update={"id": f"P{ctx.round}-{k:02d}"}))
+        note = out.note
+        if ctx.current and pts:
+            # Người nói sau không lặp lại điểm đã có
+            pts, note = [], "Không có điểm mới ngoài ý kiến của người nói trước."
+        stance = out.stance if (pts or out.rebuttals or out.stance == "agree") else "agree"
+        return DebateTurn(stance=stance, points=pts, resolved=[], rebuttals=[], note=note)
+    if isinstance(out, DebateJudgement):
+        raised = [p for sp in ctx.current for p in sp.turn.points]
+        blockers = [p for p in raised if p.severity == "blocker"]
+        data = out.model_dump(mode="json")
+        data["invite"] = [a for a in out.invite if a in ctx.reserve]
+        if out.outcome == "consensus":
+            data["unresolved"] = [p.model_dump(mode="json") for p in raised if p.severity != "blocker"]
+        elif blockers:
+            data["unresolved"] = [p.model_dump(mode="json") for p in blockers]
+        elif out.outcome == "revise":
+            data.update(outcome="consensus", unresolved=[])
+        return DebateJudgement.model_validate(data)
+    return out
+
+
+
+def _critic_agree(d: dict) -> dict:
+    return {**d, "stance": "agree", "points": [p for p in d.get("points", []) if p.get("severity") != "blocker"],
+            "rebuttals": [], "note": d.get("note") or "Đồng ý với đề xuất."}
+
+
+def _judge_consensus(d: dict) -> dict:
+    return {**d, "outcome": "consensus", "recommendation": "approve", "confidence": 0.9, "risk": "low",
+            "unresolved": [], "invite": [], "escalation_reason": "",
+            "summary": "Hội đồng thống nhất: không còn điểm chặn, đi tiếp không cần người chốt."}
 
 
 def _review_pass(d: dict) -> dict:
@@ -59,8 +105,9 @@ def _tests_pass(d: dict) -> dict:
     return {**d, "executions": ex, "verdict": "pass", "bug_drafts": []}
 
 
-# Đường "suôn sẻ": PM và BA đồng thuận ngay, AI review đạt, test pass hết, để demo đi tới Done.
-HAPPY_PATH = {"critique-requirements": _debate_agree, "review-pull-request": _review_pass, "execute-tests": _tests_pass}
+# Đường "suôn sẻ": mọi hội đồng debate đồng thuận ngay (không cần người chốt), AI review đạt, test pass hết, để demo đi tới Done.
+HAPPY_PATH = {"debate-critique": _critic_agree, "debate-judge": _judge_consensus,
+              "review-pull-request": _review_pass, "execute-tests": _tests_pass}
 
 
 class WorkerRunner:

@@ -21,9 +21,35 @@ def describe(t: dict) -> str | None:
         for p in t.get("problems") or []:
             s += f"\n      ⚠ {p}"
         return s
+    if ev == "debate_start":
+        extra = f" · dự bị: {', '.join(t['reserve'])}" if t.get("reserve") else ""
+        return f"⚖ {t['node']:<20} vòng {t['round']}: hội đồng {', '.join(t['panel'])}{extra}"
+    if ev == "debate_turn":
+        icon = "✓" if t["stance"] == "agree" else "✗"
+        s = f"    {icon} {t['agent']}: {'đồng ý' if t['stance'] == 'agree' else 'phản đối'}"
+        bits = [f"{t['points']} điểm ({t['blockers']} chặn)" if t.get("points") else "",
+                f"{t['resolved']} điểm đã xử lý" if t.get("resolved") else "",
+                f"bác {t['rebuttals']} điểm" if t.get("rebuttals") else ""]
+        bits = [b for b in bits if b]
+        if bits:
+            s += " · " + ", ".join(bits)
+        if t.get("note"):
+            s += f" · {t['note']}"
+        return s
+    if ev == "debate":
+        label = {"consensus": "đồng thuận, tự đi tiếp", "revise": "cần sửa, quay lại người đề xuất",
+                 "escalate": "cần người chốt"}[t["outcome"]]
+        s = f"⚖ {t['node']:<20} {t['judge']} kết luận: {label} (tin cậy {t['confidence']:.2f}, rủi ro {t['risk']})"
+        if t["judge_outcome"] != t["outcome"]:
+            s += f" · trọng tài đề xuất {t['judge_outcome']}, luật dự án đổi thành {t['outcome']}"
+        for r in t.get("reasons") or []:
+            s += f"\n      ⚑ {r}"
+        return s
     if ev == "gate":
         who = f" bởi {t['actor']}" if t.get("actor") else ""
         note = f": {t['comment']}" if t.get("comment") else ""
+        if t.get("auto"):
+            return f"■ {t['node']:<20} tự qua{note}"
         return f"■ {t['node']:<20} {t['decision']}{who}{note}"
     if ev == "max_visits":
         return f"↺ {t['node']:<20} vượt số vòng, chuyển tới {t['to']}"

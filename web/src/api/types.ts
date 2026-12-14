@@ -71,10 +71,12 @@ export interface Issue {
 
 /* ---------- Workflow ---------- */
 
-export type NodeKind = 'agent' | 'gate' | 'worker' | 'end'
+/** debate = hội đồng agent tranh luận, trọng tài độc lập chấm; đồng thuận thì tự đi tiếp. */
+export type NodeKind = 'agent' | 'gate' | 'worker' | 'end' | 'debate'
 export type GateRole = 'dev' | 'reviewer' | 'tester' | 'lead' | 'pm'
-/** trigger = người bấm Run; approval = người duyệt; checkpoint = tự qua theo điều kiện, nếu không thì chờ người. */
-export type GateMode = 'trigger' | 'approval' | 'checkpoint'
+/** trigger = người bấm Run; approval = người duyệt; checkpoint = tự qua theo điều kiện, nếu không thì chờ người;
+ *  escalation = chỉ hỏi người khi hội đồng debate trước đó không tự chốt được. */
+export type GateMode = 'trigger' | 'approval' | 'checkpoint' | 'escalation'
 
 export interface WorkflowNode {
   id: string
@@ -90,6 +92,9 @@ export interface WorkflowNode {
   status?: Status
   /** Toạ độ lưới (cột, hàng) để vẽ sơ đồ. Backend có thể bỏ trống, UI tự xếp. */
   pos?: [number, number]
+  /** Node debate: thành viên hội đồng và trọng tài. */
+  panel?: { agent: string; lens: string; reserve?: boolean; when?: unknown }[]
+  judge?: string
 }
 
 export interface WorkflowEdge {
@@ -191,6 +196,9 @@ export interface EngineWorkflowExport {
     sets_status?: string | null
     max_visits?: number | null
     label?: string
+    judge?: string | null
+    question?: string | null
+    panel?: { agent: string; lens: string; reserve?: boolean; when?: unknown }[] | null
   }[]
   edges: { from: string; to: string; label?: string | null }[]
 }
@@ -227,6 +235,8 @@ export interface ProjectRun {
   draft?: string
   /** Tên kết quả cổng này cho xem, đọc bằng getProjectData. */
   shows?: string[]
+  /** Vì sao hội đồng agent không tự chốt được, phải gọi người (cổng escalation). */
+  escalation?: string[]
   spent?: number
   budget?: number
 }

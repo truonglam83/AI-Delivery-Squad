@@ -46,7 +46,7 @@ def stories_have_negative_case(output: StoryBacklog, inputs: dict) -> list[str]:
 def package_consistent(output: RequirementsPackage, inputs: dict) -> list[str]:
     errors = stories_cover_scope(output.backlog, {"scope": output.scope})
     errors += stories_reference_known_requirements(output.backlog, {"scope": output.scope})
-    log = inputs.get("debate_log")
-    if log is not None and not log.consensus and not output.unresolved:
+    debate = inputs.get("debate")
+    if debate is not None and debate.outcome != "consensus" and not output.unresolved:
         errors.append("Debate chưa đồng thuận nhưng unresolved đang rỗng: phải liệt kê điểm còn bất đồng cho người duyệt")
     return errors

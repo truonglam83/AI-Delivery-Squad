@@ -5,8 +5,8 @@ import { useSession } from '../state/session'
 import { useWs } from '../state/workspace'
 
 const GATE_LABEL: Record<string, string> = {
-  g1_requirements: 'H1 · Duyệt bộ yêu cầu',
-  g1b_plan: 'H2 · Duyệt thiết kế và danh sách task',
+  g1_requirements: 'H1 · Hội đồng agent cần người chốt bộ yêu cầu',
+  g1b_plan: 'H2 · Hội đồng agent cần người chốt thiết kế và danh sách task',
   budget_limit: 'Chạm trần chi phí',
   skill_failed: 'Một bước của agent bị lỗi',
 }
@@ -46,6 +46,13 @@ export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => vo
       <strong>{GATE_LABEL[run.gate] ?? run.gate}</strong>
       {run.waitingRole && <span className="muted small"> · cần role {run.waitingRole}</span>}
       {run.budget ? <span className="muted small"> · đã tiêu {run.spent?.toFixed(2)}/{run.budget.toFixed(2)} USD</span> : null}
+      {!!run.escalation?.length && (
+        <ul className="small escalation">
+          {run.escalation.map((r) => (
+            <li key={r}>⚑ {r}</li>
+          ))}
+        </ul>
+      )}
       {!!run.shows?.length && (
         <div className="small">
           Xem kết quả:{' '}

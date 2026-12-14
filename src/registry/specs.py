@@ -188,16 +188,30 @@ class GateAssist(Spec):
     question: str = Field(min_length=5, description="Cổng này duyệt điều gì, đưa cho agent soạn review")
 
 
+class Panelist(Spec):
+    """Thành viên hội đồng debate. Có `when` thì chỉ được mời khi điều kiện đúng (hội đồng thay đổi theo dữ liệu)."""
+
+    agent: str
+    lens: str = Field(min_length=5, description="Góc nhìn phản biện của thành viên này")
+    when: Optional[AutoWhen] = Field(default=None, description="Chỉ mời khi state[state].field thuộc values")
+    reserve: bool = Field(default=False, description="Dự bị: chỉ vào khi trọng tài mời (invite) ở vòng sau")
+
+
+DEBATE_CRITIQUE_SKILL = "debate-critique"
+DEBATE_JUDGE_SKILL = "debate-judge"
+
+
 class Node(Spec):
     id: str = Field(pattern=SNAKE)
-    type: Literal["skill", "gate", "end"]
+    type: Literal["skill", "gate", "end", "debate"]
     # skill
     agent: Optional[str] = None
     skill: Optional[str] = None
     bind: dict[str, str] = {}
     writes: Optional[str] = None
     # gate
-    mode: Optional[Literal["trigger", "approval", "checkpoint"]] = None
+    # escalation: cổng chỉ hỏi người khi debate trước đó cần người chốt (xem field debate)
+    mode: Optional[Literal["trigger", "approval", "checkpoint", "escalation"]] = None
     role: Optional[Role] = None
     actor: Optional[Literal["assignee", "reviewer", "tester", "lead", "any"]] = None  # lead = assignment.lead của task
     shows: list[str] = []
@@ -209,6 +223,14 @@ class Node(Spec):
     # GitHub là nguồn sự thật: sau khi node ghi kết quả, engine post nội dung thành comment lên issue hoặc MR
     post_to: Optional[Literal["issue", "pull_request"]] = Field(
         default=None, description="Tên state (issue hoặc pull_request) để engine post kết quả node thành comment")
+    # debate: hội đồng agent tranh luận về subject, trọng tài độc lập chấm, engine áp AutonomyPolicy
+    subject: list[str] = Field(default=[], description="debate: các state key được đem ra tranh luận")
+    question: Optional[str] = Field(default=None, description="debate: hội đồng cần trả lời câu hỏi gì")
+    panel: list[Panelist] = Field(default=[], description="debate: thành viên, nói theo thứ tự khai báo")
+    judge: Optional[str] = Field(default=None, description="debate: agent trọng tài, không được ngồi trong panel")
+    feedback: Optional[str] = Field(default=None, description="debate: state GateDecision của cổng sau, để vòng debate lại nghe góp ý của người")
+    # escalation gate
+    debate: Optional[str] = Field(default=None, description="escalation: state DebateVerdict quyết cổng có cần người không")
     # end
     outcome: Optional[Literal["success", "blocked"]] = None
     spawns: Optional[str] = Field(default=None, description="workflow con chạy cho từng issue")
@@ -226,15 +248,32 @@ class Node(Spec):
             if bad:
                 raise ValueError(f"node {self.id} ({self.type}) không được có {bad}")
 
+        debate_fields = ("subject", "question", "panel", "judge", "feedback")
         if self.type == "skill":
             if not (self.agent and self.skill and self.writes):
                 raise ValueError(f"node {self.id}: skill cần agent, skill, writes")
-            forbid("mode", "role", "actor", "options", "outcome", "spawns", "optional_flag", "auto_when", "assist")
+            forbid("mode", "role", "actor", "options", "outcome", "spawns", "optional_flag", "auto_when", "assist",
+                   "debate", *debate_fields)
+        elif self.type == "debate":
+            if not (self.subject and self.question and self.panel and self.judge and self.writes and self.route):
+                raise ValueError(f"node {self.id}: debate cần subject, question, panel, judge, writes, route theo outcome")
+            if self.route.field != "outcome":
+                raise ValueError(f"node {self.id}: debate phải route theo 'outcome'")
+            if not self.max_visits:
+                raise ValueError(f"node {self.id}: debate cần max_visits (trần số vòng)")
+            if self.judge in {p.agent for p in self.panel}:
+                raise ValueError(f"node {self.id}: trọng tài '{self.judge}' không được ngồi trong panel")
+            if all(p.reserve or p.when for p in self.panel):
+                raise ValueError(f"node {self.id}: panel cần ít nhất một thành viên luôn có mặt")
+            forbid("agent", "skill", "bind", "mode", "role", "actor", "options", "outcome", "spawns",
+                   "optional_flag", "auto_when", "assist", "independent_of", "debate")
         elif self.type == "gate":
             if not (self.mode and self.role and self.actor):
                 raise ValueError(f"node {self.id}: gate cần mode, role, actor")
-            forbid("agent", "skill", "bind", "outcome", "spawns", "independent_of")
-            if self.mode in ("approval", "checkpoint"):
+            forbid("agent", "skill", "bind", "outcome", "spawns", "independent_of", *debate_fields)
+            if (self.mode == "escalation") != (self.debate is not None):
+                raise ValueError(f"node {self.id}: field debate bắt buộc với mode escalation và chỉ dùng cho escalation")
+            if self.mode in ("approval", "checkpoint", "escalation"):
                 if not self.options or not self.writes or not self.route:
                     raise ValueError(f"node {self.id}: cổng duyệt cần options, writes, route theo decision")
                 if self.assist is None:
@@ -242,12 +281,14 @@ class Node(Spec):
                 if (self.mode == "checkpoint") != (self.auto_when is not None):
                     raise ValueError(f"node {self.id}: auto_when bắt buộc với checkpoint và chỉ dùng cho checkpoint")
             else:
-                forbid("options", "writes", "route", "optional_flag", "auto_when", "assist", "post_to")
+                # trigger: optional_flag=false thì engine tự bấm Run (task tự chạy, không chờ người)
+                forbid("options", "writes", "route", "auto_when", "assist", "post_to")
         else:
             if not self.outcome:
                 raise ValueError(f"node {self.id}: end cần outcome")
             forbid("agent", "skill", "bind", "writes", "mode", "role", "actor", "next", "route",
-                   "max_visits", "on_max_visits", "optional_flag", "auto_when", "independent_of", "assist", "post_to")
+                   "max_visits", "on_max_visits", "optional_flag", "auto_when", "independent_of", "assist", "post_to",
+                   "debate", *debate_fields)
         if self.type != "end" and bool(self.next) == bool(self.route):
             raise ValueError(f"node {self.id}: cần đúng một trong next hoặc route")
         if bool(self.max_visits) != bool(self.on_max_visits):

@@ -62,6 +62,19 @@ class Member(Contract):
     role: Literal["pm", "ba", "lead", "dev", "tester"]
 
 
+class AutonomyPolicy(Contract):
+    """Luật cứng (engine áp, không do LLM tự quyết) để biết debate xong có cần người chốt không."""
+
+    min_confidence: float = Field(default=0.7, ge=0, le=1,
+                                  description="Trọng tài đồng thuận nhưng độ tin cậy dưới mức này thì gọi người")
+    escalate_risk: list[Literal["low", "medium", "high"]] = Field(
+        default=["high"], description="Mức rủi ro trọng tài đánh giá mà luôn phải có người chốt")
+    always_human: list[str] = Field(
+        default=[], description="Id cổng luôn hỏi người dù debate đồng thuận (ví dụ g3_peer_review nếu muốn người duyệt mọi merge)")
+    escalate_on_dissent: bool = Field(
+        default=True, description="Còn thành viên hội đồng phản đối ở vòng cuối thì gọi người, kể cả khi trọng tài đồng thuận")
+
+
 class ProjectConfig(Contract):
     name: str = Field(min_length=1)
     repo: str = Field(pattern=r"^[\w.-]+/[\w.-]+$")
@@ -69,7 +82,11 @@ class ProjectConfig(Contract):
     debate_max_rounds: int = Field(default=3, ge=1, le=5)
     max_review_loops: int = Field(default=3, ge=1, le=10)
     max_bug_loops: int = Field(default=3, ge=1, le=10)
-    plan_review_gate: bool = Field(default=True, description="Bật cổng G1b (Lead duyệt task)")
+    plan_review_gate: bool = Field(default=True, description="(Cũ) cổng G1b nay là cổng leo thang sau debate kế hoạch; giữ để file cấu hình cũ vẫn đọc được")
+    manual_task_start: bool = Field(default=False, description="True: dev phải bấm Run (H3) mới bắt đầu task. False: task tự chạy ngay sau khi flow dự án xong")
+    manual_test_start: bool = Field(default=False, description="True: tester phải bấm Run (H7). False: QA Runner tự chạy sau khi merge")
+    autonomy: "AutonomyPolicy" = Field(default_factory=lambda: AutonomyPolicy(),
+                                       description="Khi nào kết quả debate được tự đi tiếp, khi nào phải gọi người chốt")
 
     def logins(self, role: str) -> list[str]:
         return [m.login for m in self.members if m.role == role]
@@ -340,6 +357,125 @@ class DebateLog(Contract):
         return self.rounds[-1].consensus
 
 
+# ---------------------------------------------------------------- debate tự động (hội đồng agent)
+#
+# Một node `debate` mời một hội đồng agent phản biện kết quả của bước trước (subject).
+# Mỗi vòng: từng thành viên nói lần lượt (DebateTurn, thấy lượt của người nói trước),
+# rồi trọng tài độc lập chấm (DebateJudgement). Engine gộp thành DebateVerdict,
+# áp AutonomyPolicy để quyết: đồng thuận đi tiếp, sửa lại, hoặc gọi người chốt.
+
+DebateOutcome = Literal["consensus", "revise", "escalate"]
+DEBATE_POINT_ID = r"^P\d+-\d{2}$"
+
+
+class DebatePoint(Contract):
+    id: str = Field(pattern=DEBATE_POINT_ID, description="P<vòng>-<số>, ví dụ P1-01")
+    target: str = Field(min_length=2, description="ID (REQ, US, AC, TASK, TC) hoặc file:dòng bị phản biện")
+    claim: str = Field(min_length=5, description="Vấn đề, một câu")
+    evidence: str = Field(min_length=5, description="Trích dẫn từ subject chứng minh vấn đề")
+    severity: Severity
+    suggestion: str = Field(min_length=5, description="Đề xuất sửa làm được ngay")
+
+
+class DebateTurn(Contract):
+    """Một lượt nói của một thành viên hội đồng."""
+
+    stance: Literal["agree", "object"]
+    points: list[DebatePoint] = []
+    resolved: list[str] = Field(default=[], description="Id điểm của vòng trước mà thành viên này thấy đã được xử lý")
+    rebuttals: list[Rebuttal] = Field(default=[], description="Bác điểm của người khác (objection_ref = id điểm) kèm lý do")
+    note: str = Field(default="", description="Một hai câu tóm tắt quan điểm")
+
+    @model_validator(mode="after")
+    def _stance(self) -> "DebateTurn":
+        if self.stance == "agree" and any(p.severity == "blocker" for p in self.points):
+            raise ValueError("stance=agree thì không được nêu điểm mức blocker")
+        if self.stance == "object" and not self.points and not self.rebuttals:
+            raise ValueError("stance=object cần ít nhất một point hoặc rebuttal")
+        return self
+
+
+class DebateSpeech(Contract):
+    agent: str
+    lens: str
+    turn: DebateTurn
+
+
+class DebateRoundRecord(Contract):
+    round: int = Field(ge=1)
+    cycle: int = Field(default=1, ge=1, description="Lượt debate; tăng khi người góp ý ở cổng rồi debate lại")
+    feedback_at: str = Field(default="", description="Thời điểm góp ý của người mà vòng này đã nghe")
+    speeches: list[DebateSpeech] = []
+    judgement: Optional["DebateJudgement"] = None
+
+
+class DebateContext(Contract):
+    """Engine dựng cho mỗi lượt nói và cho trọng tài."""
+
+    debate_id: str
+    question: str = Field(description="Hội đồng cần trả lời câu hỏi gì")
+    round: int = Field(ge=1)
+    max_rounds: int = Field(ge=1)
+    speaker: str = Field(description="Agent đang nói, hoặc 'judge'")
+    lens: str = Field(default="", description="Góc nhìn của người nói (trọng tài để trống)")
+    subject: dict[str, Any] = Field(description="Tên state → nội dung đang được debate")
+    history: list[DebateRoundRecord] = Field(default=[], description="Các vòng trước, kể cả phán quyết")
+    current: list[DebateSpeech] = Field(default=[], description="Lượt đã nói trong vòng này")
+    human_feedback: str = Field(default="", description="Góp ý của người ở cổng nếu quay lại từ cổng")
+    reserve: list[str] = Field(default=[], description="Agent dự bị trọng tài có thể mời vào vòng sau")
+
+
+class DebateJudgement(Contract):
+    """Trọng tài độc lập (không tham gia tranh luận) chấm sau mỗi vòng."""
+
+    outcome: DebateOutcome
+    recommendation: Literal["approve", "change_request"] = Field(
+        default="approve", description="Nếu cổng sau debate tự đi: approve hay change_request (ví dụ test fail là bug thật)")
+    confidence: float = Field(ge=0, le=1)
+    risk: Literal["low", "medium", "high"]
+    summary: str = Field(min_length=10, description="Kết luận cho người đọc, 2-4 câu")
+    unresolved: list[DebatePoint] = Field(default=[], description="Điểm còn mở sau vòng này")
+    invite: list[str] = Field(default=[], description="Agent dự bị cần mời vào vòng sau (chỉ trong context.reserve)")
+    escalation_reason: str = Field(default="", description="Bắt buộc khi outcome=escalate: vì sao cần người chốt")
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "DebateJudgement":
+        if self.outcome == "consensus" and any(p.severity == "blocker" for p in self.unresolved):
+            raise ValueError("Không thể consensus khi còn điểm blocker chưa giải quyết")
+        if self.outcome == "revise" and not self.unresolved:
+            raise ValueError("outcome=revise cần liệt kê điểm phải sửa trong unresolved")
+        if self.outcome == "escalate" and len(self.escalation_reason) < 5:
+            raise ValueError("outcome=escalate cần escalation_reason")
+        return self
+
+
+class DebateVerdict(Contract):
+    """Kết quả cuối của một node debate (engine ghi). Bước sau và cổng người đọc từ đây."""
+
+    debate_id: str
+    question: str
+    outcome: DebateOutcome = Field(description="Sau khi áp AutonomyPolicy; route theo field này")
+    judge_outcome: DebateOutcome = Field(description="Trọng tài đề xuất, trước khi áp luật")
+    recommendation: Literal["approve", "change_request"] = "approve"
+    confidence: float = Field(ge=0, le=1)
+    risk: Literal["low", "medium", "high"]
+    summary: str = Field(min_length=10)
+    unresolved: list[DebatePoint] = []
+    participants: list[str] = Field(default=[], description="Agent đã nói ở vòng cuối")
+    rounds: list[DebateRoundRecord] = Field(min_length=1)
+    escalation_reasons: list[str] = Field(default=[], description="Vì sao cần người chốt (rỗng khi tự đi tiếp)")
+
+    @model_validator(mode="after")
+    def _escalated(self) -> "DebateVerdict":
+        if self.outcome == "escalate" and not self.escalation_reasons:
+            raise ValueError("outcome=escalate cần escalation_reasons")
+        return self
+
+    @property
+    def needs_human(self) -> bool:
+        return self.outcome != "consensus"
+
+
 class RequirementsPackage(Contract):
     version: int = Field(ge=1)
     summary: str = Field(min_length=10)
@@ -519,6 +655,47 @@ class TestReport(Contract):
     report_xlsx: str = Field(min_length=5, description="Đường dẫn hoặc URL file .xlsx")
     case_count: int = Field(ge=1)
     screenshot_count: int = Field(ge=0)
+
+
+class DebateEvidence(Contract):
+    debate_id: str
+    outcome: Literal["consensus", "revise", "escalate"]
+    rounds: int = Field(ge=1)
+    confidence: float = Field(ge=0, le=1)
+    risk: Literal["low", "medium", "high"]
+    summary: str
+
+
+class EvidencePack(Contract):
+    """Gói bằng chứng cuối task để người verify: src, test tự động, test case kèm ảnh, file xlsx, JSON debate.
+
+    Đủ bằng chứng thì cổng verify tự qua; thiếu thì gọi người (missing nói rõ thiếu gì)."""
+
+    task_id: str = Field(pattern=TASK_ID)
+    issue_number: int = Field(ge=1)
+    pr_url: str = ""
+    branch: str = ""
+    merge_sha: str = ""
+    commits: list[str] = []
+    files_changed: list[str] = []
+    test_command: str = ""
+    automated_tests_passed: bool = False
+    tests_added: list[str] = []
+    ac_evidence: dict[str, str] = Field(default={}, description="AC → file:dòng hoặc tên test chứng minh")
+    report_xlsx: str = ""
+    cases_total: int = Field(default=0, ge=0)
+    cases_passed: int = Field(default=0, ge=0)
+    screenshots: list[str] = []
+    debates: list[DebateEvidence] = []
+    bundle_json: str = Field(default="", description="File JSON gom toàn bộ output của các bước, để đối chiếu")
+    missing: list[str] = Field(default=[], description="Bằng chứng còn thiếu; rỗng thì complete")
+    complete: bool
+
+    @model_validator(mode="after")
+    def _complete(self) -> "EvidencePack":
+        if self.complete != (not self.missing):
+            raise ValueError("complete=true khi và chỉ khi missing rỗng")
+        return self
 
 
 class TestRunResult(Contract):
@@ -1232,7 +1409,7 @@ class RegressionResult(Contract):
 CONTRACTS: dict[str, type[Contract]] = {
     cls.__name__: cls
     for cls in [
-        ProjectConfig, GateDecision, GateContext, GateReviewDraft, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
+        ProjectConfig, GateDecision, GateContext, GateReviewDraft, DebateContext, DebateTurn, DebateJudgement, DebateVerdict, EvidencePack, DocumentSource, DocumentBundle, ScopeAnalysis, StoryBacklog, DebateLog,
         RequirementsPackage, TechSpec, Task, TaskPlan, PublishedIssue, IssueSet, Assignment,
         AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, TestReport, PostedComment,
         BusinessRuleSet, ClientQuestionList, DataDictionary, ReleasePlan, DocumentDiff, ChangeRequest,
@@ -1243,3 +1420,7 @@ CONTRACTS: dict[str, type[Contract]] = {
         SecurityReview, TestQualityReview, BugReportSet, BugFixVerification, RunFeedbackLog, SkillFeedback, SkillPatch, RegressionResult,
     ]
 }
+
+
+DebateRoundRecord.model_rebuild()
+ProjectConfig.model_rebuild()

@@ -1,0 +1,23 @@
+id: debate-judge
+version: 1.0.0
+name: Trọng tài debate
+description: "Trọng tài độc lập (không tham gia tranh luận) đọc các lượt nói của vòng, cân bằng chứng và rebuttal, kết luận đồng thuận, cần sửa tiếp hay phải gọi người chốt; chấm độ tin cậy và mức rủi ro; có thể mời thêm agent dự bị vào vòng sau."
+kind: llm
+inputs:
+  - {name: context, contract: DebateContext, description: "Câu hỏi, subject, các vòng trước và toàn bộ lượt nói của vòng này"}
+output: {contract: DebateJudgement, description: "Kết luận, độ tin cậy, rủi ro, điểm còn mở, agent mời thêm"}
+steps:
+  - {id: 1, action: "Đọc câu hỏi, subject và mọi lượt nói của vòng này cùng phán quyết các vòng trước"}
+  - {id: 2, action: "Cân từng điểm: giữ điểm có bằng chứng đứng vững, bỏ điểm đã bị rebuttal hợp lý hoặc đã được xác nhận resolved"}
+  - {id: 3, action: "Kết luận outcome: không còn blocker thì consensus; còn blocker sửa được thì revise; nếu bất đồng là quyết định kinh doanh, thiếu thông tin chỉ người có, hoặc lặp lại không tiến triển thì escalate kèm lý do"}
+  - {id: 4, action: "Chấm confidence 0-1 và risk low/medium/high; chọn recommendation approve hoặc change_request cho cổng sau"}
+  - {id: 5, action: "Nếu một góc nhìn còn thiếu mà có agent dự bị phù hợp trong context.reserve thì ghi vào invite; viết summary 2-4 câu cho người đọc"}
+rules: [debate_rules]
+tools: []
+checks:
+  - {id: SK-JDG-01, method: schema, severity: blocker, description: "Output là DebateJudgement; consensus thì không còn blocker; revise có unresolved; escalate có lý do"}
+  - {id: SK-JDG-02, method: script, script: "src.checks.debate:judgement_grounded", severity: blocker, description: "Điểm unresolved phải là điểm có người nêu; invite chỉ gồm agent dự bị"}
+  - {id: SK-JDG-03, method: llm, severity: major, evidence_required: true, description: "Không bỏ qua điểm blocker có bằng chứng chưa bị bác"}
+definition_of_done:
+  - Người chốt (nếu được gọi) đọc summary và unresolved là quyết được ngay
+failure: {max_attempts: 2, on_exhausted: fail}

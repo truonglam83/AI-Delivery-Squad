@@ -72,3 +72,16 @@ Tài liệu đi kèm:
 5. Chưa chốt: chạy thử đầu tiên ở đâu (đề xuất: repo private riêng với tài liệu mẫu trong `samples/`), model cụ thể cho từng vai, giới hạn chi phí mỗi task, engine chạy ở máy nào.
 6. Tom chọn **làm server nối UI với engine trước** (trước khi gọi Claude thật và trước MCP). Đã có `server/` chạy với agent giả.
 7. MCP: trước mắt chỉ GitHub. Đề xuất dùng MCP chính thức của GitHub cho issue/PR/code, cộng một MCP "project context" tự viết đọc wiki của repo (engine ghi kết quả đã duyệt lên wiki), gắn chung với `server/`. Chưa làm.
+
+## 8. Flow tự động bằng hội đồng debate (14/12/2026)
+
+Quyết định này thắng các mục 3 và 4 ở chỗ mâu thuẫn. Chi tiết: [DYNAMIC_WORKFLOW.md](DYNAMIC_WORKFLOW.md).
+
+1. Tom chốt hướng **tự động hoá hoàn toàn**: người bấm chạy → các agent tự debate để phân tích → ra kết quả cuối cho người review. Người chỉ nhúng tay khi debate xong mà cần người chốt chặn.
+2. Mục đích: cách cũ chậm vì chờ review từng bước. Trao quyền cho agent; người chỉ **verify bằng chứng** (ảnh, JSON, file test case pass) và source.
+3. Thêm node `debate` (hội đồng agent nói lần lượt theo góc nhìn, người đề xuất bảo vệ, trọng tài A11 Moderator độc lập chấm) ở 5 chỗ: yêu cầu, kế hoạch, hướng xử lý, code review, kết quả test. Thay vòng PM ⇄ BA cũ (`critique-requirements` đã bỏ).
+4. H1, H2, H4, H6, H8 thành cổng `escalation`: debate đồng thuận thì tự qua. Luật gọi người do engine áp (`ProjectConfig.autonomy`): hết số vòng, tin cậy dưới ngưỡng, rủi ro cao, còn agent phản đối, hoặc cổng nằm trong `always_human`.
+5. H3, H7 (bấm Run) mặc định tắt: task tự chạy ngay sau flow dự án, QA Runner tự chạy sau merge. Bật lại bằng `manual_task_start`, `manual_test_start`.
+6. Bỏ cổng `dev_fix`: Change request ở H6 hoặc debate code "revise" thì Dev Agent tự sửa và push lên cùng MR.
+7. Cuối task có **gói bằng chứng** (W4 `build-evidence-pack`) post lên issue; đủ thì tự đóng, thiếu thì gọi tester (`g_evidence`). Tool đóng issue vẫn kiểm test pass như cũ.
+8. H9 giữ nguyên: vòng sửa quá giới hạn thì Lead quyết.

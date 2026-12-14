@@ -18,7 +18,9 @@ def main(argv: list[str]) -> int:
         print(f"Skills: {len(reg.skills)} | Agents: {len(reg.agents)} | Workflows: {len(reg.workflows)}")
         for wf in reg.workflows.values():
             gates = sum(1 for n in wf.nodes if n.type == "gate")
-            print(f"  - {wf.id} v{wf.version}: {len(wf.nodes)} node, {gates} cổng")
+            debates = sum(1 for n in wf.nodes if n.type == "debate")
+            extra = f", {debates} debate" if debates else ""
+            print(f"  - {wf.id} v{wf.version}: {len(wf.nodes)} node, {gates} cổng{extra}")
         for i in issues:
             print(i)
         print("OK" if not errors else f"{len(errors)} lỗi")

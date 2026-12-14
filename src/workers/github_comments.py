@@ -9,7 +9,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from src.contracts.artifacts import (
-    GateDecision, PostedComment, ReviewResult, RootCauseReport, SolutionProposal, TestReport, TestRunResult, TestSuite,
+    DebateVerdict, EvidencePack, GateDecision, PostedComment, ReviewResult, RootCauseReport, SolutionProposal, TestReport, TestRunResult, TestSuite,
     VersionImpact, BugFixVerification,
 )
 from src.workers.context import WorkerContext
@@ -94,7 +94,41 @@ def _bug_fix(v: BugFixVerification) -> tuple[str, str]:
     return body, f"Kiểm lại bug: {fixed}/{len(v.checks)} đã sửa"
 
 
-FORMATTERS = {BugFixVerification: _bug_fix, RootCauseReport: _root_cause, VersionImpact: _impact, TestSuite: _suite, SolutionProposal: _solution, GateDecision: _decision, ReviewResult: _review,
+OUTCOME = {"consensus": "Đồng thuận, tự đi tiếp", "revise": "Cần sửa, quay lại người đề xuất", "escalate": "Cần người chốt"}
+STANCE = {"agree": "✅ đồng ý", "object": "❌ phản đối"}
+
+
+def _debate(v: DebateVerdict) -> tuple[str, str]:
+    last = v.rounds[-1]
+    speeches = "\n".join(f"| {s.agent} | {s.lens} | {STANCE[s.turn.stance]} | {s.turn.note} |" for s in last.speeches)
+    open_pts = "\n".join(f"- **{p.severity}** `{p.target}`: {p.claim} → {p.suggestion}" for p in v.unresolved)
+    why = "\n".join(f"- {r}" for r in v.escalation_reasons)
+    body = (f"**Hội đồng debate · vòng {last.round}: {OUTCOME[v.outcome]}**\n\n{v.summary}\n\n"
+            f"Tin cậy **{v.confidence:.2f}** · rủi ro **{v.risk}**"
+            + (f"\n\n**Vì sao cần người chốt**\n{why}" if why else "")
+            + (f"\n\n**Điểm còn mở**\n{open_pts}" if open_pts else "")
+            + f"\n\n<details><summary>Ý kiến từng thành viên</summary>\n\n| Agent | Góc nhìn | Quan điểm | Tóm tắt |\n|---|---|---|---|\n{speeches}\n</details>")
+    return body, f"Debate vòng {last.round}: {OUTCOME[v.outcome]} (tin cậy {v.confidence:.2f}, rủi ro {v.risk})"
+
+
+def _evidence(v: EvidencePack) -> tuple[str, str]:
+    head = "✅ Đủ bằng chứng, tự đóng issue" if v.complete else "⚠️ Thiếu bằng chứng, cần người verify"
+    ac = "\n".join(f"| {k} | `{x}` |" for k, x in v.ac_evidence.items())
+    shots = " ".join(f"[ảnh {i}]({u})" for i, u in enumerate(v.screenshots, 1))
+    deb = "\n".join(f"- **{d.debate_id}**: {d.outcome}, {d.rounds} vòng, tin cậy {d.confidence:.2f}, rủi ro {d.risk}. {d.summary}"
+                    for d in v.debates)
+    body = (f"**Gói bằng chứng {v.task_id}: {head}**\n\n"
+            + ("**Còn thiếu**\n" + "\n".join(f"- {m}" for m in v.missing) + "\n\n" if v.missing else "")
+            + f"**Source:** {v.pr_url or '(chưa có MR)'} · branch `{v.branch}` · merge `{v.merge_sha}`\n"
+            + f"**Test tự động:** `{v.test_command}` → {'pass' if v.automated_tests_passed else 'chưa pass'} ({len(v.tests_added)} test mới)\n"
+            + f"**Test case:** {v.cases_passed}/{v.cases_total} pass · file [{v.task_id}-testcase.xlsx]({v.report_xlsx}) · {shots}\n"
+            + f"**JSON đầy đủ:** `{v.bundle_json}`\n\n"
+            + (f"| AC | Bằng chứng |\n|---|---|\n{ac}\n\n" if ac else "")
+            + (f"**Hội đồng debate**\n{deb}" if deb else ""))
+    return body, f"Gói bằng chứng: {v.cases_passed}/{v.cases_total} case pass, " + ("đủ" if v.complete else f"thiếu {len(v.missing)} mục")
+
+
+FORMATTERS = {DebateVerdict: _debate, EvidencePack: _evidence, BugFixVerification: _bug_fix, RootCauseReport: _root_cause, VersionImpact: _impact, TestSuite: _suite, SolutionProposal: _solution, GateDecision: _decision, ReviewResult: _review,
               TestRunResult: _test_run, TestReport: _report}
 
 

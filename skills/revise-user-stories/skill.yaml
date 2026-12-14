@@ -6,7 +6,7 @@ kind: llm
 inputs:
   - {name: scope, contract: ScopeAnalysis, description: "Phạm vi"}
   - {name: backlog, contract: StoryBacklog, description: "Backlog hiện tại"}
-  - {name: debate_log, contract: DebateLog, description: "Log debate, vòng cuối chứa objection cần xử lý"}
+  - {name: debate, contract: DebateVerdict, description: "Kết quả hội đồng debate yêu cầu; unresolved là điểm cần xử lý"}
   - {name: human_feedback, contract: GateDecision, required: false, description: "Góp ý của người duyệt G1 nếu quay lại từ cổng"}
 output: {contract: StoryBacklog, description: "Backlog đã sửa, kèm rebuttals"}
 steps:

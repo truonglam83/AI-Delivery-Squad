@@ -12,6 +12,7 @@ inputs:
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug cần sửa nếu quay lại từ test"}
   - {name: root_causes, contract: RootCauseReport, required: false, description: "Nguyên nhân gốc của bug do A5 analyze-root-cause tìm"}
   - {name: lead_feedback, contract: GateDecision, required: false, description: "Góp ý của Lead ở H4"}
+  - {name: debate, contract: DebateVerdict, required: false, description: "Kết quả hội đồng debate hướng xử lý nếu quay lại để sửa; unresolved là điểm phải xử lý"}
 output: {contract: SolutionProposal, description: "Đề xuất hướng xử lý"}
 steps:
   - {id: 1, action: "Đọc code liên quan tới task (và bug nếu có), tìm chỗ cần làm"}
