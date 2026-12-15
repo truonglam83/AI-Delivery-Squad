@@ -40,7 +40,7 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
  */
 
-const VERSION = 'v11'
+const VERSION = 'v12'
 const HOUR = 3600_000
 /** Bản demo chạy chậm lại để xem được từng bước. */
 const SLOW = 2
@@ -594,7 +594,7 @@ class MockEngine implements WorkspaceApi {
     if (s.phase === 'bug_wait') {
       this.vclock = changed
       const bug = this.seeds.find((b) => b.parent === n && b.phase !== 'done')
-      this.markBugWait(issue, bug?.number ?? 0, 'Không nhận dấu chấm phân cách nghìn')
+      this.markBugWait(issue, bug?.number ?? 0, bug?.description ?? '')
     }
     issue.statusChangedAt = iso(changed)
     if (issue.status === 'Done') issue.doneAt = iso(changed)
