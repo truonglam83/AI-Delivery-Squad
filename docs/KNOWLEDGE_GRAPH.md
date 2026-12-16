@@ -6,6 +6,25 @@ nguồn đó **một lần**, lưu vào **database** thành node và cạnh, r�
 
 File markdown vẫn là nguồn gốc (review, diff trên git như cũ). Graph chỉ là lớp index, build lại tự động khi nguồn đổi.
 
+## Đưa dự án vào là graph tự dựng, tuần tự
+
+Áp dụng cho **mọi dự án, mọi workflow** (project, task, change_request...), không cần chạy lệnh tay. Engine chạy
+workflow bằng `stream` và sau **mỗi bước** gọi `KnowledgeSync.on_step` (`src/kg/sync.py`):
+
+1. Lần đầu gặp dự án (theo `ProjectConfig.name`): index repo đích (`--repo-dir`, bản clone của workspace) vào graph dự án đó.
+2. Sau mỗi bước: state mới của run vào graph ngay. Gộp tài liệu → section tài liệu khách; phân tích phạm vi → REQ;
+   story → US, AC, BR; thiết kế → API, bảng, component; chia task → TASK; tạo issue, phân công → issue, người;
+   mỗi run task → TC, BUG.
+3. Incremental theo sha nên bước không đổi state thì không tốn gì. Index lỗi chỉ ghi log, không làm dừng flow.
+4. Agent viết code (Agent SDK) nhận `SQUAD_KG_DB`, `SQUAD_KG_PROJECT` của dự án đang chạy, nên `kg_*` hỏi đúng graph.
+
+DB nằm cạnh DB engine: `.runs/engine.sqlite` → `.runs/knowledge.sqlite`; workspace `ws-3.sqlite` → `ws-3-knowledge.sqlite`.
+Tắt bằng `Engine(..., knowledge=False)`. `python -m src.engine status <run>` in thêm một dòng graph đã có gì.
+
+![Đưa dự án vào: mỗi bước của workflow ghi vào knowledge graph](img/knowledge-graph-onboarding.png)
+
+## Kiến trúc
+
 ![Flow knowledge graph: nguồn → trích → SQLite → agent, HTML, CLI](img/knowledge-graph-flow.png)
 
 ## 1. Flow
@@ -141,10 +160,10 @@ Tìm kiếm là từ khoá (FTS5) cộng ưu tiên thực thể trùng tên, nê
 
 ## 5. Khi nào build lại
 
-- Repo: sau mỗi merge vào `develop` chạy `python -m src.kg build`. Chỉ file đổi được index lại (so sha); đổi tên
-  skill, contract thì các file markdown nhắc tới cũng được index lại.
-- Dự án khách: sau mỗi run engine xong, `python -m src.kg --project <tên> runs`; khi khách gửi tài liệu mới,
-  `python -m src.kg --project <tên> docs <thư mục>`.
+- Dự án chạy qua engine: tự động sau mỗi bước (mục đầu tài liệu), không cần làm gì.
+- Repo squad này (docs, skill, agent): `python -m src.kg build` sau khi merge. Chỉ file đổi được index lại (so sha);
+  đổi tên skill, contract thì các file markdown nhắc tới cũng được index lại.
+- Nạp tay khi cần: `python -m src.kg --project <tên> runs` (run cũ), `docs <thư mục>` (tài liệu ngoài engine).
 - Đổi cách trích trong `extract.py` thì tăng `EXTRACTOR_VERSION` trong `build.py` để mọi nguồn được index lại.
 
 ## 6. Chưa làm (bước sau)
@@ -155,4 +174,3 @@ Tìm kiếm là từ khoá (FTS5) cộng ưu tiên thực thể trùng tên, nê
   Hiện tài liệu khách mới tách theo heading.
 - **Tab graph trên Workspace**: server trả `kg_nodes`/`kg_edges` theo dự án, web vẽ bằng Cytoscape.js. Hiện có trang
   HTML xuất tĩnh.
-- Tự build trong engine: gọi `index_artifacts` ngay khi run xong thay vì chạy lệnh tay.

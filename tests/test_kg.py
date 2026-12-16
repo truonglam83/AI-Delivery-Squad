@@ -141,3 +141,59 @@ def test_html_and_graphify(kg, tmp_path):
                               "links": [{"source": "a", "target": "b", "relation": "uses", "confidence": "INFERRED"}]}))
     assert build.import_graphify(kg.store, "t", gj) == 2
     assert "--uses--> gfy:b" in kg.explain("gfy:a")
+
+
+def test_engine_indexes_every_project_step_by_step(tmp_path):
+    """Đưa dự án vào là graph tự dựng: sau mỗi bước của run, state mới được index vào đúng dự án."""
+    import yaml
+
+    from src.engine.core import Engine
+    from src.kg.sync import KnowledgeSync
+
+    proj = yaml.safe_load((ROOT / "config" / "project.example.yaml").read_text(encoding="utf-8"))
+    seen: list[tuple[int, int]] = []
+
+    class Spy(KnowledgeSync):
+        def on_step(self, run_id, data):
+            project = super().on_step(run_id, data)
+            if project:
+                st = self.status(project)["kinds"]
+                seen.append((st.get("requirement", 0), st.get("task", 0)))
+            return project
+
+    root = _repo(tmp_path)
+    sync = Spy(tmp_path / "kg.sqlite", repo_dir=root)
+    eng = Engine(":memory:", knowledge=sync)
+    view = eng.start("project", {"project": proj, "source": {"paths": ["samples/yeu_cau_tinh_thue.docx"]}},
+                     runner="fake-happy")
+    assert view.state == "done"
+    # tuần tự: REQ vào graph trước TASK, và có lúc đã có REQ mà chưa có TASK
+    assert seen[0] == (0, 0) and seen[-1][0] >= 1 and seen[-1][1] >= 1
+    assert any(r >= 1 and t == 0 for r, t in seen)
+    kg = KnowledgeGraph(tmp_path / "kg.sqlite", "tinh-thue-tncn")
+    assert "task:TASK-002" in kg.impact("REQ-001")       # artifact của run
+    assert "sec:docs/GUIDE.md#L5" in kg.search("quyet dinh kien truc")  # repo đích cũng đã index
+    assert sync.env("tinh-thue-tncn")["SQUAD_KG_PROJECT"] == "tinh-thue-tncn"
+
+    eng.spawn_children(view.run_id)                     # run task con (TC, bug...) cũng vào cùng dự án
+    assert "test_case" in sync.status("tinh-thue-tncn")["kinds"]
+    assert len(sync.store.origins("tinh-thue-tncn", "run:")) == 2
+    assert KnowledgeGraph(tmp_path / "kg.sqlite", "khac").search("REQ-001").startswith("Không")
+
+
+def test_engine_knowledge_off_and_failure_safe(tmp_path):
+    from src.engine.core import Engine
+
+    assert Engine(":memory:", knowledge=False).knowledge is None
+
+    from src.kg.sync import KnowledgeSync
+
+    sync = KnowledgeSync(tmp_path / "kg.sqlite")
+    sync.store.conn.close()  # DB hỏng: run vẫn phải chạy tiếp
+    import yaml
+
+    proj = yaml.safe_load((ROOT / "config" / "project.example.yaml").read_text(encoding="utf-8"))
+    eng = Engine(":memory:", knowledge=sync)
+    view = eng.start("project", {"project": proj, "source": {"paths": ["samples/yeu_cau_tinh_thue.docx"]}},
+                     runner="fake-happy")
+    assert view.state == "done"

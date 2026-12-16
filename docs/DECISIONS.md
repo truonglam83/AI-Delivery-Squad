@@ -96,4 +96,5 @@ Chi tiết: [KNOWLEDGE_GRAPH.md](KNOWLEDGE_GRAPH.md).
 3. Lưu **SQLite** (`.runs/knowledge.sqlite`) cùng kiểu engine, có FTS5 bỏ dấu tiếng Việt. Một DB nhiều dự án. Chưa dùng Neo4j; khi cần nhiều máy dùng chung thì chuyển Postgres giữ nguyên bảng.
 4. Trích không dùng LLM (markdown, YAML, AST, artifact theo ID chuẩn). Cạnh gắn `EXTRACTED`/`INFERRED` như graphify; có lệnh nạp `graph.json` của graphify.
 5. Agent nào cũng có 5 tool chỉ đọc `kg_search`, `kg_explain`, `kg_read`, `kg_impact`, `kg_path`. Đo trên 8 câu hỏi mẫu: 124k → 7k token (−94%).
-6. Chưa làm: vector search, trích bằng LLM cho tài liệu khách, tab graph trên Workspace, tự index khi run engine xong.
+6. Tom chốt: **áp dụng cho mọi dự án, đưa dự án vào là làm tuần tự**. Engine index sau từng bước của mọi workflow (repo đích lúc bắt đầu, rồi tài liệu, REQ, US/AC, thiết kế, TASK, issue, TC/BUG), graph riêng theo `ProjectConfig.name`. Lỗi index không dừng flow.
+7. Chưa làm: vector search, trích bằng LLM cho tài liệu khách, tab graph trên Workspace.
