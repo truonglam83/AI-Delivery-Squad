@@ -31,7 +31,9 @@ SERVER_SCRIPT = ROOT / "mcp" / "server.py"
 DOC_TOOL = "squad_doc"
 # Bản đồ repo dùng chung (src/kit/repo_map.py), chỉ đọc, agent nào cũng có.
 MAP_TOOL = "repo_map"
-_PASS_ENV = ("GITHUB_TOKEN", "GITHUB_REPO", "PATH", "HOME", "LANG")
+# Knowledge graph dự án (src/kg), chỉ đọc, agent nào cũng có.
+KG_TOOLS = ("kg_search", "kg_explain", "kg_read", "kg_impact", "kg_path")
+_PASS_ENV = ("GITHUB_TOKEN", "GITHUB_REPO", "PATH", "HOME", "LANG", "SQUAD_KG_DB", "SQUAD_KG_PROJECT")
 
 
 def sdk_tool_name(name: str, server: str = SERVER_NAME) -> str:
@@ -53,7 +55,7 @@ def sdk_options(agent_id: str, worktree: Path, *, docs_dir: Path | None = None, 
         args += ["--audit", str(Path(audit_log).resolve())]
     src_env = os.environ if env is None else env
     server_env = {k: src_env[k] for k in _PASS_ENV if src_env.get(k)}
-    allowed = [sdk_tool_name(DOC_TOOL), sdk_tool_name(MAP_TOOL)] + [sdk_tool_name(mcp_name(t)) for t in sorted(policy.allowed)]
+    allowed = [sdk_tool_name(DOC_TOOL), sdk_tool_name(MAP_TOOL)] + [sdk_tool_name(t) for t in KG_TOOLS] + [sdk_tool_name(mcp_name(t)) for t in sorted(policy.allowed)]
     return {
         "mcp_servers": {SERVER_NAME: {"type": "stdio", "command": python, "args": args, "env": server_env}},
         "tools": [],

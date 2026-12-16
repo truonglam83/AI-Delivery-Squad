@@ -63,10 +63,12 @@ opts = ClaudeAgentOptions(**sdk_options("dev", worktree_cua_task), system_prompt
 1. Khai báo server MCP `squad` = `python mcp/server.py --agent dev --worktree <worktree>`.
 2. Tắt hết tool có sẵn của SDK (`tools=[]`: không Bash, không Edit). Agent **chỉ còn đường đi qua MCP**.
 3. Cho phép tự chạy đúng các tool agent có quyền, ví dụ `mcp__squad__repo_write`.
-4. Bỏ qua mọi cấu hình MCP khác trên máy (`strict_mcp_config`), chỉ chuyển `GITHUB_TOKEN`, `GITHUB_REPO` sang server.
+4. Bỏ qua mọi cấu hình MCP khác trên máy (`strict_mcp_config`), chỉ chuyển `GITHUB_TOKEN`, `GITHUB_REPO` (và `SQUAD_KG_DB`, `SQUAD_KG_PROJECT` nếu có) sang server.
 
 Agent nào cũng có thêm hai tool chỉ đọc: `squad_doc(kind, name)` đọc rules, knowledge, skills chưa có trong prompt,
 và `repo_map()` trả bản đồ worktree (cây file, class/hàm, lệnh test), cache theo commit (`src/kit/repo_map.py`).
+Thêm năm tool chỉ đọc của knowledge graph dự án (`src/kg/`): `kg_search`, `kg_explain`, `kg_read`, `kg_impact`,
+`kg_path`, để agent tra docs, yêu cầu, task, API theo node thay vì đọc cả file. Xem `docs/KNOWLEDGE_GRAPH.md`.
 
 ```
 Engine (node dev) ──sdk_options("dev")──► Agent SDK ──► Claude
