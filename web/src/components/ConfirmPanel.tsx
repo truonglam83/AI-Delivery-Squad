@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Issue, RunState } from '../api'
 import { useSession } from '../state/session'
-import { useWs } from '../state/workspace'
+import { useProject } from '../state/project'
 import { nodeLabel, Person, Spinner } from './common'
 import { AutoTextarea, parseResult, ResultHint, withResultLine } from './ReviewText'
 
@@ -21,7 +21,7 @@ const BUTTONS: Record<string, [string, string]> = {
  */
 export function ConfirmPanel({ issue, run }: { issue: Issue; run: RunState }) {
   const { me } = useSession()
-  const { api } = useWs()
+  const { api } = useProject()
   const c = run.confirm!
   const [text, setText] = useState(() => withResultLine(c.draft ?? "", c.recommendation ?? undefined))
   const [busy, setBusy] = useState<'approve' | 'reject'>()

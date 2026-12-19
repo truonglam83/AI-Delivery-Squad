@@ -1,9 +1,9 @@
-import type { EngineWorkflowExport, GateDecision, PreviewSession, RunEvent, WorkspaceApi, WorkspaceRegistry } from './types'
+import type { EngineWorkflowExport, GateDecision, PreviewSession, ProjectApi, RunEvent, SystemApi } from './types'
 import { fromEngineExport } from './workflow'
 
 /**
- * Client thật gọi server/ (FastAPI). Endpoint mô tả trong docs/workspace-api.md.
- * Bật bằng VITE_API_MODE=http (Vite proxy /api sang API_TARGET, mặc định http://localhost:8080).
+ * Client thật gọi server/ (FastAPI). Endpoint mô tả trong docs/project-api.md.
+ * Vite proxy /api sang API_TARGET, mặc định http://localhost:8080.
  */
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
 
@@ -23,8 +23,8 @@ function sse<T>(path: string, cb: (e: T) => void): () => void {
   return () => es.close()
 }
 
-function workspaceApi(id: string): WorkspaceApi {
-  const w = `/workspaces/${encodeURIComponent(id)}`
+function projectApi(): ProjectApi {
+  const w = '/project'
   return {
     getProject: () => req(`${w}`),
     listIssues: () => req(`${w}/issues`),
@@ -58,23 +58,12 @@ function workspaceApi(id: string): WorkspaceApi {
   }
 }
 
-export const createHttpRegistry = (): WorkspaceRegistry => {
-  const cache = new Map<string, WorkspaceApi>()
+export const createHttpApi = (): SystemApi => {
+  const api = projectApi()
   return {
-    getConnection: () => req('/git/connection'),
-    generateKey: () => req('/ssh-keys', { method: 'POST' }),
-    connect: (input) => req('/git/connection', { method: 'PUT', body: JSON.stringify(input) }),
-    syncRepos: () => req('/git/repos/sync', { method: 'POST' }),
-    listRepos: (login) => req(`/git/repos?user=${encodeURIComponent(login)}`),
-    listWorkspaces: (login) => req(`/workspaces?user=${encodeURIComponent(login)}`),
-    getWorkspace: (id) => req(`/workspaces/${encodeURIComponent(id)}`),
-    enableRepo: (input, actor) => req('/workspaces', { method: 'POST', body: JSON.stringify({ ...input, actor }) }),
-    updateMembers: (id, members, actor) => req(`/workspaces/${id}/members`, { method: 'PUT', body: JSON.stringify({ members, actor }) }),
-    disableWorkspace: (id) => req(`/workspaces/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    getProject: () => req('/project'),
+    updateMembers: (members, actor) => req('/project/members', { method: 'PUT', body: JSON.stringify({ members, actor }) }),
     listPeople: () => req('/people'),
-    open: (id) => {
-      if (!cache.has(id)) cache.set(id, workspaceApi(id))
-      return cache.get(id)!
-    },
+    project: () => api,
   }
 }

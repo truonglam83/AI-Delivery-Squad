@@ -97,25 +97,3 @@ export const SEED_PROJECT_RUNS: ProjectRun[] = [
   { id: 'pr-1', document: 'yeu_cau_tinh_thue.docx', stage: 'issues_created', debateRound: 2, updatedAt: '' },
   { id: 'pr-2', document: 'user_stories.xlsx (Sprint 3)', stage: 'g1', debateRound: 3, waitingFor: 'tom', updatedAt: '', gate: 'g1_requirements', waitingRole: 'pm', options: ['approve', 'change_request'], draft: 'Kết quả: Approve\nNội dung: Chốt REQ-004 theo phương án A: người nghỉ giữa năm vẫn được quyết toán, hoàn thuế theo số tháng đã khấu trừ.', escalation: ['Hết 3 vòng debate vẫn còn điểm blocker: REQ-004 hoàn thuế cho người nghỉ giữa năm', 'Trọng tài tin cậy 0.55, dưới ngưỡng 0.7'] },
 ]
-
-/* ---------- Workspace mẫu thứ hai, để thấy mỗi workspace chỉ có task của repo mình ---------- */
-
-const H1 = 'Sprint 1 · Nghỉ phép'
-export const PROJECT_HR: ProjectConfig = {
-  id: 'hr-portal',
-  name: 'Cổng nhân sự',
-  repo: 'demo-org/hr-portal',
-  repoUrl: 'git@github.com:demo-org/hr-portal.git',
-  webBase: 'https://github.com/demo-org/hr-portal',
-  defaultBranch: 'develop',
-  loopLimit: 3,
-  preview: { install: 'npm ci', command: 'npm run dev -- --port 3000', port: 3000 },
-  members: TEAM.filter((m) => ['tom', 'an', 'chi', 'em'].includes(m.login)),
-}
-
-export const SEED_ISSUES_HR: SeedIssue[] = [
-  { number: 11, title: 'Form đăng ký nghỉ phép', type: 'task', phase: 'done', assignee: 'an', reviewer: 'chi', tester: 'em', points: 3, milestone: H1, createdDaysAgo: 6, statusHoursAgo: 60, description: 'Chọn loại phép, ngày bắt đầu, kết thúc, lý do.' },
-  { number: 12, title: 'Duyệt đơn nghỉ phép cho quản lý', type: 'task', phase: 'g3', assignee: 'chi', reviewer: 'an', tester: 'em', points: 3, milestone: H1, createdDaysAgo: 5, statusHoursAgo: 8, description: 'Danh sách đơn chờ duyệt, duyệt hoặc từ chối kèm lý do.' },
-  { number: 13, title: 'Tính số ngày phép còn lại', type: 'task', phase: 'dev_running', assignee: 'an', reviewer: 'chi', tester: 'em', points: 2, milestone: H1, createdDaysAgo: 3, statusHoursAgo: 0.1, description: '12 ngày/năm, cộng thâm niên mỗi 5 năm thêm 1 ngày.' },
-  { number: 14, title: 'Lịch nghỉ của cả phòng', type: 'task', phase: 'todo', assignee: 'chi', reviewer: 'an', tester: 'em', points: 3, milestone: H1, createdDaysAgo: 1, statusHoursAgo: 20, description: 'Xem theo tuần, theo tháng.' },
-]

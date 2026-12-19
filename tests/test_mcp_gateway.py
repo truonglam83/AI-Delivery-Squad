@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -122,13 +123,19 @@ def test_server_over_stdio(repo, tmp_path):
     mcp = pytest.importorskip("mcp")
     from mcp.client.stdio import StdioServerParameters
 
+    (repo / "NOTES.md").write_text("# Ghi chú\n\n## Quy trình bàn giao\n\nBàn giao qua PR vào develop.\n", encoding="utf-8")
+
     async def run():
         params = StdioServerParameters(command=sys.executable, args=[
             str(ROOT / "mcp" / "server.py"), "--agent", "dev", "--worktree", str(repo),
-            "--audit", str(tmp_path / "audit.jsonl")])
+            "--audit", str(tmp_path / "audit.jsonl")],
+            env={**os.environ, "SQUAD_KG_DB": str(tmp_path / "kg.sqlite"), "SQUAD_KG_PROJECT": "t"})
         async with mcp.Client(params) as c:
             names = {t.name for t in (await c.list_tools()).tools}
-            assert names == {"squad_doc", "repo_map", "repo_read", "repo_write", "repo_run_tests", "git_commit", "git_push"}
+            assert names == {"squad_doc", "repo_map", "kg_search", "kg_explain", "kg_read", "kg_impact", "kg_path",
+                             "repo_read", "repo_write", "repo_run_tests", "git_commit", "git_push"}
+            kg = await c.call_tool("kg_search", {"query": "quy trinh ban giao"})
+            assert "sec:NOTES.md#L3" in kg.content[0].text  # tự index worktree lần đầu, tìm không dấu vẫn ra
             rule = await c.read_resource("squad://rules/coding_standards")
             assert rule.contents[0].text.startswith("#")
             ok = await c.call_tool("repo_read", {"path": "a.txt"})

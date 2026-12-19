@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Issue, RunState } from '../api'
 import { useSession } from '../state/session'
-import { useBase, useWs } from '../state/workspace'
+import { useProject } from '../state/project'
 import { Person, Spinner } from '../components/common'
 import { ago, useIssues } from '../state/hooks'
 
@@ -20,8 +20,7 @@ function waitingSince(r: RunState): string | undefined {
  */
 export function EvidenceReview() {
   const { me } = useSession()
-  const { api } = useWs()
-  const base = useBase()
+  const { api } = useProject()
   const { issues, runs, reload } = useIssues()
   const [picked, setPicked] = useState<Set<number>>()
   const [busy, setBusy] = useState(false)
@@ -92,7 +91,7 @@ export function EvidenceReview() {
             </thead>
             <tbody>
               {rows.map(({ i, r, missing }) => (
-                <Row key={i.number} i={i} r={r} missing={missing} base={base} mine={mine(r)} checked={chosen.has(i.number)}
+                <Row key={i.number} i={i} r={r} missing={missing} mine={mine(r)} checked={chosen.has(i.number)}
                   onToggle={() => toggle(i.number)} onApprove={() => approve([i.number])} busy={busy} />
               ))}
             </tbody>
@@ -103,15 +102,15 @@ export function EvidenceReview() {
   )
 }
 
-function Row({ i, r, missing, base, mine, checked, onToggle, onApprove, busy }: {
-  i: Issue; r: RunState; missing: string[]; base: string; mine: boolean; checked: boolean; onToggle: () => void; onApprove: () => void; busy: boolean
+function Row({ i, r, missing, mine, checked, onToggle, onApprove, busy }: {
+  i: Issue; r: RunState; missing: string[]; mine: boolean; checked: boolean; onToggle: () => void; onApprove: () => void; busy: boolean
 }) {
   const since = waitingSince(r)
   return (
     <tr className={missing.length ? 'warn-row' : ''}>
       <td><input type="checkbox" aria-label={`Chọn #${i.number}`} checked={checked} disabled={!mine} onChange={onToggle} /></td>
       <td>
-        <Link to={`${base}/tasks/${i.number}`}>#{i.number} {i.title}</Link>
+        <Link to={`/tasks/${i.number}`}>#{i.number} {i.title}</Link>
         <div className="small muted">dev <Person login={i.assignee} /> · tester <Person login={i.tester} />{i.prNumber ? ` · MR #${i.prNumber}` : ''}</div>
       </td>
       <td>

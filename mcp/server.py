@@ -21,12 +21,13 @@ from mcp.server.mcpserver.exceptions import ToolError as McpToolError  # noqa: E
 from src.mcp_gateway import Gateway, PermissionDenied, Policy, ToolBox, ToolError, mcp_name  # noqa: E402
 from src.mcp_gateway.audit import AuditLog  # noqa: E402
 from src.kit.repo_map import RepoMapCache  # noqa: E402
+from src.kg.query import KnowledgeGraph  # noqa: E402
 from src.mcp_gateway.resources import ResourceStore  # noqa: E402
 
 
 def build_server(agent: str, worktree: Path, docs_dir: Path | None = None, github=None,
                  test_command: str = "python -m pytest -q", audit_path: Path | None = None,
-                 root: Path = ROOT) -> MCPServer:
+                 root: Path = ROOT, kg: KnowledgeGraph | None = None) -> MCPServer:
     policy = Policy.for_agent(agent, root)
     gateway = Gateway(policy, ToolBox(worktree, docs_dir, github, test_command), AuditLog(audit_path))
     store = ResourceStore(root)
@@ -44,6 +45,7 @@ def build_server(agent: str, worktree: Path, docs_dir: Path | None = None, githu
         instructions=(f"Bạn đang chạy với vai trò agent '{agent}'. Rule, knowledge và hướng dẫn skill của bước này "
                       "đã nằm trong prompt, đừng đọc lại; chỉ dùng squad_doc cho tài liệu chưa có trong prompt. "
                       "Cần biết repo có gì thì gọi repo_map một lần thay vì liệt kê từng thư mục. "
+                      "Cần tra tài liệu, yêu cầu, task, API thì hỏi kg_search rồi kg_read đúng đoạn, đừng đọc cả file. "
                       "Chỉ dùng tool được liệt kê."),
     )
 
@@ -85,6 +87,46 @@ def build_server(agent: str, worktree: Path, docs_dir: Path | None = None, githu
     def repo_map() -> str:
         """Bản đồ worktree: cây file, số dòng, class/hàm chính, lệnh test. Gọi trước khi đọc từng file."""
         return maps.get(worktree)
+
+    # ---------------------------------------------------------------- knowledge graph, agent nào cũng có (chỉ đọc)
+    # Docs, registry, code, artifact (REQ/US/AC/TASK/TC/BUG) đã index vào SQLite (src/kg). Agent lấy vài node
+    # thay vì đọc cả file. Lần đầu chưa có dữ liệu thì tự index worktree (chỉ parse, không gọi LLM).
+    graph = kg or KnowledgeGraph()
+    built = {"done": False}
+
+    def g() -> KnowledgeGraph:
+        if not built["done"]:
+            graph.ensure_built(worktree)
+            built["done"] = True
+        return graph
+
+    @server.tool(name="kg_search")
+    def kg_search(query: str, kind: str = "", limit: int = 8) -> str:
+        """Tìm trong knowledge graph dự án theo từ khoá (có dấu hay không dấu đều được). Trả id, loại, tóm tắt,
+        file:dòng. kind lọc loại node: section, doc, skill, agent, rule, tool, contract, workflow, step, code,
+        class, function, requirement, story, acceptance, business_rule, task, test_case, bug, api, entity."""
+        return g().search(query, kind, max(1, min(limit, 20)))
+
+    @server.tool(name="kg_explain")
+    def kg_explain(node: str) -> str:
+        """Một node và mọi quan hệ ra/vào của nó (implements, depends_on, covers, uses_tool, mentions...).
+        node: id (vd task:TASK-002, skill:analyze-scope) hoặc tên."""
+        return g().explain(node)
+
+    @server.tool(name="kg_read")
+    def kg_read(node: str) -> str:
+        """Đọc đúng đoạn gốc của một node (section tài liệu, hàm, artifact), không phải cả file."""
+        return g().read(node)
+
+    @server.tool(name="kg_impact")
+    def kg_impact(node: str, depth: int = 3) -> str:
+        """Những gì bị ảnh hưởng nếu node này đổi (story, task, test case, API, tài liệu nhắc tới nó)."""
+        return g().impact(node, max(1, min(depth, 5)))
+
+    @server.tool(name="kg_path")
+    def kg_path(a: str, b: str) -> str:
+        """Đường quan hệ ngắn nhất giữa hai node, vd từ BUG-001 tới REQ-001."""
+        return g().path(a, b)
 
     # ---------------------------------------------------------------- tools (chỉ những tool agent được phép)
     def docs_read(path: str) -> str:

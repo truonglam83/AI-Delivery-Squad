@@ -21,10 +21,17 @@ from pydantic import BaseModel
 from src.engine.graph import GraphBuilder
 from src.engine.runners import HAPPY_PATH, FakeSkillRunner, SkillRunner
 from src.engine.samples import contract
+from src.kg.sync import KnowledgeSync
 from src.registry.loader import load_registry
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DB = ROOT / ".runs" / "engine.sqlite"
+
+
+def knowledge_db_for(engine_db: Path | str) -> Path:
+    """.runs/engine.sqlite -> .runs/knowledge.sqlite; project-<id>.sqlite -> project-<id>-knowledge.sqlite (mỗi repo một graph)."""
+    p = Path(engine_db)
+    return p.parent / ("knowledge.sqlite" if p.name == "engine.sqlite" else f"{p.stem}-knowledge.sqlite")
 
 
 @dataclass
@@ -48,7 +55,7 @@ class Engine:
                  default_budget: float | None = None, llm_client=None, github=None, base_branch: str = "develop",
                  repo_dir: Path | str | None = None, sdk_query=None, sdk_options_fn=None, sdk_options_cls=None,
                  docs_dir: Path | str | None = None, test_command: str | None = None,
-                 github_env: dict[str, str] | None = None):
+                 github_env: dict[str, str] | None = None, knowledge: bool | KnowledgeSync = True):
         self.reg, issues = load_registry(ROOT)
         errors = [i for i in issues if i.level == "error"]
         if errors:
@@ -74,6 +81,12 @@ class Engine:
         self.conn.execute("""CREATE TABLE IF NOT EXISTS runs (
             run_id TEXT PRIMARY KEY, workflow TEXT, parent TEXT, label TEXT, state TEXT, created TEXT, runner TEXT)""")
         self.saver = SqliteSaver(self.conn)
+        # Knowledge graph dự án (src/kg): mọi run của dự án được index tuần tự sau từng bước,
+        # lưu cạnh DB của engine (.runs/knowledge.sqlite). knowledge=False để tắt.
+        if knowledge is True:
+            kg_db = ":memory:" if str(db) == ":memory:" else knowledge_db_for(db)
+            knowledge = KnowledgeSync(kg_db, repo_dir)
+        self.knowledge: KnowledgeSync | None = knowledge or None
         self._graphs: dict[tuple[str, str], object] = {}
 
     # ------------------------------------------------------------ internals
@@ -120,9 +133,22 @@ class Engine:
     def _cfg(self, run_id: str) -> dict:
         return {"configurable": {"thread_id": run_id}, "recursion_limit": 200}
 
+    def _kg_step(self, run_id: str) -> None:
+        if not self.knowledge:
+            return
+        data = self.data(run_id)
+        project = self.knowledge.on_step(run_id, data)
+        sdk = getattr(getattr(self.runners.get("claude"), "llm", None), "sdk", None)
+        if sdk is not None:  # agent viết code hỏi đúng graph của dự án đang chạy
+            sdk.kg_env = self.knowledge.env(project)
+
     def _advance(self, run_id: str, payload) -> RunView:
+        graph = self._graph_of(run_id)
         try:
-            self._graph_of(run_id).invoke(payload, self._cfg(run_id))
+            self._kg_step(run_id)  # chạy tiếp sau cổng: agent cần env graph đúng dự án ngay bước đầu
+            # stream thay vì invoke: chạy y hệt, nhưng sau mỗi bước cập nhật knowledge graph của dự án
+            for _ in graph.stream(payload, self._cfg(run_id), stream_mode="updates"):
+                self._kg_step(run_id)
         except Exception:
             self.conn.execute("UPDATE runs SET state='failed' WHERE run_id=?", (run_id,))
             self.conn.commit()

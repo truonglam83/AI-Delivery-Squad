@@ -1,9 +1,9 @@
 import { Spinner } from './common'
 import { useState } from 'react'
-import { API_MODE, type WorkspaceApi } from '../api'
+import { API_MODE, type ProjectApi } from '../api'
 
 /** PM tải tài liệu yêu cầu lên để agent chạy flow dự án: debate → H1 → Tech Lead → H2 → tạo issue trên GitHub. */
-export function StartProject({ api, login, onDone }: { api: WorkspaceApi; login: string; onDone: () => void }) {
+export function StartProject({ api, login, onDone }: { api: ProjectApi; login: string; onDone: () => void }) {
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string>()

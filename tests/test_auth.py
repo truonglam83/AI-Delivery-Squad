@@ -1,10 +1,12 @@
-"""Đăng nhập GitHub và workspace thật: GitHub giả, không gọi GitHub thật."""
+"""Đăng nhập GitHub và dự án thật (một dự án, khai trong file): GitHub giả, không gọi GitHub thật."""
 
 import urllib.parse
 
+import pytest
+import yaml
 from fastapi.testclient import TestClient
 
-from server.app import create_app
+from server.app import ROOT, create_app
 from server.auth import COOKIE, AuthConfig, GitHubOAuth
 
 REPO = "org/tinh-thue"
@@ -36,10 +38,15 @@ class FakeGitHub:
 
 
 CFG = AuthConfig("github", "cid", "sec", "http://web.test")
+DEMO = yaml.safe_load((ROOT / "config" / "project.demo.yaml").read_text(encoding="utf-8"))
 
 
-def _app():
-    return create_app(":memory:", auth=CFG, oauth=GitHubOAuth(CFG, FakeGitHub()))
+def _app(tmp_path, **kw):
+    f = tmp_path / "project.yaml"
+    f.write_text(yaml.safe_dump({**DEMO, "name": "Tính thuế", "repo": REPO, "members": [
+        {"login": "tom", "role": "pm"}, {"login": "tom", "role": "lead"}, {"login": "an", "role": "dev"},
+        {"login": "chi", "role": "dev"}]}, allow_unicode=True), encoding="utf-8")
+    return create_app(":memory:", auth=CFG, oauth=GitHubOAuth(CFG, FakeGitHub()), project_file=f, **kw)
 
 
 def _as(app, login):
@@ -52,26 +59,22 @@ def _as(app, login):
     return c
 
 
-ENABLE = {"fullName": REPO, "name": "Tính thuế", "preview": {"command": "npm run dev", "port": 5173},
-          "members": [{"login": "tom", "roles": ["pm", "lead"]}, {"login": "an", "roles": ["dev"]},
-                      {"login": "chi", "roles": ["dev"]}, {"login": "x", "roles": []}]}
-
-
 def test_demo_mode_has_no_login():
     c = TestClient(create_app(":memory:", auth=AuthConfig("demo")))
     assert c.get("/api/auth/config").json() == {"mode": "demo"}
-    assert c.get("/api/workspaces/demo/issues").status_code == 200
+    assert c.get("/api/project/issues").status_code == 200
+    assert c.get("/api/project").json()["id"] == "demo"
 
 
-def test_everything_needs_login():
-    c = TestClient(_app(), base_url="http://web.test")
+def test_everything_needs_login(tmp_path):
+    c = TestClient(_app(tmp_path), base_url="http://web.test")
     assert c.get("/api/auth/config").json() == {"mode": "github"}
-    for path in ("/api/auth/me", "/api/workspaces", "/api/git/repos", "/api/people"):
+    for path in ("/api/auth/me", "/api/project", "/api/project/issues", "/api/people"):
         assert c.get(path).status_code == 401, path
 
 
-def test_login_me_and_bad_state():
-    app = _app()
+def test_login_me_and_bad_state(tmp_path):
+    app = _app(tmp_path)
     c = _as(app, "tom")
     assert c.get("/api/auth/me").json() == {"login": "tom", "name": "Tom", "avatarUrl": "a"}
     assert "tok-" not in c.get("/api/auth/me").text  # token không về trình duyệt
@@ -81,49 +84,43 @@ def test_login_me_and_bad_state():
     assert "login_error=state" in r.headers["location"] and COOKIE not in d.cookies
 
 
-def test_no_workspace_until_created_then_collaborators_see_it():
-    app = _app()
+def test_project_comes_from_file_members_and_collaborators_get_in(tmp_path):
+    app = _app(tmp_path)
     tom = _as(app, "tom")
-    assert tom.get("/api/workspaces").json() == []
-    repos = {r["fullName"]: r for r in tom.get("/api/git/repos").json()}
-    assert repos[REPO]["sshAccess"] and repos[REPO]["collaborators"] == ["tom", "an", "chi"] and "workspaceId" not in repos[REPO]
-
-    w = tom.post("/api/workspaces", json=ENABLE).json()
-    assert w["id"] == "tinh-thue" and w["createdBy"] == "tom" and w["defaultBranch"] == "develop"
+    w = tom.get("/api/project").json()
+    assert w["repo"] == REPO and w["name"] == "Tính thuế" and w["createdBy"] == "tom"
     assert {m["login"]: m["roles"] for m in w["members"]} == {"tom": ["pm", "lead"], "an": ["dev"], "chi": ["dev"]}
-    assert tom.get("/api/workspaces/tinh-thue/issues").json() == []  # workspace mới, chưa có run
-    assert tom.get("/api/git/repos").json()[0]["workspaceId"] == "tinh-thue"
-
-    # không tạo trùng repo
-    assert tom.post("/api/workspaces", json=ENABLE).status_code == 409
+    assert tom.get("/api/project/issues").json() == []  # dự án thật, chưa có run
+    # không còn endpoint tạo/xoá dự án hay liệt kê repo
+    assert tom.post("/api/project", json={}).status_code == 405
+    assert tom.get("/api/git/repos").status_code == 404
     an = _as(app, "an")
-    assert an.post("/api/workspaces", json=ENABLE).status_code == 409
-
-    # collaborator thấy workspace; người không vào được repo thì không thấy
-    assert [x["id"] for x in an.get("/api/workspaces").json()] == ["tinh-thue"]
     assert [p["roles"] for p in an.get("/api/people").json() if p["login"] == "an"] == [["dev"]]
-    lan = _as(app, "lan")
-    assert lan.get("/api/workspaces").json() == []
-    assert lan.get("/api/workspaces/tinh-thue").status_code == 404
+    lan = _as(app, "lan")  # không vào được repo
+    assert lan.get("/api/project").status_code == 403
+    assert lan.get("/api/project/issues").status_code == 403
 
 
-def test_enable_needs_write_access_and_only_creator_edits():
-    app = _app()
-    chi = _as(app, "chi")  # chỉ đọc
-    assert chi.post("/api/workspaces", json=ENABLE).status_code == 403
-    tom = _as(app, "tom")
-    tom.post("/api/workspaces", json=ENABLE)
-    an = _as(app, "an")
-    assert an.put("/api/workspaces/tinh-thue/members", json={"members": []}).status_code == 403
-    assert an.delete("/api/workspaces/tinh-thue").status_code == 403
-    w = tom.put("/api/workspaces/tinh-thue/members", json={"members": [{"login": "an", "roles": ["dev", "tester"]}]}).json()
-    assert {m["login"]: m["roles"] for m in w["members"]} == {"an": ["dev", "tester"], "tom": ["pm"]}  # người tạo luôn là PM
-    assert tom.delete("/api/workspaces/tinh-thue").status_code == 204
-    assert an.get("/api/workspaces").json() == []
+def test_only_pm_edits_roles(tmp_path):
+    app = _app(tmp_path)
+    tom, an = _as(app, "tom"), _as(app, "an")
+    assert an.put("/api/project/members", json={"members": []}).status_code == 403
+    assert tom.put("/api/project/members", json={"members": [{"login": "an", "roles": ["dev"]}]}).status_code == 400  # thiếu PM
+    w = tom.put("/api/project/members", json={"members": [{"login": "tom", "roles": ["pm"]},
+                                                          {"login": "an", "roles": ["dev", "tester"]}]}).json()
+    assert {m["login"]: m["roles"] for m in w["members"]} == {"tom": ["pm"], "an": ["dev", "tester"]}
+    assert app.state.pstate.members(REPO)[1]["roles"] == ["dev", "tester"]
 
 
-def test_logout():
-    c = _as(_app(), "tom")
+def test_real_project_file_needs_a_repo(tmp_path):
+    f = tmp_path / "p.yaml"
+    f.write_text(yaml.safe_dump({**DEMO, "repo": "your-org/your-repo"}), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        create_app(":memory:", auth=CFG, oauth=GitHubOAuth(CFG, FakeGitHub()), project_file=f)
+
+
+def test_logout(tmp_path):
+    c = _as(_app(tmp_path), "tom")
     assert c.post("/api/auth/logout").status_code == 204
     c.cookies.clear()
     assert c.get("/api/auth/me").status_code == 401

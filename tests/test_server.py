@@ -1,4 +1,4 @@
-"""Server API nối Workspace với engine (agent giả)."""
+"""Server API nối UI với engine (agent giả)."""
 
 import os
 
@@ -11,7 +11,7 @@ import yaml
 
 from server.app import ROOT, create_app
 
-W = "/api/workspaces/demo"
+W = "/api/project"
 
 
 DEMO = yaml.safe_load((ROOT / "config" / "project.demo.yaml").read_text(encoding="utf-8"))

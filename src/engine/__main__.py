@@ -23,6 +23,18 @@ import yaml
 from src.engine.core import DEFAULT_DB, ROOT, Engine, RunView
 from src.engine.format import describe as _line
 
+def _knowledge(eng: Engine, run_id: str) -> None:
+    """Một dòng cho biết knowledge graph của dự án đã có gì (engine index sau mỗi bước)."""
+    from src.kg.sync import project_key
+
+    project = project_key(eng.data(run_id))
+    if eng.knowledge and project:
+        st = eng.knowledge.status(project)
+        kinds = ", ".join(f"{k} {v}" for k, v in list(st["kinds"].items())[:8])
+        print(f"\n  Knowledge graph '{project}': {st['nodes']} node, {st['edges']} cạnh ({kinds}). "
+              f"Tra: python -m src.kg --db {eng.knowledge.db} --project {project} stats")
+
+
 def _print(view: RunView, since: int = 0) -> None:
     cost = f" · đã tiêu {view.spent:.2f}" + (f"/{view.budget:.2f}" if view.budget else "") + " USD" if view.spent or view.budget else ""
     print(f"\n=== {view.run_id} · {view.label} · {view.state}" + (f" · issue: {view.status}" if view.status else "") + cost)
@@ -152,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         view = eng.view(a.run_id)
         n = 0 if a.all else max(0, len(view.trace) - 12)
         _print(view, n)
+        _knowledge(eng, a.run_id)
     elif a.cmd == "decide":
         before = eng.view(a.run_id)
         if not before.waiting:

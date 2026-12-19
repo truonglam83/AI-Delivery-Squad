@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { STATUSES, type Issue, type RunState } from '../api'
-import { useBase, useWs } from '../state/workspace'
+import { useProject } from '../state/project'
 import { nodeLabel, Person, StatusBadge, StepCell, TypeBadge } from '../components/common'
 import { ago, useIssues, useTick } from '../state/hooks'
 import { AutomationMetrics } from '../components/AutomationMetrics'
@@ -81,8 +81,7 @@ function DailyBars({ title, data, color, unit, stock }: { title: string; data: {
 /* ---------- Trang ---------- */
 
 export function Overview() {
-  const { project } = useWs()
-  const base = useBase()
+  const { project } = useProject()
   useTick()
   const { issues, runs } = useIssues()
   const [milestone, setMilestone] = useState('')
@@ -200,7 +199,7 @@ export function Overview() {
                 {col.map((i) => {
                   const r = runs[i.number]
                   return (
-                    <Link key={i.number} to={`${base}/tasks/${i.number}`} className={`board-card ${isStuck(i, r) ? 'stuck' : ''}`}>
+                    <Link key={i.number} to={`/tasks/${i.number}`} className={`board-card ${isStuck(i, r) ? 'stuck' : ''}`}>
                       <div className="row between small">
                         <span className="muted">#{i.number}</span>
                         <TypeBadge t={i.type} />
@@ -259,7 +258,7 @@ export function Overview() {
                 const r = runs[i.number]
                 return (
                   <li key={i.number}>
-                    <Link to={`${base}/tasks/${i.number}`}>#{i.number} {i.title}</Link>
+                    <Link to={`/tasks/${i.number}`}>#{i.number} {i.title}</Link>
                     <div className="small row gap">
                       <StepCell run={r} />
                       {r?.status === 'waiting' && r.waitingFor && <span className="muted">· {r.waitingFor}</span>}

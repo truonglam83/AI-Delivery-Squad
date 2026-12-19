@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Artifact, Issue, LogLine, ProjectConfig, RunStep } from '../api'
-import { useWs } from '../state/workspace'
+import { useProject } from '../state/project'
 import { ago, usePreview } from '../state/hooks'
 import { nodeLabel } from './common'
 
@@ -124,7 +124,7 @@ export function Artifacts({ items }: { items: Artifact[] }) {
 /** Chạy project lên để check code đã xong (branch của PR, hoặc main sau khi merge). */
 export function PreviewPanel({ issue, project, mock }: { issue: Issue; project: ProjectConfig; mock: boolean }) {
   const p = usePreview(issue.number)
-  const { api } = useWs()
+  const { api } = useProject()
   const [copied, setCopied] = useState(false)
   const [err, setErr] = useState<string>()
   const merged = ['Need test', 'Testing', 'Done'].includes(issue.status)
@@ -174,7 +174,7 @@ export function PreviewPanel({ issue, project, mock }: { issue: Issue; project: 
         )}
         {err && <span className="error small">{err}</span>}
       </div>
-      {mock && <p className="muted small">Bản mock chỉ mô phỏng log. Khi có server, nút này chạy thật trên máy chạy Workspace.</p>}
+      {mock && <p className="muted small">Bản mock chỉ mô phỏng log. Khi có server, nút này chạy thật trên máy chạy server.</p>}
       {p && p.logs.length > 0 && <pre className="log term">{p.logs.join('\n')}</pre>}
       <details>
         <summary className="small">Hoặc tự chạy bằng lệnh</summary>
