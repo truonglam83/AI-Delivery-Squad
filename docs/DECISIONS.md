@@ -103,7 +103,7 @@ Chi tiết: [KNOWLEDGE_GRAPH.md](KNOWLEDGE_GRAPH.md).
 
 1. Tom đề xuất: docs để dạng file thì tra lại phải đọc file, lâu và tốn token. Đọc file → **database** → graph để tìm nhanh.
 2. Markdown vẫn là nguồn gốc; graph là lớp index build lại tự động (incremental theo sha từng nguồn).
-3. Lưu **SQLite** cạnh DB engine (`.runs/knowledge.sqlite`, server bản thật `project-<id>-knowledge.sqlite`), có FTS5 bỏ dấu tiếng Việt. Mỗi repo một file theo mục 9. Chưa dùng Neo4j; khi cần nhiều máy dùng chung thì chuyển Postgres giữ nguyên bảng.
+3. Lưu **SQLite** cạnh DB engine (`.runs/knowledge.sqlite`, server bản thật `project-<owner>-<repo>-knowledge.sqlite`), có FTS5 bỏ dấu tiếng Việt. Mỗi repo một file theo mục 9. Chưa dùng Neo4j; khi cần nhiều máy dùng chung thì chuyển Postgres giữ nguyên bảng.
 4. Trích không dùng LLM (markdown, YAML, AST, artifact theo ID chuẩn). Cạnh gắn `EXTRACTED`/`INFERRED` như graphify; có lệnh nạp `graph.json` của graphify.
 5. Agent nào cũng có 5 tool chỉ đọc `kg_search`, `kg_explain`, `kg_read`, `kg_impact`, `kg_path`. Đo trên 8 câu hỏi mẫu: 124k → 7k token (−94%).
 6. Tom chốt: **đưa dự án vào là làm tuần tự**, không chạy tay. Engine index sau từng bước của mọi workflow (repo của dự án lúc bắt đầu, rồi tài liệu, REQ, US/AC, thiết kế, TASK, issue, TC/BUG). Theo mục 9 hệ thống chỉ chạy một dự án; dự án mới (đổi file dự án) thì graph dựng lại từ đầu bằng đúng các bước đó. Lỗi index không dừng flow.

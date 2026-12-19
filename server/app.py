@@ -645,15 +645,15 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
 
     @app.put("/api/project/issues/{n}/reviewer")
     def set_reviewer(n: int):
-        raise HTTPException(501, "Đổi reviewer chưa hỗ trợ ở bản demo")
+        raise HTTPException(501, "Đổi reviewer chưa hỗ trợ trên server (chỉ bản demo có)")
 
     @app.get("/api/project/issues/{n}/preview")
     def preview(n: int):
-        raise HTTPException(404, "Preview chưa hỗ trợ ở bản demo")
+        raise HTTPException(404, "Preview chưa hỗ trợ trên server (chỉ bản demo có)")
 
     @app.post("/api/project/issues/{n}/preview")
     def start_preview(n: int):
-        raise HTTPException(501, "Preview chưa hỗ trợ ở bản demo")
+        raise HTTPException(501, "Preview chưa hỗ trợ trên server (chỉ bản demo có)")
 
     return app
 

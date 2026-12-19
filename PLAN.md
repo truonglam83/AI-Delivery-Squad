@@ -1,4 +1,4 @@
-> **Lưu ý (13/12/2026):** file này là kế hoạch ban đầu và đã cũ. Xem [README.md](README.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ENGINE.md](docs/ENGINE.md) và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md) (flow tự động, agent tự debate) cho thiết kế hiện tại.
+> **Lưu ý (13/12/2026):** file này là kế hoạch ban đầu và đã cũ. Xem [README.md](README.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ENGINE.md](docs/ENGINE.md) và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md) (flow tự động, agent tự debate) cho thiết kế hiện tại. Từ 19/12/2026 hệ thống chỉ chạy **một dự án** (một repo, khai trong `ADS_PROJECT_FILE`), xem [docs/DECISIONS.md](docs/DECISIONS.md) mục 9.
 
 # Master Execution Plan: AI Delivery Squad
 

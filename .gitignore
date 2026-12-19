@@ -18,7 +18,7 @@ output/
 .vscode/
 .idea/
 
-# Web (Workspace)
+# Web (UI)
 node_modules/
 web/dist/
 

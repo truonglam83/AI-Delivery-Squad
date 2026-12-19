@@ -20,8 +20,8 @@ workflow bằng `stream` và sau **mỗi bước** gọi `KnowledgeSync.on_step`
 3. Incremental theo sha nên bước không đổi state thì không tốn gì. Index lỗi chỉ ghi log, không làm dừng flow.
 4. Agent viết code (Agent SDK) nhận `SQUAD_KG_DB`, `SQUAD_KG_PROJECT` của dự án đang chạy, nên `kg_*` hỏi đúng graph.
 
-DB nằm cạnh DB engine: `.runs/engine.sqlite` → `.runs/knowledge.sqlite`; server bản thật `project-<id>.sqlite` →
-`project-<id>-knowledge.sqlite`. Mỗi repo một file, nên đổi dự án không lẫn graph.
+DB nằm cạnh DB engine: `.runs/engine.sqlite` → `.runs/knowledge.sqlite`; server bản thật `project-<owner>-<repo>.sqlite` →
+`project-<owner>-<repo>-knowledge.sqlite`. Mỗi repo một file, nên đổi dự án không lẫn graph.
 Tắt bằng `Engine(..., knowledge=False)`. `python -m src.engine status <run>` in thêm một dòng graph đã có gì.
 
 ![Đưa dự án vào: mỗi bước của workflow ghi vào knowledge graph](img/knowledge-graph-onboarding.png)
@@ -139,7 +139,7 @@ python -m src.kg measure                  # đo token: đọc file so với hỏ
 ```
 
 Mặc định lệnh dùng nhãn dự án trong `ADS_PROJECT_FILE` (không có thì `squad`, chính repo này). `--project <nhãn>` để
-chọn nhãn khác, `--db <file>` để trỏ sang DB graph của server (vd `.runs/project-1-knowledge.sqlite`).
+chọn nhãn khác, `--db <file>` để trỏ sang DB graph của server (vd `.runs/project-acme-tinh-thue-knowledge.sqlite`; chế độ local là `.runs/server-knowledge.sqlite`).
 
 ## 4. Tiết kiệm token đo được
 
