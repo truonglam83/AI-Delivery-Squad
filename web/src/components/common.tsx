@@ -2,7 +2,7 @@ import { useTick } from '../state/hooks'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Issue, RunState, Status } from '../api'
-import { useWs } from '../state/workspace'
+import { useProject } from '../state/project'
 import { TASK_WORKFLOW } from '../api/workflow'
 import { useSession } from '../state/session'
 
@@ -83,7 +83,7 @@ export function StepCell({ run }: { run?: RunState }) {
  */
 export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: RunState; compact?: boolean }) {
   const { me } = useSession()
-  const { api, ws } = useWs()
+  const { api } = useProject()
   const [busy, setBusy] = useState<string>() // nút đang gửi: run | approve | reject
   const [err, setErr] = useState<string>()
   const [rejecting, setRejecting] = useState(false)
@@ -138,7 +138,7 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
 
   if (compact)
     return (
-      <Link className="btn primary" to={`/w/${ws.id}/tasks/${issue.number}`}>
+      <Link className="btn primary" to={`/tasks/${issue.number}`}>
         Chốt →
       </Link>
     )

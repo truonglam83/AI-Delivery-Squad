@@ -6,7 +6,7 @@ Bảng:
 - kg_sources (project, origin) -> sha: mỗi nguồn (file, run) đã index với bản nào, để chạy lại chỉ nguồn đổi
 - kg_fts     FTS5 trên name/summary/body đã bỏ dấu tiếng Việt, tìm theo từ khoá xếp hạng bm25
 
-Một DB chứa nhiều dự án, mỗi dòng có cột project. SQLite cho cùng kiểu với engine (.runs/engine.sqlite),
+Mỗi dòng có cột project (nhãn dự án; repo squad này dùng nhãn "squad"). SQLite cùng kiểu với engine (.runs/engine.sqlite),
 không cần dựng thêm server. Khi cần chia sẻ nhiều máy, đổi sang Postgres giữ nguyên bảng.
 """
 

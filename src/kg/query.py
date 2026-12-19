@@ -30,10 +30,29 @@ def _short(text: str, n: int = 120) -> str:
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
+def default_project() -> str:
+    """Nhãn dự án mặc định: $SQUAD_KG_PROJECT, rồi tên dự án trong $ADS_PROJECT_FILE, không có thì 'squad' (repo này)."""
+    if os.getenv("SQUAD_KG_PROJECT"):
+        return os.environ["SQUAD_KG_PROJECT"]
+    pf = os.getenv("ADS_PROJECT_FILE")
+    if pf and Path(pf).is_file():
+        import yaml
+
+        from src.kg.sync import project_key
+
+        try:
+            key = project_key({"project": yaml.safe_load(Path(pf).read_text(encoding="utf-8")) or {}})
+        except Exception:  # file dự án hỏng thì preflight báo, ở đây dùng mặc định
+            key = None
+        if key:
+            return key
+    return "squad"
+
+
 class KnowledgeGraph:
     def __init__(self, db: Path | str | None = None, project: str | None = None):
         self.store = KnowledgeStore(db or os.getenv("SQUAD_KG_DB") or DEFAULT_DB)
-        self.project = project or os.getenv("SQUAD_KG_PROJECT") or "squad"
+        self.project = project or default_project()
 
     def ensure_built(self, root: Path | str = ROOT) -> None:
         """Lần đầu chưa có gì thì tự index repo (chỉ parse, không gọi LLM, vài giây)."""

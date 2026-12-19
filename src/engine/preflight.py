@@ -76,8 +76,9 @@ def _github(env: dict, gh_get: Callable | None) -> list[Check]:
 
 
 def _server_mode(env: dict, run: Callable) -> list[Check]:
-    """Chạy qua web (đăng nhập GitHub): repo, token và clone lấy theo từng workspace, không cần GITHUB_*."""
-    out = [Check("Chế độ", OK, "server + đăng nhập GitHub: repo và token lấy theo workspace")]
+    """Chạy qua web (đăng nhập GitHub): repo lấy từ file dự án, token từ GITHUB_TOKEN hoặc PM đăng nhập."""
+    out = [Check("Chế độ", OK, "server + đăng nhập GitHub: một dự án, khai trong ADS_PROJECT_FILE")]
+    out.append(_project_file(env))
     secret = env.get("GITHUB_CLIENT_SECRET")
     out.append(Check("GitHub OAuth App", OK if secret else FAIL,
                      env["GITHUB_CLIENT_ID"] if secret else "thiếu GITHUB_CLIENT_SECRET"))
@@ -87,6 +88,21 @@ def _server_mode(env: dict, run: Callable) -> list[Check]:
     git = run(["git", "--version"])
     out.append(Check("git", OK if git else FAIL, (git or "").strip() or "không thấy git; server cần git để clone repo"))
     return out
+
+
+def _project_file(env: dict) -> Check:
+    f = env.get("ADS_PROJECT_FILE")
+    if not f:
+        return Check("File dự án (ADS_PROJECT_FILE)", FAIL, "chưa đặt; chép config/project.example.yaml, điền repo và thành viên")
+    p = Path(f)
+    if not p.exists():
+        return Check("File dự án (ADS_PROJECT_FILE)", FAIL, f"không thấy {f}")
+    import yaml
+
+    repo = str((yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("repo") or "")
+    if "/" not in repo or repo == "your-org/your-repo":
+        return Check("File dự án (ADS_PROJECT_FILE)", FAIL, f"{f}: chưa điền repo GitHub thật")
+    return Check("File dự án (ADS_PROJECT_FILE)", OK, f"{f} · repo {repo}")
 
 
 def _repo_dir(env: dict, run: Callable) -> Check:

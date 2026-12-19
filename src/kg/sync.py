@@ -1,11 +1,14 @@
-"""Đưa mọi dự án vào knowledge graph tự động, tuần tự theo từng bước của run engine.
+"""Đưa dự án vào knowledge graph tự động, tuần tự theo từng bước của run engine.
+
+Hệ thống chạy một dự án (file `ADS_PROJECT_FILE`, docs/DECISIONS.md mục 9). Đổi dự án thì engine dùng file DB khác
+(`project-<id>.sqlite`), nên graph cũng sang file khác (`project-<id>-knowledge.sqlite`), không lẫn dữ liệu.
 
 Engine gọi `on_step` sau mỗi node của mọi workflow (project, task, change_request...):
 1. Lần đầu gặp một dự án: index repo đích (code, docs) vào dự án đó.
 2. Sau mỗi bước: index state của run (tài liệu khách đã gộp, REQ, US, AC, TASK, API, bảng, TC, BUG...).
    Incremental theo sha nên bước nào không đổi state thì không tốn gì.
 
-Tên dự án lấy từ `ProjectConfig.name` trong state, nên dự án nào đưa vào cũng có graph riêng trong cùng DB.
+Nhãn dự án trong graph lấy từ `ProjectConfig.name` trong state (cột `project`).
 Lỗi khi index không bao giờ làm hỏng run: ghi log rồi bỏ qua.
 """
 

@@ -8,17 +8,20 @@ File markdown vẫn là nguồn gốc (review, diff trên git như cũ). Graph c
 
 ## Đưa dự án vào là graph tự dựng, tuần tự
 
-Áp dụng cho **mọi dự án, mọi workflow** (project, task, change_request...), không cần chạy lệnh tay. Engine chạy
+Áp dụng cho **dự án đang chạy và mọi workflow của nó** (project, task, change_request...), không cần chạy lệnh tay.
+Hệ thống chạy một dự án (khai trong `ADS_PROJECT_FILE`, xem [DECISIONS.md](DECISIONS.md) mục 9); có dự án mới thì đổi
+file dự án, graph tự dựng lại từ đầu theo cùng các bước dưới đây. Engine chạy
 workflow bằng `stream` và sau **mỗi bước** gọi `KnowledgeSync.on_step` (`src/kg/sync.py`):
 
-1. Lần đầu gặp dự án (theo `ProjectConfig.name`): index repo đích (`--repo-dir`, bản clone của workspace) vào graph dự án đó.
+1. Lúc bắt đầu: index repo của dự án (`ADS_REPO_DIR` hoặc bản clone server tạo cho repo trong file dự án).
 2. Sau mỗi bước: state mới của run vào graph ngay. Gộp tài liệu → section tài liệu khách; phân tích phạm vi → REQ;
    story → US, AC, BR; thiết kế → API, bảng, component; chia task → TASK; tạo issue, phân công → issue, người;
    mỗi run task → TC, BUG.
 3. Incremental theo sha nên bước không đổi state thì không tốn gì. Index lỗi chỉ ghi log, không làm dừng flow.
 4. Agent viết code (Agent SDK) nhận `SQUAD_KG_DB`, `SQUAD_KG_PROJECT` của dự án đang chạy, nên `kg_*` hỏi đúng graph.
 
-DB nằm cạnh DB engine: `.runs/engine.sqlite` → `.runs/knowledge.sqlite`; workspace `ws-3.sqlite` → `ws-3-knowledge.sqlite`.
+DB nằm cạnh DB engine: `.runs/engine.sqlite` → `.runs/knowledge.sqlite`; server bản thật `project-<id>.sqlite` →
+`project-<id>-knowledge.sqlite`. Mỗi repo một file, nên đổi dự án không lẫn graph.
 Tắt bằng `Engine(..., knowledge=False)`. `python -m src.engine status <run>` in thêm một dòng graph đã có gì.
 
 ![Đưa dự án vào: mỗi bước của workflow ghi vào knowledge graph](img/knowledge-graph-onboarding.png)
@@ -67,7 +70,7 @@ flowchart LR
    - Mỗi cạnh có độ tin cậy như graphify: `EXTRACTED` (ghi rõ trong nguồn) hoặc `INFERRED` (tên skill, contract, ID,
      đường dẫn API, tên bảng được nhắc trong đoạn văn → cạnh `mentions`).
 3. **Database** (`src/kg/store.py`): SQLite, cùng kiểu với `.runs/engine.sqlite`, không cần dựng server.
-   Một DB chứa nhiều dự án (cột `project`).
+   Cột `project` là nhãn dự án (tên trong file dự án; riêng repo squad này dùng nhãn `squad`).
 
    | Bảng | Nội dung |
    |---|---|
@@ -135,7 +138,8 @@ python -m src.kg html --out .runs/knowledge.html   # trang graph tương tác (v
 python -m src.kg measure                  # đo token: đọc file so với hỏi graph
 ```
 
-Thêm `--project <tên>` để làm việc với dự án khác trong cùng DB, `--db <file>` để đổi DB.
+Mặc định lệnh dùng nhãn dự án trong `ADS_PROJECT_FILE` (không có thì `squad`, chính repo này). `--project <nhãn>` để
+chọn nhãn khác, `--db <file>` để trỏ sang DB graph của server (vd `.runs/project-1-knowledge.sqlite`).
 
 ## 4. Tiết kiệm token đo được
 
@@ -163,7 +167,7 @@ Tìm kiếm là từ khoá (FTS5) cộng ưu tiên thực thể trùng tên, nê
 - Dự án chạy qua engine: tự động sau mỗi bước (mục đầu tài liệu), không cần làm gì.
 - Repo squad này (docs, skill, agent): `python -m src.kg build` sau khi merge. Chỉ file đổi được index lại (so sha);
   đổi tên skill, contract thì các file markdown nhắc tới cũng được index lại.
-- Nạp tay khi cần: `python -m src.kg --project <tên> runs` (run cũ), `docs <thư mục>` (tài liệu ngoài engine).
+- Nạp tay khi cần: `python -m src.kg runs` (run cũ trong DB engine), `python -m src.kg docs <thư mục>` (tài liệu ngoài engine).
 - Đổi cách trích trong `extract.py` thì tăng `EXTRACTOR_VERSION` trong `build.py` để mọi nguồn được index lại.
 
 ## 6. Chưa làm (bước sau)
@@ -172,5 +176,5 @@ Tìm kiếm là từ khoá (FTS5) cộng ưu tiên thực thể trùng tên, nê
   `kg_nodes` bằng `sqlite-vec`, hoặc chuyển Postgres + pgvector khi nhiều máy dùng chung.
 - **Trích bằng LLM** cho tài liệu khách (thực thể nghiệp vụ, quy tắc ẩn trong văn bản), cạnh đánh dấu `INFERRED`.
   Hiện tài liệu khách mới tách theo heading.
-- **Tab graph trên Workspace**: server trả `kg_nodes`/`kg_edges` theo dự án, web vẽ bằng Cytoscape.js. Hiện có trang
+- **Tab graph trên UI**: server trả `kg_nodes`/`kg_edges` của dự án qua `/api/project`, web vẽ bằng Cytoscape.js. Hiện có trang
   HTML xuất tĩnh.

@@ -197,3 +197,21 @@ def test_engine_knowledge_off_and_failure_safe(tmp_path):
     view = eng.start("project", {"project": proj, "source": {"paths": ["samples/yeu_cau_tinh_thue.docx"]}},
                      runner="fake-happy")
     assert view.state == "done"
+
+
+def test_one_project_defaults(tmp_path, monkeypatch):
+    """Một dự án (DECISIONS mục 9): nhãn graph lấy từ ADS_PROJECT_FILE, mỗi repo một file DB graph."""
+    from src.engine.core import knowledge_db_for
+    from src.kg.query import default_project
+
+    monkeypatch.delenv("SQUAD_KG_PROJECT", raising=False)
+    monkeypatch.delenv("ADS_PROJECT_FILE", raising=False)
+    assert default_project() == "squad"
+    pf = tmp_path / "project.yaml"
+    pf.write_text("name: Tinh thue TNCN\nrepo: a/b\nmembers: [{login: an, role: pm}]\n", encoding="utf-8")
+    monkeypatch.setenv("ADS_PROJECT_FILE", str(pf))
+    assert default_project() == "tinh-thue-tncn"
+    monkeypatch.setenv("SQUAD_KG_PROJECT", "x")
+    assert default_project() == "x"
+    assert knowledge_db_for(".runs/engine.sqlite") == Path(".runs/knowledge.sqlite")
+    assert knowledge_db_for("/d/project-3.sqlite") == Path("/d/project-3-knowledge.sqlite")

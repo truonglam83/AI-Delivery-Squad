@@ -87,8 +87,8 @@ def test_without_repo_write_skills_fail_but_read_only_falls_back_to_api(reg):
         routed.run(reg.agents["dev"], reg.skills["implement-task"], _inputs())
 
 
-def test_workspace_github_env_reaches_mcp_server(reg, wt, tmp_path):
-    """Chạy qua web: repo và token của workspace phải tới MCP server của agent (không lấy GITHUB_* môi trường)."""
+def test_project_github_env_reaches_mcp_server(reg, wt, tmp_path):
+    """Chạy qua web: repo và token của dự án phải tới MCP server của agent (không lấy GITHUB_* môi trường)."""
     from src.mcp_gateway.connect import sdk_options
 
     worktrees, _ = wt

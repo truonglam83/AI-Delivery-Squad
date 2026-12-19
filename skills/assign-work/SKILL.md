@@ -1,7 +1,7 @@
 # Phân công dev, tester, reviewer
 
 ## Mục tiêu
-Chia đều việc cho số người có trong project mà không cần người duyệt. PM hoặc Lead vẫn có thể giao lại trên Workspace.
+Chia đều việc cho số người có trong project mà không cần người duyệt. PM hoặc Lead vẫn có thể giao lại trên UI.
 
 ## Cách làm
 - **Bước 1.** Task point lớn xếp trước để cân tải tốt hơn.

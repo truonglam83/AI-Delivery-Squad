@@ -192,7 +192,7 @@ class GraphBuilder:
             lines.append(f"**Evidence:** {ev['evidence_url']}")
         if reasons:
             lines += ["**Vì sao agent không tự chạy tiếp:**", *[f"- {r}" for r in reasons]]
-        lines += ["", "Mở workspace để xem biên bản debate, sửa nhận xét agent soạn sẵn rồi chốt."]
+        lines += ["", "Mở web của dự án để xem biên bản debate, sửa nhận xét agent soạn sẵn rồi chốt."]
         body = "\n".join(lines)
         try:
             self.ctx.github.comment(number, body)

@@ -29,7 +29,7 @@ DEFAULT_DB = ROOT / ".runs" / "engine.sqlite"
 
 
 def knowledge_db_for(engine_db: Path | str) -> Path:
-    """.runs/engine.sqlite -> .runs/knowledge.sqlite; ws-3.sqlite -> ws-3-knowledge.sqlite (mỗi workspace một graph)."""
+    """.runs/engine.sqlite -> .runs/knowledge.sqlite; project-<id>.sqlite -> project-<id>-knowledge.sqlite (mỗi repo một graph)."""
     p = Path(engine_db)
     return p.parent / ("knowledge.sqlite" if p.name == "engine.sqlite" else f"{p.stem}-knowledge.sqlite")
 
@@ -81,7 +81,7 @@ class Engine:
         self.conn.execute("""CREATE TABLE IF NOT EXISTS runs (
             run_id TEXT PRIMARY KEY, workflow TEXT, parent TEXT, label TEXT, state TEXT, created TEXT, runner TEXT)""")
         self.saver = SqliteSaver(self.conn)
-        # Knowledge graph dự án (src/kg): mọi run của mọi dự án được index tuần tự sau từng bước,
+        # Knowledge graph dự án (src/kg): mọi run của dự án được index tuần tự sau từng bước,
         # lưu cạnh DB của engine (.runs/knowledge.sqlite). knowledge=False để tắt.
         if knowledge is True:
             kg_db = ":memory:" if str(db) == ":memory:" else knowledge_db_for(db)

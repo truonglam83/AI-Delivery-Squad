@@ -14,7 +14,8 @@
     python -m src.kg html [--out .runs/knowledge.html] [--kinds skill,agent,...]
     python -m src.kg measure                              # đo token: đọc file so với hỏi graph
 
-Tuỳ chọn chung: --db (mặc định .runs/knowledge.sqlite hoặc $SQUAD_KG_DB), --project (mặc định squad hoặc $SQUAD_KG_PROJECT).
+Tuỳ chọn chung: --db (mặc định .runs/knowledge.sqlite hoặc $SQUAD_KG_DB), --project (mặc định $SQUAD_KG_PROJECT,
+rồi tên dự án trong $ADS_PROJECT_FILE, không có thì squad = chính repo này).
 """
 
 from __future__ import annotations

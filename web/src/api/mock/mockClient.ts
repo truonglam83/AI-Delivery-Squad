@@ -4,31 +4,24 @@ import type {
   DebateMinutes,
   DebatePointView,
   DebateSpeechView,
-  ConnectInput,
-  EnableRepoInput,
   GateDecision,
-  GitConnection,
   Member,
-  RepoEntry,
-  SshKeyInfo,
-  GeneratedKey,
   Issue,
   LogLine,
   NodeState,
   PreviewSession,
+  ProjectApi,
   ProjectConfig,
+  ProjectInfo,
   ProjectRun,
   RunEvent,
   RunState,
   Status,
-  Workspace,
-  WorkspaceApi,
-  WorkspaceRegistry,
+  SystemApi,
 } from '../types'
-import { looksLikePrivateKey, parseRepoUrl } from '../repoUrl'
 import { AGENT_MODELS, TASK_WORKFLOW } from '../workflow'
 import { store } from '../../state/store'
-import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RUNS, type SeedIssue } from './data'
+import { PROJECT, TEAM, SEED_ISSUES, SEED_PROJECT_RUNS, type SeedIssue } from './data'
 
 /**
  * Mock backend chạy hoàn toàn trong trình duyệt.
@@ -37,10 +30,10 @@ import { PROJECT, PROJECT_HR, TEAM, SEED_ISSUES, SEED_ISSUES_HR, SEED_PROJECT_RU
  * Task và test tự chạy như mặc định của engine (manual_task_start / manual_test_start = false): không có nút bấm Run.
  * Luật leo thang của mock: task từ 5 point coi là rủi ro cao, hội đồng hướng xử lý gọi Lead chốt (H4) một lần;
  * seed có thể ép một cổng leo thang (DB.forced) để có sẵn việc chờ người.
- * Mỗi workspace có kho dữ liệu riêng (localStorage), nên vào workspace nào chỉ thấy issue của repo đó.
+ * Hệ thống chỉ có một dự án (dự án mẫu Tính thuế TNCN), lưu localStorage.
  */
 
-const VERSION = 'v12'
+const VERSION = 'v13'
 const HOUR = 3600_000
 /** Bản demo chạy chậm lại để xem được từng bước. */
 const SLOW = 2
@@ -111,7 +104,7 @@ const SCRIPTS: Record<string, NodeScript> = {
     logs: (i, r, p) => {
       const fb = r.logs.filter((l) => l.nodeId === '_feedback').slice(-1)[0]
       return [
-        `git clone ${p.repoUrl} (SSH key của workspace)`,
+        `git clone ${p.repoUrl} (token của người mở dự án)`,
         `Đọc issue #${i.number}: ${i.title}`,
         ...(fb ? [`Góp ý của Lead cần xử lý: ${fb.text}`] : []),
         'Đọc code liên quan (chỉ đọc)',
@@ -193,7 +186,7 @@ const SCRIPTS: Record<string, NodeScript> = {
   open_pr: {
     durationMs: 1500,
     logs: (i, _r, p) => [
-      `git push origin ${i.branch} (SSH key của workspace)`,
+      `git push origin ${i.branch} (token của người mở dự án)`,
       i.parent ? `Mở MR mới vào ${p.defaultBranch}: Sửa bug #${i.number} · Issue gốc #${i.parent}` : `Mở MR vào ${p.defaultBranch}: Refs #${i.number}`,
       ...(i.parent ? [`Comment link MR lên bug #${i.number} và issue gốc #${i.parent}`] : []),
       `Assign dev ${i.assignee}, add reviewer ${i.reviewer} vào MR`,
@@ -428,9 +421,9 @@ function freshRun(n: number): RunState {
   return { issueNumber: n, workflowId: TASK_WORKFLOW.id, status: 'idle', nodeStates, steps: [], artifacts: [], logs: [] }
 }
 
-/* ---------- Engine cho một workspace ---------- */
+/* ---------- Engine của dự án đang chạy ---------- */
 
-class MockEngine implements WorkspaceApi {
+class MockEngine implements ProjectApi {
   private db: DB
   private runListeners = new Map<number, Set<(e: RunEvent) => void>>()
   private issueListeners = new Set<() => void>()
@@ -453,7 +446,7 @@ class MockEngine implements WorkspaceApi {
     this.project = project
     this.seeds = seeds
     this.seedRuns = seedRuns
-    this.key = `ads-ws-${VERSION}-${project.id}`
+    this.key = `ads-project-${VERSION}-${project.id}`
     const raw = store.get(this.key)
     this.db = raw ? (JSON.parse(raw) as DB) : this.seed()
     this.resumeLive()
@@ -1062,7 +1055,7 @@ class MockEngine implements WorkspaceApi {
     this.emit(parentNumber)
   }
 
-  /* ---------- WorkspaceApi ---------- */
+  /* ---------- ProjectApi ---------- */
 
   async getProject() {
     return this.project
@@ -1225,7 +1218,7 @@ class MockEngine implements WorkspaceApi {
     this.db.previews[n] = p
     const cmd = pv.command.replace(String(pv.port), String(port))
     const lines = [
-      `$ git fetch origin ${branch}   # SSH key của workspace`,
+      `$ git fetch origin ${branch}   # token của người mở dự án`,
       `$ git worktree add .preview/${n} origin/${branch}`,
       `$ cd .preview/${n}`,
       ...(pv.install ? [`$ ${pv.install}`, 'Đã cài dependency'] : []),
@@ -1294,243 +1287,83 @@ class MockEngine implements WorkspaceApi {
   }
 }
 
-/* ---------- Kết nối git + danh sách repo + workspace ---------- */
+/* ---------- Dự án của hệ thống (chỉ một) ---------- */
 
-const REG_KEY = `ads-registry-${VERSION}`
+const SYS_KEY = `ads-system-${VERSION}`
 
-interface StoredWorkspace {
-  ws: Workspace
+interface SystemState {
+  info: ProjectInfo
   project: ProjectConfig
-  sample?: 'tax' | 'hr'
 }
 
-interface RegistryState {
-  connection?: GitConnection
-  repos: RepoEntry[]
-  workspaces: StoredWorkspace[]
-}
-
-const fakeKey = (seed: string): GeneratedKey => {
-  let h = 0
-  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  const b64 = (n: number) => btoa(String(n).repeat(6)).replace(/=/g, '').slice(0, 43)
+function sampleState(): SystemState {
   return {
-    keyId: `key_${h.toString(36)}`,
-    type: 'ssh-ed25519',
-    fingerprint: `SHA256:${b64(h)}`,
-    publicKey: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${b64(h ^ 0x5f5f)} ai-delivery-squad`,
+    project: PROJECT,
+    info: {
+      id: PROJECT.id,
+      name: PROJECT.name,
+      repo: PROJECT.repo,
+      repoUrl: PROJECT.repoUrl,
+      host: 'github.com',
+      webBase: PROJECT.webBase,
+      defaultBranch: PROJECT.defaultBranch,
+      createdAt: iso(Date.now() - 15 * 24 * HOUR),
+      createdBy: 'tom',
+      members: PROJECT.members,
+    },
   }
 }
 
-/** Repo mẫu mà "API" của org demo-org trả về. */
-const SAMPLE_REPOS: Omit<RepoEntry, 'sshUrl' | 'webUrl'>[] = [
-  { fullName: 'demo-org/tax-calculator', description: 'Tính thuế TNCN', defaultBranch: 'main', private: true, sshAccess: true, canWrite: true, collaborators: TEAM.map((m) => m.login) },
-  { fullName: 'demo-org/hr-portal', description: 'Cổng nhân sự', defaultBranch: 'develop', private: true, sshAccess: true, canWrite: true, collaborators: ['tom', 'an', 'chi', 'em'] },
-  { fullName: 'demo-org/warehouse', description: 'Quản lý kho', defaultBranch: 'main', private: true, sshAccess: true, canWrite: true, collaborators: ['tom', 'an', 'binh', 'dung'] },
-  { fullName: 'demo-org/mobile-app', description: 'App di động', defaultBranch: 'main', private: true, sshAccess: true, canWrite: false, collaborators: ['tom', 'chi', 'em'] },
-  { fullName: 'demo-org/legacy-erp', description: 'ERP cũ', defaultBranch: 'master', private: true, sshAccess: false, canWrite: false, collaborators: ['tom', 'binh'] },
-  { fullName: 'demo-org/website', description: 'Website công ty', defaultBranch: 'main', private: false, sshAccess: true, canWrite: true, collaborators: ['tom', 'giang'] },
-]
-
-function toRepo(r: Omit<RepoEntry, 'sshUrl' | 'webUrl'>, host = 'github.com'): RepoEntry {
-  return { ...r, sshUrl: `git@${host}:${r.fullName}.git`, webUrl: `https://${host}/${r.fullName}` }
-}
-
-function makeWorkspace(project: ProjectConfig, key: SshKeyInfo, createdBy: string, at: string): Workspace {
-  const parsed = parseRepoUrl(project.repoUrl)!
-  return {
-    id: project.id,
-    name: project.name,
-    repo: project.repo,
-    repoUrl: project.repoUrl,
-    host: parsed.host,
-    webBase: project.webBase,
-    defaultBranch: project.defaultBranch,
-    sshKey: key,
-    createdAt: at,
-    createdBy,
-    members: project.members,
-  }
-}
-
-function sampleState(): RegistryState {
-  const at = iso(Date.now() - 15 * 24 * HOUR)
-  const k = fakeKey('demo-org')
-  const sshKey: SshKeyInfo = { type: k.type, fingerprint: k.fingerprint, publicKey: k.publicKey, source: 'generated', addedAt: at }
-  const repos = SAMPLE_REPOS.map((r) => toRepo(r))
-  const ws: StoredWorkspace[] = [
-    { sample: 'tax', project: PROJECT, ws: makeWorkspace(PROJECT, sshKey, 'tom', at) },
-    { sample: 'hr', project: PROJECT_HR, ws: makeWorkspace(PROJECT_HR, sshKey, 'tom', iso(Date.now() - 7 * 24 * HOUR)) },
-  ]
-  for (const w of ws) {
-    const r = repos.find((x) => x.fullName === w.project.repo)
-    if (r) r.workspaceId = w.ws.id
-  }
-  return {
-    connection: { provider: 'github', mode: 'app', account: 'demo-org', sshKey, connectedAt: at, connectedBy: 'tom', lastSyncAt: iso(Date.now() - 2 * HOUR) },
-    repos,
-    workspaces: ws,
-  }
-}
-
-class MockRegistry implements WorkspaceRegistry {
-  private st: RegistryState
-  private engines = new Map<string, MockEngine>()
-  private keys = new Map<string, GeneratedKey>()
+class MockSystem implements SystemApi {
+  private st: SystemState
+  private eng?: MockEngine
 
   constructor() {
-    const raw = store.get(REG_KEY)
-    this.st = raw ? (JSON.parse(raw) as RegistryState) : sampleState()
+    const raw = store.get(SYS_KEY)
+    this.st = raw ? (JSON.parse(raw) as SystemState) : sampleState()
     this.save()
   }
 
   private save() {
-    store.set(REG_KEY, JSON.stringify(this.st))
+    store.set(SYS_KEY, JSON.stringify(this.st))
   }
 
-  private engine(id: string) {
-    let e = this.engines.get(id)
-    if (!e) {
-      const s = this.st.workspaces.find((x) => x.ws.id === id)
-      if (!s) throw new Error(`Không có workspace "${id}"`)
-      const seeds = s.sample === 'tax' ? SEED_ISSUES : s.sample === 'hr' ? SEED_ISSUES_HR : []
-      const runs = s.sample === 'tax' ? SEED_PROJECT_RUNS : []
-      e = new MockEngine(s.project, seeds, runs)
-      this.engines.set(id, e)
-    }
-    return e
+  private engine() {
+    if (!this.eng) this.eng = new MockEngine(this.st.project, SEED_ISSUES, SEED_PROJECT_RUNS)
+    return this.eng
   }
 
-  private withStats(w: Workspace): Workspace {
-    return { ...w, stats: this.engine(w.id).stats() }
+  async getProject() {
+    return { ...this.st.info, stats: this.engine().stats() }
   }
-
-  async getConnection() {
-    return this.st.connection && { ...this.st.connection }
-  }
-  async generateKey() {
-    const k = fakeKey(String(Date.now()))
-    this.keys.set(k.keyId, k)
-    return k
-  }
-  async connect(input: ConnectInput) {
-    await new Promise((r) => setTimeout(r, 800))
-    if (!input.account.trim()) throw new Error('Cần tên org hoặc user')
-    if (input.mode === 'token' && !(input.token ?? '').trim()) throw new Error('Cần access token để liệt kê repo')
-    if (!input.keyId && !input.sshPrivateKey) throw new Error('Cần SSH key để agent clone và push')
-    if (input.sshPrivateKey && !looksLikePrivateKey(input.sshPrivateKey)) throw new Error('Private key không đúng định dạng OpenSSH/PEM')
-    const k = (input.keyId && this.keys.get(input.keyId)) || fakeKey(input.account)
-    const now = iso(Date.now())
-    const host = input.provider === 'gitlab' ? 'gitlab.com' : 'github.com'
-    this.st.connection = {
-      provider: input.provider,
-      mode: input.mode,
-      account: input.account.trim(),
-      tokenHint: input.token ? input.token.trim().slice(-4) : undefined,
-      sshKey: { type: k.type, fingerprint: k.fingerprint, publicKey: k.publicKey, source: input.keyId ? 'generated' : 'uploaded', addedAt: now },
-      connectedAt: now,
-      connectedBy: 'tom',
-      lastSyncAt: now,
-    }
-    // Giữ workspace đã bật; repo lấy lại theo account (mock: đổi owner của repo mẫu)
-    const enabled = new Map(this.st.repos.filter((r) => r.workspaceId).map((r) => [r.fullName, r.workspaceId]))
-    this.st.repos = SAMPLE_REPOS.map((r) => {
-      const fullName = `${input.account.trim()}/${r.fullName.split('/')[1]}`
-      return { ...toRepo({ ...r, fullName }, host), workspaceId: enabled.get(fullName) }
-    })
-    this.save()
-    return { ...this.st.connection }
-  }
-  async syncRepos() {
-    await new Promise((r) => setTimeout(r, 600))
-    if (this.st.connection) this.st.connection.lastSyncAt = iso(Date.now())
-    this.save()
-    return this.st.repos.map((r) => ({ ...r }))
-  }
-  async listRepos(login: string) {
-    return this.st.repos.filter((r) => r.collaborators.includes(login)).map((r) => ({ ...r }))
-  }
-  async listWorkspaces(login: string) {
-    return this.st.workspaces
-      .filter((s) => this.st.repos.find((r) => r.workspaceId === s.ws.id)?.collaborators.includes(login) ?? s.ws.members.some((m) => m.login === login))
-      .map((s) => this.withStats(s.ws))
-  }
-  async getWorkspace(id: string) {
-    const s = this.st.workspaces.find((x) => x.ws.id === id)
-    return s && this.withStats(s.ws)
-  }
-  private isPm(login: string) {
-    return TEAM.find((m) => m.login === login)?.roles.includes('pm') ?? false
-  }
-  private checkMembers(members: Member[], collaborators?: string[]) {
-    if (!members.some((m) => m.roles.includes('dev'))) throw new Error('Cần ít nhất một Dev')
-    if (!members.some((m) => m.roles.includes('pm'))) throw new Error('Cần ít nhất một PM')
-    const bad = collaborators && members.find((m) => !collaborators.includes(m.login))
-    if (bad) throw new Error(`${bad.login} không có quyền trên repo`)
-  }
-  async updateMembers(id: string, members: Member[], actor: string) {
-    const s = this.st.workspaces.find((x) => x.ws.id === id)
-    if (!s) throw new Error('Không có workspace này')
-    if (s.ws.createdBy !== actor) throw new Error('Chỉ PM tạo workspace mới được sửa role')
+  async updateMembers(members: Member[], actor: string) {
+    if (!this.st.info.members.find((m) => m.login === actor)?.roles.includes('pm')) throw new Error('Chỉ PM của dự án được sửa role')
     const kept = members.filter((m) => m.roles.length > 0)
-    this.checkMembers(kept, this.st.repos.find((r) => r.workspaceId === id)?.collaborators)
-    s.project.members = kept
-    s.ws.members = kept
+    if (!kept.some((m) => m.roles.includes('dev'))) throw new Error('Cần ít nhất một Dev')
+    if (!kept.some((m) => m.roles.includes('pm'))) throw new Error('Cần ít nhất một PM')
+    this.st.project = { ...this.st.project, members: kept }
+    this.st.info = { ...this.st.info, members: kept }
+    this.eng?.dispose()
+    this.eng = undefined
     this.save()
-    return this.withStats(s.ws)
-  }
-  async enableRepo(input: EnableRepoInput, actor: string) {
-    if (!this.isPm(actor)) throw new Error('Chỉ PM được bật workspace')
-    const conn = this.st.connection
-    if (!conn) throw new Error('Chưa kết nối git')
-    const repo = this.st.repos.find((r) => r.fullName === input.fullName)
-    if (!repo) throw new Error('Không có repo này trong danh sách')
-    if (!repo.sshAccess) throw new Error('SSH key của hệ thống chưa vào được repo này')
-    if (repo.workspaceId) throw new Error('Repo đã có workspace')
-    this.checkMembers(input.members, repo.collaborators)
-    let id = slug(repo.fullName.split('/')[1]) || 'workspace'
-    while (this.st.workspaces.some((s) => s.ws.id === id)) id += '-2'
-    const project: ProjectConfig = {
-      id,
-      name: input.name?.trim() || repo.description || repo.fullName,
-      repo: repo.fullName,
-      repoUrl: repo.sshUrl,
-      webBase: repo.webUrl,
-      defaultBranch: repo.defaultBranch,
-      loopLimit: 3,
-      preview: input.preview,
-      members: input.members,
-    }
-    const ws = makeWorkspace(project, conn.sshKey, actor, iso(Date.now()))
-    this.st.workspaces.push({ ws, project })
-    repo.workspaceId = id
-    this.save()
-    return this.withStats(ws)
-  }
-  async disableWorkspace(id: string) {
-    this.engines.get(id)?.dispose()
-    this.engines.delete(id)
-    store.del(`ads-ws-${VERSION}-${id}`)
-    this.st.workspaces = this.st.workspaces.filter((s) => s.ws.id !== id)
-    for (const r of this.st.repos) if (r.workspaceId === id) delete r.workspaceId
-    this.save()
+    return this.getProject()
   }
   async listPeople() {
     const all = new Map<string, Member>()
     for (const m of TEAM) all.set(m.login, m)
-    for (const s of this.st.workspaces) for (const m of s.ws.members) if (!all.has(m.login)) all.set(m.login, m)
+    for (const m of this.st.info.members) all.set(m.login, m)
     return [...all.values()]
   }
-  open(id: string): WorkspaceApi {
-    return this.engine(id)
+  project(): ProjectApi {
+    return this.engine()
   }
   reset() {
-    this.engines.forEach((e) => e.dispose())
-    this.engines.clear()
-    for (const s of this.st.workspaces) store.del(`ads-ws-${VERSION}-${s.ws.id}`)
+    this.eng?.dispose()
+    this.eng = undefined
+    store.del(`ads-project-${VERSION}-${PROJECT.id}`)
     this.st = sampleState()
     this.save()
   }
 }
 
-export const createMockRegistry = (): WorkspaceRegistry => new MockRegistry()
+export const createMockApi = (): SystemApi => new MockSystem()

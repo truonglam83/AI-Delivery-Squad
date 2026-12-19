@@ -263,23 +263,15 @@ table.tasks tr.need-me td:first-child { box-shadow: inset 3px 0 0 var(--wait); }
 .sa-running .sa-dot { background: var(--run); animation: pulse 1.2s infinite; }
 .principle { background: var(--accent-soft); color: var(--run-ink); border-radius: 8px; padding: 8px 12px; }
 
-/* workspace */
+/* khung dự án */
 .topbar .brand { color: var(--text); }
 .topbar .brand:hover { text-decoration: none; }
-.ws-switch { max-width: 360px; }
 .spacer { flex: 1; }
 .wsnav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -8px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .wsnav nav { display: flex; gap: 4px; flex-wrap: wrap; }
 .wsnav nav a { padding: 6px 12px; border-radius: 6px; color: var(--text-2); }
 .wsnav nav a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .wsnav nav a:hover { text-decoration: none; background: var(--hover); }
-.ws-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
-.ws-card { display: flex; flex-direction: column; gap: 8px; color: var(--text); }
-.ws-card:hover { text-decoration: none; border-color: var(--accent); }
-.ws-card.not-member { opacity: 0.7; }
-.repo-line code { overflow-wrap: anywhere; }
-.ws-stats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
-.ws-stats strong { font-size: 18px; margin-right: 2px; }
 .narrow { max-width: 900px; }
 .form { display: flex; flex-direction: column; gap: 12px; }
 .form label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; font-size: 13px; }
@@ -287,9 +279,6 @@ table.tasks tr.need-me td:first-child { box-shadow: inset 3px 0 0 var(--wait); }
 .form textarea { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 .form input[aria-invalid='true'] { border-color: var(--danger); }
 .form td input:not([type='checkbox']) { width: 100%; min-width: 90px; }
-.seg { display: flex; gap: 8px; flex-wrap: wrap; }
-.seg label { flex-direction: row; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-weight: 400; }
-.seg label.on { border-color: var(--accent); background: var(--accent-soft); }
 .stack-s { display: flex; flex-direction: column; gap: 8px; }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .ok { color: var(--ok); }
@@ -302,8 +291,7 @@ table.tasks tr.need-me td:first-child { box-shadow: inset 3px 0 0 var(--wait); }
 .theme-btn { min-width: 40px; justify-content: center; }
 input, select, textarea { color-scheme: inherit; }
 
-/* Workspace từ repo */
-.conn-bar { padding: 10px 14px; gap: 10px; }
+/* Repo & thành viên */
 .danger { color: var(--danger); }
 .warn { color: var(--wait-ink); }
 label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-size: 13px; white-space: nowrap; }

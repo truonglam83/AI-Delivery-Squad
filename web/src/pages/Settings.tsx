@@ -1,41 +1,20 @@
 import { useState } from 'react'
-import { registry, type Member, type Role } from '../api'
+import { system, type Member, type Role } from '../api'
 import { ROLE_LABEL, useSession } from '../state/session'
-import { useWs } from '../state/workspace'
-import { ago } from '../state/hooks'
+import { useProject } from '../state/project'
 
 export function Settings() {
-  const { ws, project } = useWs()
-  const [copied, setCopied] = useState(false)
+  const { info, project } = useProject()
   return (
     <div className="stack narrow">
       <h1>Repo &amp; thành viên</h1>
       <section className="card">
         <h2>Repo</h2>
         <dl className="kv">
-          <dt>URL SSH</dt><dd><code>{ws.repoUrl}</code></dd>
-          <dt>Repo</dt><dd>{ws.webBase ? <a href={ws.webBase} target="_blank" rel="noreferrer">{ws.repo} ↗</a> : ws.repo}</dd>
-          <dt>Nhánh mặc định</dt><dd>{ws.defaultBranch}</dd>
+          <dt>URL SSH</dt><dd><code>{info.repoUrl}</code></dd>
+          <dt>Repo</dt><dd>{info.webBase ? <a href={info.webBase} target="_blank" rel="noreferrer">{info.repo} ↗</a> : info.repo}</dd>
+          <dt>Nhánh mặc định</dt><dd>{info.defaultBranch}</dd>
         </dl>
-      </section>
-      <section className="card">
-        <h2>SSH key</h2>
-        <dl className="kv">
-          <dt>Loại</dt><dd>{ws.sshKey.type} · {ws.sshKey.source === 'generated' ? 'key chung của hệ thống (server tạo, gắn vào tài khoản máy)' : 'key chung của hệ thống (private key tải lên)'}</dd>
-          <dt>Fingerprint</dt><dd><code>{ws.sshKey.fingerprint}</code></dd>
-          <dt>Thêm lúc</dt><dd>{ago(ws.sshKey.addedAt)}</dd>
-        </dl>
-        <pre className="artifact-body">{ws.sshKey.publicKey}</pre>
-        <button
-          className="btn small"
-          onClick={() => {
-            navigator.clipboard?.writeText(ws.sshKey.publicKey).catch(() => {})
-            setCopied(true)
-            setTimeout(() => setCopied(false), 1500)
-          }}
-        >
-          {copied ? 'Đã copy' : 'Copy public key'}
-        </button>
       </section>
       <MembersCard />
       <section className="card">
@@ -48,12 +27,11 @@ export function Settings() {
 
 const ROLES: Role[] = ['pm', 'ba', 'lead', 'dev', 'tester']
 
-/** Role từng thành viên. Chỉ PM tạo workspace được sửa; người khác chỉ xem. */
+/** Role từng thành viên. PM của dự án sửa được; người khác chỉ xem. */
 function MembersCard() {
-  const { ws, project, refresh } = useWs()
-  const { login, people } = useSession()
-  const canEdit = ws.createdBy === login
-  const owner = people.find((p) => p.login === ws.createdBy)?.name ?? ws.createdBy
+  const { project, refresh } = useProject()
+  const { login, has } = useSession()
+  const canEdit = has('pm')
   const [draft, setDraft] = useState<Member[]>()
   const [err, setErr] = useState<string>()
   const [saved, setSaved] = useState(false)
@@ -66,7 +44,7 @@ function MembersCard() {
   const save = async () => {
     setErr(undefined)
     try {
-      await registry.updateMembers(ws.id, draft ?? project.members, login)
+      await system.updateMembers(draft ?? project.members, login)
       await refresh()
       setDraft(undefined)
       setSaved(true)
@@ -86,7 +64,7 @@ function MembersCard() {
         </div>
       </div>
       <p className="small muted">
-        Người tạo (PM): <strong>{owner}</strong>. {canEdit ? 'Bạn là PM tạo workspace nên sửa được role.' : 'Chỉ PM tạo workspace mới sửa được role.'} Bỏ hết role thì người đó ra khỏi team.
+        {canEdit ? 'Bạn là PM nên sửa được role.' : 'Chỉ PM của dự án mới sửa được role.'} Bỏ hết role thì người đó ra khỏi team. Danh sách ban đầu lấy từ file cấu hình dự án.
       </p>
       <table className="tasks">
         <thead><tr><th>Login</th><th>Tên</th><th>Role</th></tr></thead>

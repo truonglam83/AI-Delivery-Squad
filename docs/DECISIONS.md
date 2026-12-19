@@ -18,7 +18,7 @@ Tài liệu đi kèm:
 1. **Agent tự làm mọi việc, con người chỉ duyệt** và bắt lỗi cơ bản ở các cổng H1 đến H10. ⟶ mục 8: người chỉ chốt khi hội đồng gọi và verify bằng chứng.
 2. Agent được gọi **sub-agent** (ví dụ A8 review trước khi tạo MR). Sub-agent không có quyền rộng hơn agent cha.
 3. **Agent khai báo bằng YAML** (`agents/`, `skills/`, `workflows/`), phần chạy viết bằng Python. Validator kiểm chéo mọi khai báo trước khi chạy.
-4. **GitHub là nguồn sự thật.** Hướng xử lý, kết quả review, nhận xét ở mọi cổng, kết quả test, file xlsx đều được post thành comment lên issue hoặc MR. Workspace chỉ hiện tóm tắt, link và nút bấm.
+4. **GitHub là nguồn sự thật.** Hướng xử lý, kết quả review, nhận xét ở mọi cổng, kết quả test, file xlsx đều được post thành comment lên issue hoặc MR. UI chỉ hiện tóm tắt, link và nút bấm.
 5. Giữ LangGraph làm phần điều phối (xem mục 6).
 
 ## 2. Flow dự án (tài liệu tới issue)
@@ -31,7 +31,7 @@ Tài liệu đi kèm:
 ## 3. Flow task (mỗi issue một luồng)
 
 1. A4 viết test case dạng spec từ AC trước khi code.
-2. **H3** dev được assign bấm Run trên Workspace. ⟶ mục 8: mặc định tự chạy.
+2. **H3** dev được assign bấm Run trên UI. ⟶ mục 8: mặc định tự chạy.
 3. A5 **đề xuất hướng xử lý** (cách làm, file đụng tới, rủi ro; chỉ đọc code). Không gọi là "lập kế hoạch đổi code".
 4. **H4 Lead duyệt hướng xử lý và test case cho mọi task** (đã chọn "Lead duyệt mọi task", không chỉ task lớn). ⟶ mục 8: hội đồng hướng xử lý chốt, Lead chỉ khi được gọi.
 5. A6 viết test tự động, test phải **fail** trước khi có code (ghi rõ đỏ/xanh, bỏ cách "chấm 100 điểm").
@@ -51,7 +51,7 @@ Tài liệu đi kèm:
 
 ## 5. Khi khách đổi tài liệu (version và change request)
 
-1. PM tải tài liệu mới lên Workspace; W1 đọc thành v2, v1 vẫn là baseline cho tới khi duyệt.
+1. PM tải tài liệu mới lên dự án; W1 đọc thành v2, v1 vẫn là baseline cho tới khi duyệt.
 2. A1, A2 so sánh, lập change request; **H1** duyệt hết, một phần, hoặc hoãn.
 3. A2 sửa story, A3 sửa thiết kế và task; W2 đặt baseline mới, ghi version lên issue.
 4. Theo trạng thái issue: Todo → cập nhật test case và comment; In progress tới Testing → gắn label `doc-changed`, chạy flow `task_doc_change` (đánh giá ảnh hưởng, đề xuất lại, Lead duyệt lại); Done → **không mở lại**, tạo issue `change-request` mới link issue cũ; story bị bỏ → đóng issue có lý do hoặc tạo task gỡ tính năng.
@@ -87,14 +87,24 @@ Quyết định này thắng các mục 3 và 4 ở chỗ mâu thuẫn. Chi ti�
 8. H9 giữ nguyên: vòng sửa quá giới hạn thì Lead quyết.
 9. Change request khi khách đổi tài liệu cũng qua hội đồng (`debate_change`: BA, Tech Lead, QA dự bị, PM bảo vệ); H1 chỉ khi hội đồng gọi. Flow `task_doc_change` dùng hội đồng hướng xử lý như flow task.
 
-## 9. Knowledge graph dự án (16/12/2026)
+## 9. Một dự án (19/12/2026)
+
+Quyết định này thắng mọi chỗ nói về "nhiều workspace", "bật repo thành workspace" hay "kết nối git cấp hệ thống" ở tài liệu cũ.
+
+1. Tom thu gọn phạm vi: **hệ thống chỉ chạy một dự án**, gắn với một repo GitHub. Bỏ trang danh sách và tạo workspace, ô chọn workspace trên thanh trên, trang kết nối git và SSH key chung. Các trang còn lại giữ nguyên như cũ.
+2. Dự án khai trong file cấu hình `ADS_PROJECT_FILE` (tên, repo, thành viên). **Dự án mới thì dùng nguyên workflow**: sửa file dự án hoặc trỏ sang file khác, khởi động lại server. Workflow, agent, skill, rules và luật `autonomy` dùng chung, không cấu hình lại.
+3. API gọn lại dưới `/api/project` (thay `/api/workspaces/:id`); bỏ các endpoint tạo, xoá workspace và liệt kê repo. Chi tiết: [project-api.md](project-api.md).
+4. Token ghi repo: `GITHUB_TOKEN` nếu có, không thì token của PM đăng nhập đầu tiên (thay cho token của người bật workspace). PM sửa role ở trang Repo & thành viên, server lưu bản sửa.
+5. Dữ liệu run mỗi repo ở file SQLite riêng, nên đổi dự án không lẫn dữ liệu.
+
+## 10. Knowledge graph dự án (16/12/2026, cập nhật 19/12 theo mục 9)
 
 Chi tiết: [KNOWLEDGE_GRAPH.md](KNOWLEDGE_GRAPH.md).
 
 1. Tom đề xuất: docs để dạng file thì tra lại phải đọc file, lâu và tốn token. Đọc file → **database** → graph để tìm nhanh.
 2. Markdown vẫn là nguồn gốc; graph là lớp index build lại tự động (incremental theo sha từng nguồn).
-3. Lưu **SQLite** (`.runs/knowledge.sqlite`) cùng kiểu engine, có FTS5 bỏ dấu tiếng Việt. Một DB nhiều dự án. Chưa dùng Neo4j; khi cần nhiều máy dùng chung thì chuyển Postgres giữ nguyên bảng.
+3. Lưu **SQLite** cạnh DB engine (`.runs/knowledge.sqlite`, server bản thật `project-<id>-knowledge.sqlite`), có FTS5 bỏ dấu tiếng Việt. Mỗi repo một file theo mục 9. Chưa dùng Neo4j; khi cần nhiều máy dùng chung thì chuyển Postgres giữ nguyên bảng.
 4. Trích không dùng LLM (markdown, YAML, AST, artifact theo ID chuẩn). Cạnh gắn `EXTRACTED`/`INFERRED` như graphify; có lệnh nạp `graph.json` của graphify.
 5. Agent nào cũng có 5 tool chỉ đọc `kg_search`, `kg_explain`, `kg_read`, `kg_impact`, `kg_path`. Đo trên 8 câu hỏi mẫu: 124k → 7k token (−94%).
-6. Tom chốt: **áp dụng cho mọi dự án, đưa dự án vào là làm tuần tự**. Engine index sau từng bước của mọi workflow (repo đích lúc bắt đầu, rồi tài liệu, REQ, US/AC, thiết kế, TASK, issue, TC/BUG), graph riêng theo `ProjectConfig.name`. Lỗi index không dừng flow.
-7. Chưa làm: vector search, trích bằng LLM cho tài liệu khách, tab graph trên Workspace.
+6. Tom chốt: **đưa dự án vào là làm tuần tự**, không chạy tay. Engine index sau từng bước của mọi workflow (repo của dự án lúc bắt đầu, rồi tài liệu, REQ, US/AC, thiết kế, TASK, issue, TC/BUG). Theo mục 9 hệ thống chỉ chạy một dự án; dự án mới (đổi file dự án) thì graph dựng lại từ đầu bằng đúng các bước đó. Lỗi index không dừng flow.
+7. Chưa làm: vector search, trích bằng LLM cho tài liệu khách, tab graph trên UI.

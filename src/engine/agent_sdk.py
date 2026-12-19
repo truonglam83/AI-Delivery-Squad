@@ -89,7 +89,7 @@ class AgentSdkRunner:
         self.options_fn, self.query_fn = options_fn, query_fn
         self.options_cls = options_cls
         self.test_command, self.docs_dir = test_command, docs_dir
-        # GitHub của workspace (repo, token) cho MCP server của agent; None = lấy GITHUB_* từ môi trường
+        # GitHub của dự án đang chạy (repo, token) cho MCP server của agent; None = lấy GITHUB_* từ môi trường
         self.github_env = github_env
         # Knowledge graph của dự án đang chạy (SQUAD_KG_DB, SQUAD_KG_PROJECT), Engine đặt trước mỗi bước
         self.kg_env: dict[str, str] = {}

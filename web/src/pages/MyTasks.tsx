@@ -6,7 +6,7 @@ import { Spinner } from '../components/common'
 import { TaskTable } from '../components/TaskTable'
 import { ago, useIssues, useTick } from '../state/hooks'
 import { ROLE_LABEL, useSession } from '../state/session'
-import { useBase, useWs } from '../state/workspace'
+import { useProject } from '../state/project'
 
 const STAGE_LABEL: Record<ProjectRun['stage'], string> = {
   ingest: 'Agent đang đọc tài liệu',
@@ -35,15 +35,14 @@ function Section({ title, hint, issues, runs, empty }: { title: string; hint?: s
 export function MyTasks() {
   useTick()
   const { me, has, login, user } = useSession()
-  const { ws, api } = useWs()
-  const base = useBase()
+  const { info, api } = useProject()
   const { issues, runs, projectRuns, reload } = useIssues()
   if (!me || me.roles.length === 0)
     return (
       <p className="muted">
         {user
-          ? `Bạn là collaborator của repo ${ws.repo} nhưng chưa có role trong workspace ${ws.name}. Nhờ người tạo workspace (@${ws.createdBy}) gán role ở trang Repo & thành viên.`
-          : `Bạn (${login}) không phải thành viên workspace ${ws.name}. Đổi người ở thanh trên hoặc thêm thành viên trong cài đặt workspace.`}
+          ? `Bạn là collaborator của repo ${info.repo} nhưng chưa có role trong dự án ${info.name}. Nhờ PM (@${info.createdBy}) gán role ở trang Repo & thành viên.`
+          : `Bạn (${login}) không phải thành viên dự án ${info.name}. Đổi người ở thanh trên hoặc nhờ PM thêm bạn ở trang Repo & thành viên.`}
       </p>
     )
   const open = issues.filter((i) => i.status !== 'Done')
@@ -62,7 +61,7 @@ export function MyTasks() {
     <div className="stack">
       <div className="hello">
         <h1>Xin chào {me.name}</h1>
-        <p className="muted small">Workspace {ws.name} · repo {ws.repo}</p>
+        <p className="muted small">Dự án {info.name} · repo {info.repo}</p>
         <p className="muted">
           Vai trò: {me.roles.map((r) => ROLE_LABEL[r]).join(', ')} ·{' '}
           {confirmMe.length ? <strong className="accent">{confirmMe.length} việc need: confirm đang chờ bạn chốt</strong> : 'Không có việc nào cần bạn chốt, agent đang tự chạy'}
@@ -135,7 +134,7 @@ export function MyTasks() {
 
       {has('pm', 'ba') && !has('dev', 'tester') && (
         <p className="muted">
-          Xem toàn cảnh tiến độ ở <Link to={`${base}/overview`}>PM Overview</Link>.
+          Xem toàn cảnh tiến độ ở <Link to={`/overview`}>PM Overview</Link>.
         </p>
       )}
     </div>

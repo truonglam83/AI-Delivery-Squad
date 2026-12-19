@@ -1412,7 +1412,7 @@ Worker chia việc theo tải (dev, tester, reviewer, lead) và đề xuất câ
 
 Chia issue đều theo tải point cho dev, theo số issue cho tester và reviewer; reviewer luôn khác người code.
 
-**Mục tiêu:** Chia đều việc cho số người có trong project mà không cần người duyệt. PM hoặc Lead vẫn có thể giao lại trên Workspace.
+**Mục tiêu:** Chia đều việc cho số người có trong project mà không cần người duyệt. PM hoặc Lead vẫn có thể giao lại trên UI.
 
 - **Đầu vào:** `project` (ProjectConfig), `tasks` (TaskPlan), `issues` (IssueSet)
 - **Đầu ra:** `AssignmentPlan`: Ai làm, ai test, ai review cho từng issue
