@@ -2,7 +2,7 @@ import { Spinner } from './common'
 import { useState } from 'react'
 import type { ProjectRun } from '../api'
 import { useSession } from '../state/session'
-import { useWs } from '../state/workspace'
+import { useProject } from '../state/project'
 import { AutoTextarea, parseResult, ResultHint, withResultLine } from './ReviewText'
 
 const GATE_LABEL: Record<string, string> = {
@@ -14,7 +14,7 @@ const GATE_LABEL: Record<string, string> = {
 
 /** Duyệt cổng của tầng Dự án (H1, H2): xem kết quả, sửa bản review A8 soạn sẵn, Submit. */
 export function ProjectGate({ run, onDone }: { run: ProjectRun; onDone: () => void }) {
-  const { api } = useWs()
+  const { api } = useProject()
   const { me } = useSession()
   const [text, setText] = useState(() => withResultLine(run.draft ?? ''))
   const [open, setOpen] = useState<string>()

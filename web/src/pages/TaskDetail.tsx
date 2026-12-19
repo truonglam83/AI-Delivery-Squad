@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useState } from 'react'
 import { API_MODE, type Issue } from '../api'
 import { useSession } from '../state/session'
-import { useBase, useWs } from '../state/workspace'
+import { useProject } from '../state/project'
 import { ActionButtons, Person, StatusBadge, StepCell, TypeBadge } from '../components/common'
 import { ConfirmPanel } from '../components/ConfirmPanel'
 import { Artifacts, LogPanel, PreviewPanel, Timeline } from '../components/Panels'
@@ -11,7 +11,7 @@ import { DebatePanel } from '../components/DebatePanel'
 import { ago, useIssues, useRun, useTick, useWorkflow } from '../state/hooks'
 
 function ReviewerField({ issue, reviewDone }: { issue: Issue; reviewDone: boolean }) {
-  const { project, api } = useWs()
+  const { project, api } = useProject()
   const { me } = useSession()
   const [err, setErr] = useState<string>()
   const canEdit = me?.login === issue.assignee && !reviewDone && issue.status !== 'Done'
@@ -41,8 +41,7 @@ function ReviewerField({ issue, reviewDone }: { issue: Issue; reviewDone: boolea
 }
 
 export function TaskDetail() {
-  const { project } = useWs()
-  const base = useBase()
+  const { project } = useProject()
   useTick(10000)
   const n = Number(useParams().n)
   const [debate, setDebate] = useState<string>()
@@ -63,7 +62,7 @@ export function TaskDetail() {
   return (
     <div className="stack">
       <div className="crumbs small">
-        <Link to={base}>My Tasks</Link> / <Link to={`${base}/issues`}>Task &amp; Bug</Link> / #{n}
+        <Link to="/">My Tasks</Link> / <Link to={`/issues`}>Task &amp; Bug</Link> / #{n}
       </div>
 
       <section className="card detail-head">
@@ -89,7 +88,7 @@ export function TaskDetail() {
           )}
           <span>Review: lần {issue.reviewRound + 1}/{project.loopLimit}</span>
           <span>Bug: {issue.bugRound}</span>
-          {issue.parent && <span>Bug của <Link to={`${base}/tasks/${issue.parent}`}>#{issue.parent}</Link>{issue.prNumber ? ` · MR #${issue.prNumber} link về #${issue.parent}` : ''}</span>}
+          {issue.parent && <span>Bug của <Link to={`/tasks/${issue.parent}`}>#{issue.parent}</Link>{issue.prNumber ? ` · MR #${issue.prNumber} link về #${issue.parent}` : ''}</span>}
         </div>
         {!confirm && (
           <div className="now">
@@ -145,7 +144,7 @@ export function TaskDetail() {
               <ul className="plain">
                 {children.map((b) => (
                   <li key={b.number}>
-                    <Link to={`${base}/tasks/${b.number}`}>#{b.number} {b.title}</Link> <StatusBadge s={b.status} />
+                    <Link to={`/tasks/${b.number}`}>#{b.number} {b.title}</Link> <StatusBadge s={b.status} />
                     {b.prNumber && (
                       <>
                         {' '}<a className="small" href={project.webBase ? `${project.webBase}/pull/${b.prNumber}` : undefined} target="_blank" rel="noreferrer">MR #{b.prNumber} ↗</a>

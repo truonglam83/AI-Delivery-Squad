@@ -76,8 +76,8 @@ def _github(env: dict, gh_get: Callable | None) -> list[Check]:
 
 
 def _server_mode(env: dict, run: Callable) -> list[Check]:
-    """Chạy qua web (đăng nhập GitHub): repo, token và clone lấy theo từng workspace, không cần GITHUB_*."""
-    out = [Check("Chế độ", OK, "server + đăng nhập GitHub: repo và token lấy theo workspace")]
+    """Chạy qua web (đăng nhập GitHub): repo, token và clone lấy theo dự án đang chạy (chọn trên web), không cần GITHUB_*."""
+    out = [Check("Chế độ", OK, "server + đăng nhập GitHub: repo và token lấy theo dự án mở trên web")]
     secret = env.get("GITHUB_CLIENT_SECRET")
     out.append(Check("GitHub OAuth App", OK if secret else FAIL,
                      env["GITHUB_CLIENT_ID"] if secret else "thiếu GITHUB_CLIENT_SECRET"))

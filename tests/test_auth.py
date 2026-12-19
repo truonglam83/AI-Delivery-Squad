@@ -1,4 +1,4 @@
-"""Đăng nhập GitHub và workspace thật: GitHub giả, không gọi GitHub thật."""
+"""Đăng nhập GitHub và dự án thật (một dự án một lúc): GitHub giả, không gọi GitHub thật."""
 
 import urllib.parse
 
@@ -60,13 +60,14 @@ ENABLE = {"fullName": REPO, "name": "Tính thuế", "preview": {"command": "npm 
 def test_demo_mode_has_no_login():
     c = TestClient(create_app(":memory:", auth=AuthConfig("demo")))
     assert c.get("/api/auth/config").json() == {"mode": "demo"}
-    assert c.get("/api/workspaces/demo/issues").status_code == 200
+    assert c.get("/api/project/issues").status_code == 200
+    assert c.get("/api/project").json()["id"] == "demo"
 
 
 def test_everything_needs_login():
     c = TestClient(_app(), base_url="http://web.test")
     assert c.get("/api/auth/config").json() == {"mode": "github"}
-    for path in ("/api/auth/me", "/api/workspaces", "/api/git/repos", "/api/people"):
+    for path in ("/api/auth/me", "/api/project", "/api/git/repos", "/api/people"):
         assert c.get(path).status_code == 401, path
 
 
@@ -81,45 +82,62 @@ def test_login_me_and_bad_state():
     assert "login_error=state" in r.headers["location"] and COOKIE not in d.cookies
 
 
-def test_no_workspace_until_created_then_collaborators_see_it():
+def test_no_project_until_opened_then_collaborators_see_it():
     app = _app()
     tom = _as(app, "tom")
-    assert tom.get("/api/workspaces").json() == []
+    assert tom.get("/api/project").json() is None
+    assert tom.get("/api/project/issues").status_code == 404
     repos = {r["fullName"]: r for r in tom.get("/api/git/repos").json()}
-    assert repos[REPO]["sshAccess"] and repos[REPO]["collaborators"] == ["tom", "an", "chi"] and "workspaceId" not in repos[REPO]
+    assert repos[REPO]["canWrite"] and "collaborators" not in repos[REPO]
+    assert tom.get(f"/api/git/repos/{REPO}/collaborators").json() == ["tom", "an", "chi"]
 
-    w = tom.post("/api/workspaces", json=ENABLE).json()
+    w = tom.post("/api/project", json=ENABLE).json()
     assert w["id"] == "tinh-thue" and w["createdBy"] == "tom" and w["defaultBranch"] == "develop"
     assert {m["login"]: m["roles"] for m in w["members"]} == {"tom": ["pm", "lead"], "an": ["dev"], "chi": ["dev"]}
-    assert tom.get("/api/workspaces/tinh-thue/issues").json() == []  # workspace mới, chưa có run
-    assert tom.get("/api/git/repos").json()[0]["workspaceId"] == "tinh-thue"
+    assert tom.get("/api/project/issues").json() == []  # dự án mới, chưa có run
 
-    # không tạo trùng repo
-    assert tom.post("/api/workspaces", json=ENABLE).status_code == 409
+    # chỉ một dự án một lúc, kể cả repo khác
+    assert tom.post("/api/project", json=ENABLE).status_code == 409
+    assert tom.post("/api/project", json={**ENABLE, "fullName": "tom/khac"}).status_code == 409
+
+    # collaborator vào được dự án; người không vào được repo thì bị chặn
     an = _as(app, "an")
-    assert an.post("/api/workspaces", json=ENABLE).status_code == 409
-
-    # collaborator thấy workspace; người không vào được repo thì không thấy
-    assert [x["id"] for x in an.get("/api/workspaces").json()] == ["tinh-thue"]
+    assert an.get("/api/project").json()["id"] == "tinh-thue"
     assert [p["roles"] for p in an.get("/api/people").json() if p["login"] == "an"] == [["dev"]]
     lan = _as(app, "lan")
-    assert lan.get("/api/workspaces").json() == []
-    assert lan.get("/api/workspaces/tinh-thue").status_code == 404
+    assert lan.get("/api/project").status_code == 403
+    assert lan.get("/api/project/issues").status_code == 403
 
 
-def test_enable_needs_write_access_and_only_creator_edits():
+def test_open_needs_write_access_and_only_creator_edits_or_closes():
     app = _app()
     chi = _as(app, "chi")  # chỉ đọc
-    assert chi.post("/api/workspaces", json=ENABLE).status_code == 403
+    assert chi.post("/api/project", json=ENABLE).status_code == 403
     tom = _as(app, "tom")
-    tom.post("/api/workspaces", json=ENABLE)
+    tom.post("/api/project", json=ENABLE)
     an = _as(app, "an")
-    assert an.put("/api/workspaces/tinh-thue/members", json={"members": []}).status_code == 403
-    assert an.delete("/api/workspaces/tinh-thue").status_code == 403
-    w = tom.put("/api/workspaces/tinh-thue/members", json={"members": [{"login": "an", "roles": ["dev", "tester"]}]}).json()
+    assert an.put("/api/project/members", json={"members": []}).status_code == 403
+    assert an.delete("/api/project").status_code == 403
+    w = tom.put("/api/project/members", json={"members": [{"login": "an", "roles": ["dev", "tester"]}]}).json()
     assert {m["login"]: m["roles"] for m in w["members"]} == {"an": ["dev", "tester"], "tom": ["pm"]}  # người tạo luôn là PM
-    assert tom.delete("/api/workspaces/tinh-thue").status_code == 204
-    assert an.get("/api/workspaces").json() == []
+
+
+def test_close_then_open_new_project_with_same_workflow():
+    app = _app()
+    tom = _as(app, "tom")
+    tom.post("/api/project", json=ENABLE)
+    assert tom.delete("/api/project").status_code == 204
+    assert tom.get("/api/project").json() is None
+    assert app.state.store.history()[0]["repo"] == REPO and app.state.store.history()[0]["token"] == ""
+    # dự án mới: repo khác, cùng workflow
+    w = tom.post("/api/project", json={**ENABLE, "fullName": "tom/khac", "name": "Dự án khác",
+                                       "members": [{"login": "tom", "roles": ["pm", "dev"]}]}).json()
+    assert w["repo"] == "tom/khac" and w["id"] == "du-an-khac"
+    assert tom.get("/api/project/issues").json() == []
+    assert tom.get("/api/project/workflows/task").status_code == 200
+    # mở lại repo cũ sau này cũng được, id mới để không lẫn dữ liệu
+    tom.delete("/api/project")
+    assert tom.post("/api/project", json=ENABLE).json()["id"] == "tinh-thue-2"
 
 
 def test_logout():

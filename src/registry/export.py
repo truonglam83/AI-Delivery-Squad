@@ -1,4 +1,4 @@
-"""Xuất workflow thành JSON để Workspace vẽ sơ đồ (node, cạnh, loại node, agent, cổng)."""
+"""Xuất workflow thành JSON để UI vẽ sơ đồ (node, cạnh, loại node, agent, cổng)."""
 
 from __future__ import annotations
 

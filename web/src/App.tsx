@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react'
 import { HashRouter, Route, Routes } from 'react-router-dom'
-import { registry, type Member } from './api'
-import { Shell, WorkspaceShell } from './components/Layout'
-import { Connect } from './pages/Connect'
+import { system, type Member } from './api'
+import { NotFound, ProjectShell, Shell } from './components/Layout'
 import { Issues } from './pages/Issues'
 import { MyTasks } from './pages/MyTasks'
 import { EvidenceReview } from './pages/EvidenceReview'
 import { Overview } from './pages/Overview'
 import { Settings } from './pages/Settings'
 import { TaskDetail } from './pages/TaskDetail'
-import { Workspaces } from './pages/Workspaces'
 import { loadAuth, type AuthState } from './api/auth'
 import { Login } from './pages/Login'
 import { SessionProvider } from './state/session'
@@ -22,7 +20,7 @@ export default function App() {
     loadAuth()
       .then((a) => {
         setAuth(a)
-        if (a.mode === 'demo' || a.user) return registry.listPeople().then(setPeople)
+        if (a.mode === 'demo' || a.user) return system.listPeople().then(setPeople)
       })
       .catch((e) => setErr(String(e)))
   }, [])
@@ -34,15 +32,15 @@ export default function App() {
       <HashRouter>
         <Routes>
           <Route element={<Shell />}>
-            <Route index element={<Workspaces />} />
-            <Route path="connect" element={<Connect />} />
-            <Route path="w/:wsId" element={<WorkspaceShell />}>
+            {/* Một dự án một lúc: mọi trang nằm thẳng dưới gốc, chưa có dự án thì ProjectShell hiện trang mở dự án */}
+            <Route element={<ProjectShell />}>
               <Route index element={<MyTasks />} />
               <Route path="issues" element={<Issues />} />
               <Route path="tasks/:n" element={<TaskDetail />} />
               <Route path="overview" element={<Overview />} />
               <Route path="evidence" element={<EvidenceReview />} />
               <Route path="settings" element={<Settings />} />
+              <Route path="*" element={<NotFound />} />
             </Route>
           </Route>
         </Routes>

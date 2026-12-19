@@ -1,4 +1,4 @@
-"""Đăng nhập bằng GitHub (OAuth App) cho Workspace.
+"""Đăng nhập bằng GitHub (OAuth App) cho UI.
 
 Bật khi có GITHUB_CLIENT_ID và GITHUB_CLIENT_SECRET (ADS_AUTH=github). Không có thì
 chạy chế độ demo: không đăng nhập, UI chọn người ở thanh trên như trước.
@@ -153,7 +153,7 @@ def repo_entry(r: dict) -> dict:
         "fullName": r["full_name"], "sshUrl": r.get("ssh_url") or f"git@github.com:{r['full_name']}.git",
         "webUrl": r.get("html_url"), "description": r.get("description") or "",
         "defaultBranch": r.get("default_branch") or "main", "private": bool(r.get("private")),
-        "sshAccess": False, "canWrite": bool(perms.get("push")), "collaborators": [],
+        "canWrite": bool(perms.get("push")),
         "language": r.get("language"), "stars": r.get("stargazers_count", 0),
         "updatedAt": r.get("pushed_at") or r.get("updated_at"),
         "ownerAvatar": (r.get("owner") or {}).get("avatar_url"), "fork": bool(r.get("fork")),

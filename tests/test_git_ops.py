@@ -1,4 +1,4 @@
-"""Thao tác git/GitHub cho chạy thật: REST client, clone bằng token, branch task, chuẩn bị repo khi bật workspace."""
+"""Thao tác git/GitHub cho chạy thật: REST client, clone bằng token, branch task, chuẩn bị repo khi mở dự án."""
 
 import base64
 import subprocess
@@ -97,7 +97,7 @@ def test_clone_with_token_and_task_branch_pushed(origin, tmp_path):
     assert (p2 / "a.py").exists()
 
 
-# ---------------------------------------------------------------- server: bật workspace và chạy flow dự án trên repo thật (GitHub giả)
+# ---------------------------------------------------------------- server: mở dự án và chạy flow dự án trên repo thật (GitHub giả)
 class FakeOAuth:
     def __call__(self, method, url, headers, body):
         if url.endswith("/login/oauth/access_token"):
@@ -112,7 +112,7 @@ class FakeOAuth:
         return {"full_name": "o/r", "default_branch": "main", "permissions": {"push": True}}
 
 
-def test_real_workspace_prepares_repo_and_runs_project(monkeypatch, tmp_path):
+def test_real_project_prepares_repo_and_runs_project(monkeypatch, tmp_path):
     monkeypatch.setattr(srv, "REAL_GITHUB", True)
     ghs, clones = {}, []
     cfg = AuthConfig("github", "cid", "sec", "http://web.test")
@@ -124,7 +124,7 @@ def test_real_workspace_prepares_repo_and_runs_project(monkeypatch, tmp_path):
     q = urllib.parse.parse_qs(urllib.parse.urlparse(c.get("/api/auth/github/login", follow_redirects=False).headers["location"]).query)
     c.get(f"/api/auth/github/callback?code=x&state={q['state'][0]}", follow_redirects=False)
 
-    w = c.post("/api/workspaces", json={"fullName": "o/r", "members": [
+    w = c.post("/api/project", json={"fullName": "o/r", "members": [
         {"login": "tom", "roles": ["pm", "lead"]}, {"login": "an", "roles": ["dev", "tester"]}]}).json()
     gh = ghs["o/r"]
     assert ("create_branch", "develop", "main") in gh.calls
@@ -132,7 +132,8 @@ def test_real_workspace_prepares_repo_and_runs_project(monkeypatch, tmp_path):
     assert "status: Todo" in made and "type: bug" in made
     assert clones and clones[0][:2] == ("o/r", "tok-tom")
 
-    W = f"/api/workspaces/{w['id']}"
+    assert w["repo"] == "o/r"
+    W = "/api/project"
     docs = sorted(p for p in (ROOT / "samples").iterdir() if p.is_file())
     files = [{"name": p.name, "contentBase64": base64.b64encode(p.read_bytes()).decode()} for p in docs]
     assert c.post(f"{W}/project-runs", json={"files": [{"name": "x.exe", "contentBase64": "AA=="}]}).status_code == 400
@@ -146,7 +147,7 @@ def test_real_workspace_prepares_repo_and_runs_project(monkeypatch, tmp_path):
 
 def test_background_mode_returns_immediately():
     proj = yaml.safe_load(srv.PROJECT_FILE.read_text(encoding="utf-8"))
-    ws = srv.Workspace(":memory:", background=True, project={
+    ws = srv.Project(":memory:", background=True, project={
         **proj, "manual_task_start": True, "autonomy": {"always_human": ["g_solution_review"]}})
     n = sorted(ws.task_runs())[0]
     ws.start_run(n, "an")

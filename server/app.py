@@ -1,12 +1,15 @@
-"""FastAPI cho Workspace, nối với engine (src/engine).
+"""FastAPI cho UI (web/), nối với engine (src/engine).
 
 Chạy:  uvicorn server.app:app --port 8080
-Web:   cd web && VITE_API_MODE=http npm run dev
+Web:   cd web && npm run dev
 
-Bản này chạy engine với agent giả (fake-happy), một workspace demo lấy từ
-config/project.demo.yaml. Lần đầu khởi động server tự chạy flow dự án (tự duyệt
-H1, H2 thay PM và Lead) để có sẵn issue; từ đó mọi cổng của task do người bấm trên UI.
-Chưa có: GitHub thật, kết nối git, preview, đổi reviewer.
+Hệ thống chạy **một dự án một lúc** (một repo). Mọi endpoint của dự án nằm dưới `/api/project`.
+
+- Không bật đăng nhập GitHub (local): dự án mẫu lấy từ config/project.demo.yaml, agent giả.
+  Lần đầu khởi động server tự chạy flow dự án (tự duyệt H1, H2) để có sẵn issue.
+- Đăng nhập GitHub (thật): chưa có dự án thì người có quyền ghi chọn một repo để mở dự án.
+  Có dự án mới thì kết thúc dự án cũ rồi mở dự án mới, cùng một workflow.
+Chưa có: preview, đổi reviewer.
 """
 
 from __future__ import annotations
@@ -19,7 +22,6 @@ import secrets
 import threading
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,7 +34,7 @@ from pydantic import BaseModel
 
 from server import mapping
 from server.auth import COOKIE, STATE_COOKIE, AuthConfig, GitHubOAuth, Sessions, repo_entry
-from server.workspaces import WorkspaceStore, clean_members, project_from, visible_to
+from server.project import ProjectStore, clean_members, is_member, project_from
 from src.engine.repo import ensure_clone, standard_labels
 from src.engine.core import ROOT, Engine
 from src.registry.export import export_workflow
@@ -40,7 +42,7 @@ from src.registry.export import export_workflow
 # Đọc .env ở gốc repo (biến đã đặt trong shell được ưu tiên)
 load_dotenv(ROOT / ".env", override=False)
 
-WS_ID = "demo"
+PROJECT_ID = "demo"
 # Cấu hình bằng biến môi trường (mặc định: demo với agent giả, tự duyệt H1/H2)
 PROJECT_FILE = Path(os.environ.get("ADS_PROJECT_FILE", ROOT / "config" / "project.demo.yaml"))
 RUNNER = os.environ.get("ADS_RUNNER", "fake-happy")            # fake-happy | fake-worker | claude
@@ -55,12 +57,11 @@ BASE_BRANCH = os.environ.get("ADS_BASE_BRANCH", "develop")
 STATUS_LABELS = yaml.safe_load((ROOT / "workflows" / "statuses.yaml").read_text(encoding="utf-8"))["labels"]
 DOC_TYPES = {".md", ".txt", ".docx", ".xlsx", ".pdf", ".csv"}
 BACKGROUND = os.environ.get("ADS_BACKGROUND", "1" if RUNNER == "claude" else "0") == "1"
-COLLAB_LIMIT = 40  # số repo tối đa đọc danh sách collaborator mỗi lần liệt kê
 CURRENT: ContextVar[dict] = ContextVar("ads_user")
 NAMES = {"mai": "Mai (PM)", "ha": "Hà (BA)", "lan": "Lan (Lead)", "an": "An", "chi": "Chi", "binh": "Bình (Tester)"}
 
 
-class EnableBody(BaseModel):
+class NewProjectBody(BaseModel):
     fullName: str
     name: str | None = None
     members: list[dict] = []
@@ -103,11 +104,11 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-class Workspace:
-    """Workspace demo: giữ engine và map số issue → run task."""
+class Project:
+    """Dự án đang chạy: giữ engine và map số issue → run task."""
 
     def __init__(self, db: str | Path, engine: Engine | None = None, runner: str = RUNNER,
-                 auto_approve_project: bool = AUTO_APPROVE_PROJECT, *, wid: str = WS_ID, project: dict | None = None,
+                 auto_approve_project: bool = AUTO_APPROVE_PROJECT, *, pid: str = PROJECT_ID, project: dict | None = None,
                  meta: dict | None = None, github=None, seed: bool = True, background: bool | None = None):
         if github is None and os.environ.get("GITHUB_REPO") and os.environ.get("GITHUB_TOKEN"):
             from src.mcp_gateway.github_rest import GitHubRestClient
@@ -116,7 +117,7 @@ class Workspace:
         self.engine = engine or Engine(db, github=github, repo_dir=os.environ.get("ADS_REPO_DIR"), default_budget=BUDGET)
         self.runner, self.auto_approve_project = runner, auto_approve_project
         self.lock = threading.Lock()
-        self.wid = wid
+        self.pid = pid
         self.project = project or yaml.safe_load(PROJECT_FILE.read_text(encoding="utf-8"))
         self.meta = meta or {}
         self.created = self.meta.get("createdAt") or _now()
@@ -248,14 +249,12 @@ class Workspace:
         issues = [self.issue(n) for n in sorted(self.task_runs())]
         runs = [self.run(i["number"]) for i in issues]
         return {
-            "id": self.wid, "name": self.project["name"], "repo": repo, "repoUrl": f"git@github.com:{repo}.git",
+            "id": self.pid, "name": self.project["name"], "repo": repo, "repoUrl": f"git@github.com:{repo}.git",
             "host": "github.com", "webBase": f"https://github.com/{repo}", "defaultBranch": self.meta.get("defaultBranch", "develop"),
-            "sshKey": {"type": "ssh-ed25519", "fingerprint": "SHA256:demo", "publicKey": "ssh-ed25519 AAAA demo",
-                       "source": "generated", "addedAt": self.created},
             "createdAt": self.created, "createdBy": self.meta.get("createdBy", "mai"), "members": self.members(),
             "stats": {"total": len(issues), "open": sum(i["status"] != "Done" for i in issues),
                       "waiting": sum(r["status"] == "waiting" for r in runs), "running": sum(r["status"] == "running" for r in runs)},
-            # ProjectConfig (GET /workspaces/:id dùng cho cả getWorkspace và getProject)
+            # ProjectConfig (GET /project dùng cho cả thông tin dự án và cấu hình)
             "preview": self.meta.get("preview") or {"command": "echo 'Preview chưa hỗ trợ'", "port": 3000},
             "loopLimit": self.project.get("max_review_loops", 3),
         }
@@ -339,18 +338,16 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
     docs_dir = data_dir / "docs"
     auth = auth or AuthConfig.from_env()
     real = auth.mode == "github"
-    # Demo: một workspace từ file cấu hình, có agent giả chạy sẵn. GitHub: workspace do người dùng bật, lưu SQLite.
-    ws = None if real else Workspace(db, **kw)
-    store = WorkspaceStore(db) if real else None
+    # Local: dự án mẫu từ file cấu hình, agent giả chạy sẵn. GitHub: dự án do người dùng mở từ một repo, lưu SQLite.
+    store = ProjectStore(db) if real else None
     template = yaml.safe_load(PROJECT_FILE.read_text(encoding="utf-8"))
-    live: dict[str, Workspace] = {}
-    live_lock = threading.Lock()
-    pool = ThreadPoolExecutor(8)
+    state: dict = {"project": None if real else Project(db, **kw)}
+    state_lock = threading.Lock()
     repo_cache: dict[str, tuple[float, list[dict]]] = {}
     oauth = oauth or GitHubOAuth(auth)
     sessions = Sessions(db)
     app = FastAPI(title="AI Delivery Squad API")
-    app.state.ws, app.state.auth, app.state.sessions, app.state.store = ws, auth, sessions, store
+    app.state.project, app.state.auth, app.state.sessions, app.state.store = state["project"], auth, sessions, store
 
     # ---------------- đăng nhập
     @app.middleware("http")
@@ -431,173 +428,157 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
         return rs
 
     def can_see(rec: dict) -> bool:
-        """Thấy workspace khi là thành viên, người tạo, hoặc collaborator của repo trên GitHub."""
-        if visible_to(rec, CURRENT.get()["login"]):
+        """Vào được dự án khi là thành viên, người tạo, hoặc collaborator của repo trên GitHub."""
+        if is_member(rec, CURRENT.get()["login"]):
             return True
         return rec["repo"].lower() in {r["full_name"].lower() for r in my_repos()}
 
-    def _ws(wid: str) -> Workspace:
-        if real:
-            rec = store.get(wid)
-            if not rec or not can_see(rec):
-                raise HTTPException(404, f"Không có workspace {wid}")
-            return open_ws(rec)
-        if wid != WS_ID:
-            raise HTTPException(404, f"Không có workspace {wid}")
-        return ws
-
-    def open_ws(rec: dict) -> Workspace:
-        """Mở (và giữ) engine của một workspace thật. Mỗi workspace một file SQLite riêng."""
-        with live_lock:
-            w = live.get(rec["id"])
-            if w is None:
-                gh, clone, gh_env = None, None, None
-                if REAL_GITHUB:  # chỉ ghi lên repo thật khi chạy Claude thật, agent giả dùng GitHub giả
-                    gh = github_factory(rec["repo"], rec["token"])
-                    clone = clone_fn(rec["repo"], rec["token"], data_dir / "repos" / rec["id"])
-                    # MCP server của agent viết code cần đúng repo và token của workspace này
-                    gh_env = {"GITHUB_REPO": rec["repo"], "GITHUB_TOKEN": rec["token"]}
-                edb = ":memory:" if str(db) == ":memory:" else data_dir / f"ws-{rec['id']}.sqlite"
-                ws_docs = docs_dir / rec["id"]
-                ws_docs.mkdir(parents=True, exist_ok=True)
-                eng = Engine(edb, github=gh, default_budget=BUDGET, repo_dir=clone, base_branch=BASE_BRANCH,
-                             docs_dir=ws_docs, test_command=os.environ.get("ADS_TEST_COMMAND"), github_env=gh_env)
-                w = Workspace(edb, eng, kw.get("runner", RUNNER), False, wid=rec["id"],
-                              project=project_from(rec, template), meta=rec, seed=False)
-                live[rec["id"]] = w
-            return w
-
-    def gh_repo_access(token: str, repo: str) -> dict:
-        try:
-            return oauth.repo(token, repo)
-        except Exception as e:  # noqa: BLE001
-            raise HTTPException(403, f"Bạn không vào được repo {repo} trên GitHub") from e
-
-    # ---------------- cấp hệ thống
-    @app.get("/api/git/connection")
-    def connection():
-        if real:
-            u, now = CURRENT.get(), _now()
-            return {"provider": "github", "mode": "token", "account": u["login"], "tokenHint": "OAuth",
-                    "sshKey": {"type": "oauth", "fingerprint": "không dùng SSH, agent ghi repo bằng token của người bật workspace",
-                               "publicKey": "", "source": "generated", "addedAt": now},
-                    "connectedAt": now, "connectedBy": u["login"], "lastSyncAt": now}
-        return {"provider": "github", "mode": "token", "account": "demo-org", "tokenHint": "demo",
-                "sshKey": ws.info()["sshKey"], "connectedAt": ws.created, "connectedBy": "mai", "lastSyncAt": ws.created}
-
-    @app.post("/api/git/repos/sync")
-    def repos_sync():
-        return repos(request_sync=True)
-
-    @app.get("/api/git/repos")
-    def repos(user: str | None = None, request_sync: bool = False):
-        if real:
-            token = CURRENT.get()["token"]
-            try:
-                if request_sync:
-                    repo_cache.pop(token, None)
-                out = [repo_entry(r) for r in my_repos() if not r.get("archived")]
-            except HTTPException:
-                raise
-            on = {w["repo"].lower(): w for w in store.all()}
-            writable = [e for e in out if e["canWrite"] and e["fullName"].lower() not in on][:COLLAB_LIMIT]
-            collabs = dict(zip([e["fullName"] for e in writable],
-                               pool.map(lambda e: oauth.collaborators(token, e["fullName"]), writable)))
-            for e in out:
-                w = on.get(e["fullName"].lower())
-                if w:
-                    e.update(workspaceId=w["id"], sshAccess=True, collaborators=[m["login"] for m in w["members"]])
-                else:
-                    # chưa có SSH: "vào được" nghĩa là token có quyền ghi, agent push bằng token đó
-                    e.update(sshAccess=e["canWrite"], collaborators=collabs.get(e["fullName"], []))
-            return out
-        repo = ws.project["repo"]
-        return [{"fullName": repo, "sshUrl": f"git@github.com:{repo}.git", "webUrl": f"https://github.com/{repo}",
-                 "defaultBranch": "develop", "private": True, "sshAccess": True, "canWrite": True,
-                 "collaborators": [m["login"] for m in ws.members()], "workspaceId": WS_ID}]
-
-    @app.get("/api/workspaces")
-    def workspaces(user: str | None = None):
-        if real:
-            return [open_ws(r).info() for r in store.all() if can_see(r)]
-        info = ws.info()
-        return [info] if not user or any(m["login"] == user for m in info["members"]) else []
-
-    @app.get("/api/workspaces/{wid}")
-    def workspace(wid: str):
-        return _ws(wid).info()
-
-    @app.post("/api/workspaces")
-    def enable_repo(body: EnableBody):
+    def current() -> Project | None:
+        """Dự án đang chạy (None khi bản thật chưa mở dự án nào)."""
         if not real:
-            raise HTTPException(501, "Bản demo không bật thêm workspace")
+            return state["project"]
+        rec = store.current()
+        if not rec:
+            return None
+        with state_lock:
+            p = state["project"]
+            if p is None or p.pid != rec["id"]:
+                p = state["project"] = open_project(rec)
+            return p
+
+    def _p() -> Project:
+        p = current()
+        if p is None:
+            raise HTTPException(404, "Chưa có dự án. PM chọn repo để mở dự án.")
+        if real and not can_see(store.current()):
+            raise HTTPException(403, "Bạn không có quyền trên repo của dự án này")
+        return p
+
+    def open_project(rec: dict) -> Project:
+        """Dựng engine cho dự án thật. Mỗi dự án một file SQLite riêng, nên mở dự án mới không lẫn dữ liệu cũ."""
+        gh, clone, gh_env = None, None, None
+        if REAL_GITHUB:  # chỉ ghi lên repo thật khi chạy Claude thật, agent giả dùng GitHub giả
+            gh = github_factory(rec["repo"], rec["token"])
+            clone = clone_fn(rec["repo"], rec["token"], data_dir / "repos" / rec["id"])
+            # MCP server của agent viết code cần đúng repo và token của dự án
+            gh_env = {"GITHUB_REPO": rec["repo"], "GITHUB_TOKEN": rec["token"]}
+        edb = ":memory:" if str(db) == ":memory:" else data_dir / f"project-{rec['id']}.sqlite"
+        p_docs = docs_dir / rec["id"]
+        p_docs.mkdir(parents=True, exist_ok=True)
+        eng = Engine(edb, github=gh, default_budget=BUDGET, repo_dir=clone, base_branch=BASE_BRANCH,
+                     docs_dir=p_docs, test_command=os.environ.get("ADS_TEST_COMMAND"), github_env=gh_env)
+        return Project(edb, eng, kw.get("runner", RUNNER), False, pid=rec["id"],
+                       project=project_from(rec, template), meta=rec, seed=False)
+
+    def reload_project() -> None:
+        with state_lock:
+            state["project"] = None
+
+    def owner_only(what: str) -> dict:
+        rec = store.current()
+        if not rec:
+            raise HTTPException(404, "Chưa có dự án")
+        if rec["createdBy"].lower() != CURRENT.get()["login"].lower():
+            raise HTTPException(403, f"Chỉ người mở dự án (@{rec['createdBy']}) được {what}")
+        return rec
+
+    # ---------------- repo để mở dự án
+    @app.get("/api/git/repos")
+    def repos(refresh: int = 0):
+        """Repo người đăng nhập có quyền: chọn một repo để mở dự án."""
+        if real:
+            if refresh:
+                repo_cache.pop(CURRENT.get()["token"], None)
+            return [repo_entry(r) for r in my_repos() if not r.get("archived")]
+        repo = state["project"].project["repo"]
+        return [{"fullName": repo, "sshUrl": f"git@github.com:{repo}.git", "webUrl": f"https://github.com/{repo}",
+                 "defaultBranch": "develop", "private": True, "canWrite": True}]
+
+    @app.get("/api/git/repos/{owner}/{name}/collaborators")
+    def collaborators(owner: str, name: str):
+        if real:
+            return oauth.collaborators(CURRENT.get()["token"], f"{owner}/{name}")
+        return [m["login"] for m in state["project"].members()]
+
+    # ---------------- dự án đang chạy
+    @app.get("/api/project")
+    def get_project():
+        """Thông tin dự án; `null` khi chưa mở dự án nào (bản thật)."""
+        p = current()
+        return None if p is None else _p().info()
+
+    @app.post("/api/project")
+    def new_project(body: NewProjectBody):
+        """Mở dự án từ một repo. Chỉ một dự án một lúc."""
+        if not real:
+            raise HTTPException(501, "Chế độ local đã có sẵn dự án mẫu")
         u = CURRENT.get()
-        if store.by_repo(body.fullName):
-            raise HTTPException(409, f"Repo {body.fullName} đã là workspace")
-        info = gh_repo_access(u["token"], body.fullName)
+        if store.current():
+            raise HTTPException(409, "Đang có dự án chạy. Kết thúc dự án hiện tại trước khi mở dự án mới.")
+        try:
+            info = oauth.repo(u["token"], body.fullName)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(403, f"Bạn không vào được repo {body.fullName} trên GitHub") from e
         if not (info.get("permissions") or {}).get("push"):
-            raise HTTPException(403, f"Cần quyền ghi repo {body.fullName} để bật workspace")
+            raise HTTPException(403, f"Cần quyền ghi repo {body.fullName} để mở dự án")
         members = clean_members(body.members, u["login"], u["name"])
         if not any("dev" in m["roles"] for m in members):
             raise HTTPException(400, "Cần ít nhất một Dev")
+        repo = info.get("full_name") or body.fullName
         if REAL_GITHUB:  # chuẩn bị repo: label hệ thống, branch develop
-            gh = github_factory(info.get("full_name") or body.fullName, u["token"])
+            gh = github_factory(repo, u["token"])
             gh.ensure_labels(standard_labels(STATUS_LABELS))
             gh.create_branch(BASE_BRANCH, info.get("default_branch") or "main")
-        rec = store.create(name=body.name or body.fullName.split("/")[-1], repo=info.get("full_name") or body.fullName,
-                           members=members, created_by=u["login"], preview=body.preview,
-                           default_branch=info.get("default_branch") or "main", token=u["token"])
-        return open_ws(rec).info()
+        try:
+            store.create(name=body.name or repo.split("/")[-1], repo=repo, members=members, created_by=u["login"],
+                         preview=body.preview, default_branch=info.get("default_branch") or "main", token=u["token"])
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+        reload_project()
+        return _p().info()
 
-    @app.put("/api/workspaces/{wid}/members")
-    def update_members(wid: str, body: MembersBody):
+    @app.put("/api/project/members")
+    def update_members(body: MembersBody):
         if not real:
-            raise HTTPException(501, "Bản demo không sửa role")
-        u = CURRENT.get()
-        _ws(wid)
-        rec = store.get(wid)
-        if rec["createdBy"].lower() != u["login"].lower():
-            raise HTTPException(403, "Chỉ người tạo workspace được sửa role")
-        store.set_members(wid, clean_members(body.members, rec["createdBy"], u["name"]))
-        with live_lock:
-            live.pop(wid, None)
-        return open_ws(store.get(wid)).info()
+            raise HTTPException(501, "Chế độ local không sửa role")
+        rec = owner_only("sửa role")
+        store.set_members(clean_members(body.members, rec["createdBy"], CURRENT.get()["name"]))
+        reload_project()
+        return _p().info()
 
-    @app.delete("/api/workspaces/{wid}", status_code=204)
-    def disable_workspace(wid: str):
+    @app.delete("/api/project", status_code=204)
+    def close_project():
+        """Kết thúc dự án để mở dự án mới. Issue, branch, PR trên GitHub giữ nguyên; dữ liệu run giữ ở server."""
         if not real:
-            raise HTTPException(501, "Bản demo không tắt workspace")
-        _ws(wid)
-        if store.get(wid)["createdBy"].lower() != CURRENT.get()["login"].lower():
-            raise HTTPException(403, "Chỉ người tạo workspace được tắt")
-        store.delete(wid)
-        with live_lock:
-            live.pop(wid, None)
+            raise HTTPException(501, "Chế độ local không kết thúc dự án mẫu")
+        owner_only("kết thúc dự án")
+        with state_lock:
+            p = state["project"]
+            if p and p.busy:
+                raise HTTPException(409, "Agent đang chạy, chờ xong rồi mới kết thúc dự án")
+            store.close(CURRENT.get()["login"])
+            state["project"] = None
 
     @app.get("/api/people")
     def people():
+        """Thành viên dự án (bản thật luôn có người đang đăng nhập)."""
+        p = current()
         if not real:
-            return ws.members()
+            return p.members()
         u = CURRENT.get()
-        seen: dict[str, dict] = {}
-        for r in store.all():
-            if can_see(r):
-                for m in r["members"]:
-                    cur = seen.setdefault(m["login"].lower(), {"login": m["login"], "name": m.get("name") or m["login"], "roles": []})
-                    cur["roles"] += [x for x in m["roles"] if x not in cur["roles"]]
-        me = seen.setdefault(u["login"].lower(), {"login": u["login"], "name": u["name"], "roles": []})
+        out = {m["login"].lower(): dict(m) for m in (p.members() if p else [])}
+        me = out.setdefault(u["login"].lower(), {"login": u["login"], "name": u["name"], "roles": []})
         me["name"] = u["name"]
-        return list(seen.values())
+        return list(out.values())
 
-    # ---------------- trong workspace
-    @app.get("/api/workspaces/{wid}/issues")
-    def issues(wid: str):
-        w = _ws(wid)
+    @app.get("/api/project/issues")
+    def issues():
+        w = _p()
         return w.all_issues()
 
-    @app.get("/api/workspaces/{wid}/issues/events")
-    async def issue_events(wid: str):
-        w = _ws(wid)
+    @app.get("/api/project/issues/events")
+    async def issue_events():
+        w = _p()
 
         async def gen():
             seen = -1
@@ -608,42 +589,42 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
                 await asyncio.sleep(1)
         return StreamingResponse(gen(), media_type="text/event-stream")
 
-    @app.get("/api/workspaces/{wid}/issues/{n}")
-    def get_issue(wid: str, n: int):
-        return _ws(wid).issue(n)
+    @app.get("/api/project/issues/{n}")
+    def get_issue(n: int):
+        return _p().issue(n)
 
-    @app.get("/api/workspaces/{wid}/workflows/{wf}")
-    def workflow(wid: str, wf: str):
-        w = _ws(wid)
+    @app.get("/api/project/workflows/{wf}")
+    def workflow(wf: str):
+        w = _p()
         if wf not in w.engine.reg.workflows:
             raise HTTPException(404, f"Không có workflow {wf}")
         return export_workflow(w.engine.reg, wf)
 
-    @app.get("/api/workspaces/{wid}/issues/{n}/run")
-    def get_run(wid: str, n: int):
-        return _ws(wid).run(n)
+    @app.get("/api/project/issues/{n}/run")
+    def get_run(n: int):
+        return _p().run(n)
 
-    @app.get("/api/workspaces/{wid}/runs")
-    def runs(wid: str, active: int = 0):
-        w = _ws(wid)
+    @app.get("/api/project/runs")
+    def runs(active: int = 0):
+        w = _p()
         out = [w.run(n) for n in sorted(w.task_runs())]
         return [r for r in out if r["status"] in ("running", "waiting")] if active else out
 
-    @app.get("/api/workspaces/{wid}/project-runs")
-    def project_runs(wid: str):
-        w = _ws(wid)
+    @app.get("/api/project/project-runs")
+    def project_runs():
+        w = _p()
         return [w.project_run(r[0]) for r in w.engine.runs() if r[1] == "project"]
 
-    @app.post("/api/workspaces/{wid}/project-runs")
-    def start_project(wid: str, body: StartProjectBody, request: Request):
+    @app.post("/api/project/project-runs")
+    def start_project(body: StartProjectBody, request: Request):
         """PM tải tài liệu lên, engine chạy flow dự án: debate yêu cầu → H1 → Tech Lead → H2 → tạo issue."""
-        w = _ws(wid)
+        w = _p()
         actor = who(request, body.actor)
         if "pm" not in next((m["roles"] for m in w.members() if m["login"].lower() == actor.lower()), []):
-            raise HTTPException(403, "Chỉ PM của workspace bắt đầu flow dự án")
+            raise HTTPException(403, "Chỉ PM của dự án bắt đầu flow dự án")
         if not body.files:
             raise HTTPException(400, "Cần ít nhất một tài liệu")
-        folder = docs_dir / wid / datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        folder = docs_dir / w.pid / datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         folder.mkdir(parents=True, exist_ok=True)
         paths = []
         for f in body.files:
@@ -669,28 +650,28 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
         w.execute(rid, go)
         return {"runId": rid}
 
-    @app.get("/api/workspaces/{wid}/project-runs/{rid}/data/{key}")
-    def project_data(wid: str, rid: str, key: str):
-        val = _ws(wid).engine.data(rid).get(key)
+    @app.get("/api/project/project-runs/{rid}/data/{key}")
+    def project_data(rid: str, key: str):
+        val = _p().engine.data(rid).get(key)
         if val is None:
             raise HTTPException(404, f"Run {rid} chưa có {key}")
         return val
 
-    @app.post("/api/workspaces/{wid}/project-runs/{rid}/gates/{gate}", status_code=204)
-    def decide_project(wid: str, rid: str, gate: str, body: ProjectGateBody, request: Request):
-        _ws(wid).decide_project(rid, gate, body.decision, who(request, body.actor), body.comment or "")
+    @app.post("/api/project/project-runs/{rid}/gates/{gate}", status_code=204)
+    def decide_project(rid: str, gate: str, body: ProjectGateBody, request: Request):
+        _p().decide_project(rid, gate, body.decision, who(request, body.actor), body.comment or "")
 
-    @app.post("/api/workspaces/{wid}/issues/{n}/run", status_code=204)
-    def start_run(wid: str, n: int, body: RunBody, request: Request):
-        _ws(wid).start_run(n, who(request, body.actor))
+    @app.post("/api/project/issues/{n}/run", status_code=204)
+    def start_run(n: int, body: RunBody, request: Request):
+        _p().start_run(n, who(request, body.actor))
 
-    @app.post("/api/workspaces/{wid}/issues/{n}/gates/{node_id}", status_code=204)
-    def decide(wid: str, n: int, node_id: str, body: GateBody, request: Request):
-        _ws(wid).decide(n, node_id, body.decision, who(request, body.actor), body.comment or "")
+    @app.post("/api/project/issues/{n}/gates/{node_id}", status_code=204)
+    def decide(n: int, node_id: str, body: GateBody, request: Request):
+        _p().decide(n, node_id, body.decision, who(request, body.actor), body.comment or "")
 
-    @app.get("/api/workspaces/{wid}/issues/{n}/run/events")
-    async def run_events(wid: str, n: int):
-        w = _ws(wid)
+    @app.get("/api/project/issues/{n}/run/events")
+    async def run_events(n: int):
+        w = _p()
         w.run_id(n)
 
         async def gen():
@@ -702,16 +683,16 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
                 await asyncio.sleep(1)
         return StreamingResponse(gen(), media_type="text/event-stream")
 
-    @app.put("/api/workspaces/{wid}/issues/{n}/reviewer")
-    def set_reviewer(wid: str, n: int):
+    @app.put("/api/project/issues/{n}/reviewer")
+    def set_reviewer(n: int):
         raise HTTPException(501, "Đổi reviewer chưa hỗ trợ ở bản demo")
 
-    @app.get("/api/workspaces/{wid}/issues/{n}/preview")
-    def preview(wid: str, n: int):
+    @app.get("/api/project/issues/{n}/preview")
+    def preview(n: int):
         raise HTTPException(404, "Preview chưa hỗ trợ ở bản demo")
 
-    @app.post("/api/workspaces/{wid}/issues/{n}/preview")
-    def start_preview(wid: str, n: int):
+    @app.post("/api/project/issues/{n}/preview")
+    def start_preview(n: int):
         raise HTTPException(501, "Preview chưa hỗ trợ ở bản demo")
 
     return app

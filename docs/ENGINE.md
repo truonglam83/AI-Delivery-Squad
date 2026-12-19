@@ -63,7 +63,7 @@ Agent SDK làm được: vòng tool, sub-agent song song, giới hạn độ sâ
 
 ## 4. Dynamic agent và agent team
 
-- **Dynamic agent:** engine tạo `AgentDefinition` lúc chạy từ `agents/*.yaml` và skill, không viết cứng. Mỗi workspace có thể đổi model, rule, thêm skill. Tech Lead có thể xin thêm agent chuyên môn từ danh mục mẫu. Mọi agent sinh ra lúc chạy đều qua validator: quyền không rộng hơn mẫu, model kiểm tra khác model code.
+- **Dynamic agent:** engine tạo `AgentDefinition` lúc chạy từ `agents/*.yaml` và skill, không viết cứng. Mọi dự án dùng chung bộ agent và skill; muốn đổi model, rule, thêm skill thì sửa YAML một lần cho mọi dự án sau. Tech Lead có thể xin thêm agent chuyên môn từ danh mục mẫu. Mọi agent sinh ra lúc chạy đều qua validator: quyền không rộng hơn mẫu, model kiểm tra khác model code.
 - **Sub-agent:** A8 chạy song song soát bảo mật và chất lượng test; A7 chia task lớn theo AC; A9 mỗi test case một runner; A1 và A2 debate. Giới hạn đề xuất: 1 tầng sub-agent, 5 chạy cùng lúc, có ngân sách tiền mỗi task.
 - **Agent team:** [agent teams của Claude Code](https://code.claude.com/docs/en/agent-teams) đang là thử nghiệm và chỉ chạy trong phiên Claude Code tương tác, không chạy qua Agent SDK hay headless, nên không dùng làm engine trên server. Squad làm "team" theo cùng mô hình nhưng tự quản:
 
@@ -115,7 +115,7 @@ Mỗi bước xong đều chạy thử được.
 | 3 | GitHub thật | Client REST theo `GitHubClient`: issue, label, comment, MR, merge; `post_to`, `sets_status` | Issue và comment "Dear @…" trên repo thử |
 | 4 | Agent viết và chạy code | Worktree mỗi task; A6, A7, A9 chạy Agent SDK trong đó, tool theo `tools_allowed` | MR có code và test thật, file xlsx có ảnh |
 | 5 | Log cho vòng học | Mỗi node ghi `RunEvent`; output được duyệt lưu vào `skills/<id>/examples/` | A10, W5, H10 chạy được |
-| 6 | Nối Workspace | `server/` FastAPI theo [`workspace-api.md`](workspace-api.md); `web/` chuyển mock sang http | Bấm Run và duyệt trên giao diện |
+| 6 | Nối UI | `server/` FastAPI theo [`project-api.md`](project-api.md); `web/` chuyển mock sang http | Bấm Run và duyệt trên giao diện |
 
 Sau đó chạy thử một project thật nhỏ (repo riêng, tài liệu tính thuế, 3 đến 5 task) để lấy dữ liệu sửa skill.
 
@@ -237,10 +237,10 @@ Bảy bước chuẩn bị đã xong (đều test bằng Claude giả, GitHub gi
 | 3 | Ước tính chi phí trước khi chạy | `python -m src.engine estimate --docs <file...>` |
 | 4 | Worker ghi GitHub thật (issue, label, comment, PR, merge) | `src/engine/runners.py`, `src/mcp_gateway/github_rest.py` |
 | 5 | Agent viết code (A6, A7, A9) chạy qua Claude Agent SDK, mỗi task một worktree, tool qua lớp MCP | `src/engine/agent_sdk.py`, `src/mcp_gateway/connect.py` |
-| 6 | Duyệt H1, H2 trên Workspace (xem kết quả, sửa nháp, Approve / Change request) | `web/src/components/ProjectGate.tsx` |
+| 6 | Duyệt H1, H2 trên UI (xem kết quả, sửa nháp, Approve / Change request) | `web/src/components/ProjectGate.tsx` |
 | 7 | Kiểm tra trước khi chạy, không tốn token | `python -m src.engine preflight [--online]` |
 
-![Duyệt H1 trên Workspace](img/project-gate-h1.png)
+![Duyệt H1 trên UI](img/project-gate-h1.png)
 
 **Cần chuẩn bị:**
 
@@ -264,11 +264,11 @@ uvicorn server.app:app --port 8080                      # server từ chối ch�
 cd web && npm run dev                # mở http://localhost:5173
 ```
 
-**Thao tác git khi chạy thật** (`ADS_RUNNER=claude`, token lấy từ người bật workspace):
+**Thao tác git khi chạy thật** (`ADS_RUNNER=claude`, token lấy từ người mở dự án):
 
 | Lúc | Trên GitHub |
 |---|---|
-| Bật workspace | Tạo label hệ thống (status, type, severity, doc-changed, change-request), tạo branch `develop` từ branch mặc định nếu chưa có. Server clone repo vào `.runs/repos/<workspace>` |
+| Mở dự án | Tạo label hệ thống (status, type, severity, doc-changed, change-request), tạo branch `develop` từ branch mặc định nếu chưa có. Server clone repo vào `.runs/repos/<id dự án>` |
 | PM chạy flow dự án, hội đồng kế hoạch chốt (H2 khi cần) | Tạo issue `[TASK-xxx]` label `status: Todo`, `type: task`; assign dev (reviewer, tester, lead ghi trong issue và gắn vào PR, issue khi tới lượt) |
 | Task bắt đầu (tự chạy, hoặc dev bấm Run nếu bật `manual_task_start`) | Tạo branch `task/TASK-xxx` từ `develop` và push ngay; agent code, commit, push trên branch đó |
 | Mỗi bước | Comment kết quả lên issue/PR; đổi label status theo `workflows/statuses.yaml` |
@@ -278,16 +278,17 @@ cd web && npm run dev                # mở http://localhost:5173
 | Hội đồng test chốt bug thật (H8 khi cần) | Tạo issue `type: bug`, `severity: …`, link issue gốc; issue gốc về In progress; sửa ở branch `bug/BUG-xxx`, **MR mới** link bug và issue gốc |
 | Pass hết | Đẩy evidence lên branch `evidence/TASK-xxx`, comment link, chờ Lead duyệt ở H11 |
 | Lead approve H11 | Đóng bug còn mở trước, đóng issue gốc sau cùng, label `status: Done` |
+| Kết thúc dự án | Không đụng GitHub. Server cất dự án vào `project_history`, sẵn sàng mở dự án mới từ repo khác với cùng workflow |
 
 Claude thật chạy nền: bấm chạy hay chốt cổng thì UI trả lời ngay, run hiện "Agent đang chạy…" tới khi xong bước.
 
 Muốn đăng nhập GitHub thật: tạo OAuth App (callback `http://localhost:5173/api/auth/github/callback`), đặt thêm `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` cho server, và viết `members` trong file dự án bằng GitHub login. Chi tiết ở `web/README.md`.
 
 ![Đăng nhập GitHub](img/login-github.png)
-![Bật repo thành workspace](img/ws-enable.png)
-![Collaborator thấy workspace](img/ws-collaborator.png)
+![Mở dự án từ một repo](img/project-open.png)
+![Trang Dự án: role và kết thúc dự án](img/project-settings.png)
 
-Trên Workspace: Mai (PM) tải tài liệu và bấm chạy. Các hội đồng tự debate; Mai chỉ chốt H1, Lan chỉ chốt H2 khi hội đồng gọi. Engine tạo issue, task tự chạy. Run chỉ dừng khi một hội đồng cần người chốt, ở H11 (Lead duyệt evidence), ở H9, hoặc ở `budget_limit` nếu chạm trần.
+Trong dự án: Mai (PM) tải tài liệu và bấm chạy. Các hội đồng tự debate; Mai chỉ chốt H1, Lan chỉ chốt H2 khi hội đồng gọi. Engine tạo issue, task tự chạy. Run chỉ dừng khi một hội đồng cần người chốt, ở H11 (Lead duyệt evidence), ở H9, hoặc ở `budget_limit` nếu chạm trần.
 
 `preflight --online` chỉ gọi API miễn phí: `models.retrieve` của Anthropic và đọc repo, branch trên GitHub. Không gọi model sinh chữ.
 

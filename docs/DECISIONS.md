@@ -18,7 +18,7 @@ Tài liệu đi kèm:
 1. **Agent tự làm mọi việc, con người chỉ duyệt** và bắt lỗi cơ bản ở các cổng H1 đến H10. ⟶ mục 8: người chỉ chốt khi hội đồng gọi và verify bằng chứng.
 2. Agent được gọi **sub-agent** (ví dụ A8 review trước khi tạo MR). Sub-agent không có quyền rộng hơn agent cha.
 3. **Agent khai báo bằng YAML** (`agents/`, `skills/`, `workflows/`), phần chạy viết bằng Python. Validator kiểm chéo mọi khai báo trước khi chạy.
-4. **GitHub là nguồn sự thật.** Hướng xử lý, kết quả review, nhận xét ở mọi cổng, kết quả test, file xlsx đều được post thành comment lên issue hoặc MR. Workspace chỉ hiện tóm tắt, link và nút bấm.
+4. **GitHub là nguồn sự thật.** Hướng xử lý, kết quả review, nhận xét ở mọi cổng, kết quả test, file xlsx đều được post thành comment lên issue hoặc MR. UI chỉ hiện tóm tắt, link và nút bấm.
 5. Giữ LangGraph làm phần điều phối (xem mục 6).
 
 ## 2. Flow dự án (tài liệu tới issue)
@@ -31,7 +31,7 @@ Tài liệu đi kèm:
 ## 3. Flow task (mỗi issue một luồng)
 
 1. A4 viết test case dạng spec từ AC trước khi code.
-2. **H3** dev được assign bấm Run trên Workspace. ⟶ mục 8: mặc định tự chạy.
+2. **H3** dev được assign bấm Run trên UI. ⟶ mục 8: mặc định tự chạy.
 3. A5 **đề xuất hướng xử lý** (cách làm, file đụng tới, rủi ro; chỉ đọc code). Không gọi là "lập kế hoạch đổi code".
 4. **H4 Lead duyệt hướng xử lý và test case cho mọi task** (đã chọn "Lead duyệt mọi task", không chỉ task lớn). ⟶ mục 8: hội đồng hướng xử lý chốt, Lead chỉ khi được gọi.
 5. A6 viết test tự động, test phải **fail** trước khi có code (ghi rõ đỏ/xanh, bỏ cách "chấm 100 điểm").
@@ -51,7 +51,7 @@ Tài liệu đi kèm:
 
 ## 5. Khi khách đổi tài liệu (version và change request)
 
-1. PM tải tài liệu mới lên Workspace; W1 đọc thành v2, v1 vẫn là baseline cho tới khi duyệt.
+1. PM tải tài liệu mới lên dự án; W1 đọc thành v2, v1 vẫn là baseline cho tới khi duyệt.
 2. A1, A2 so sánh, lập change request; **H1** duyệt hết, một phần, hoặc hoãn.
 3. A2 sửa story, A3 sửa thiết kế và task; W2 đặt baseline mới, ghi version lên issue.
 4. Theo trạng thái issue: Todo → cập nhật test case và comment; In progress tới Testing → gắn label `doc-changed`, chạy flow `task_doc_change` (đánh giá ảnh hưởng, đề xuất lại, Lead duyệt lại); Done → **không mở lại**, tạo issue `change-request` mới link issue cũ; story bị bỏ → đóng issue có lý do hoặc tạo task gỡ tính năng.
@@ -86,3 +86,13 @@ Quyết định này thắng các mục 3 và 4 ở chỗ mâu thuẫn. Chi ti�
 7. Cuối task có **gói bằng chứng** (W4 `build-evidence-pack`) post lên issue; đủ thì tự đóng, thiếu thì gọi tester (`g_evidence`). Tool đóng issue vẫn kiểm test pass như cũ.
 8. H9 giữ nguyên: vòng sửa quá giới hạn thì Lead quyết.
 9. Change request khi khách đổi tài liệu cũng qua hội đồng (`debate_change`: BA, Tech Lead, QA dự bị, PM bảo vệ); H1 chỉ khi hội đồng gọi. Flow `task_doc_change` dùng hội đồng hướng xử lý như flow task.
+
+## 9. Một dự án một lúc (19/12/2026)
+
+Quyết định này thắng mọi chỗ nói về "nhiều workspace", "bật repo thành workspace" hay "kết nối git cấp hệ thống" ở tài liệu cũ.
+
+1. Tom thu gọn phạm vi: **hệ thống chỉ chạy một dự án một lúc**, gắn với một repo GitHub. Bỏ danh sách workspace, bỏ chọn workspace trên thanh trên, bỏ trang kết nối git và SSH key chung (chỉ có ở bản demo cũ).
+2. **Có dự án mới thì dùng nguyên workflow**: người mở dự án cũ bấm **Kết thúc dự án** ở trang Dự án, rồi chọn repo mới, gán role, tải tài liệu. Workflow, agent, skill, rules và luật `autonomy` dùng chung cho mọi dự án, không cấu hình lại.
+3. API gọn lại dưới `/api/project` (thay `/api/workspaces/:id`). `GET /api/project` trả `null` khi chưa có dự án; `POST /api/project` mở dự án (409 nếu đang có); `DELETE /api/project` kết thúc dự án. Chi tiết: [project-api.md](project-api.md).
+4. Kết thúc dự án không xoá gì trên GitHub. Server chuyển dự án vào bảng `project_history` (bỏ token), dữ liệu run giữ ở `.runs/project-<id>.sqlite`. Mỗi lần mở dự án có `id` mới nên không lẫn dữ liệu.
+5. UI: các trang nằm thẳng dưới gốc (`/`, `/issues`, `/tasks/:n`, `/overview`, `/evidence`, `/settings`); chưa có dự án thì hiện trang **Mở dự án**. Bản demo có một dự án mẫu (Tính thuế TNCN), kết thúc thì thử mở dự án mới từ repo mẫu khác; nút "Reset dữ liệu mẫu" đưa về như cũ.
