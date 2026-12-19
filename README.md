@@ -15,6 +15,7 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 - [docs/ENGINE.md](docs/ENGINE.md): engine là gì, cách chạy, thao tác git khi chạy thật.
 - [docs/SKILL_SYSTEM.md](docs/SKILL_SYSTEM.md): cách khai báo agent, skill, workflow.
 - [docs/SHARED_KIT.md](docs/SHARED_KIT.md): bộ đồ nghề dùng chung `src/kit/` (prompt cache theo khối, JSON gọn, bản đồ repo) để đỡ tốn token.
+- [docs/KNOWLEDGE_GRAPH.md](docs/KNOWLEDGE_GRAPH.md): knowledge graph dự án `src/kg/`: docs, code, REQ/US/TASK... lưu SQLite, agent tra qua MCP thay vì đọc cả file.
 
 ---
 
@@ -316,6 +317,7 @@ AI-Delivery-Squad/
 │   ├── workers/       # ingest, assign, github_ops, github_comments, skill_regression
 │   ├── engine/        # chạy workflow bằng LangGraph, runner Claude, Agent SDK, preflight; xem docs/ENGINE.md
 │   ├── kit/           # phần dùng chung để đỡ tốn token: prompt theo khối, JSON gọn, bản đồ repo; xem docs/SHARED_KIT.md
+│   ├── kg/            # knowledge graph dự án: docs, code, artifact -> SQLite, tool kg_* cho agent; xem docs/KNOWLEDGE_GRAPH.md
 │   ├── mcp_gateway/   # lõi MCP: quyền, log, thực thi tool, cấu hình Agent SDK
 │   ├── ingestor.py    # đọc text, docx, xlsx
 │   └── utils/         # rules_loader
@@ -346,6 +348,7 @@ Xem `.env.example` và mục **Chạy** ở đầu README. Biến cho server và
 - [x] **Server nối UI với engine** (agent giả): `uvicorn server.app:app --port 8080` và `npm run dev`. Xem mục 6c của [docs/ENGINE.md](docs/ENGINE.md).
 - [x] Chuẩn bị chạy thật: runner Claude, trần chi phí, lệnh `estimate` và `preflight`, GitHub thật, Agent SDK + MCP cho agent viết code, duyệt H1, H2 trên UI. Xem mục 6d của [docs/ENGINE.md](docs/ENGINE.md).
 - [x] Đăng nhập GitHub, dự án thật (repo và role trong file dự án, collaborator vào chung), thao tác git (label, branch, issue, PR, merge, bug), PM tải tài liệu chạy flow dự án, loading khi chờ agent.
+- [x] **Knowledge graph dự án**: docs, registry, code, artifact engine lưu SQLite, agent hỏi qua `kg_search`, `kg_explain`, `kg_read`, `kg_impact`, `kg_path`. Xem [docs/KNOWLEDGE_GRAPH.md](docs/KNOWLEDGE_GRAPH.md).
 - [ ] Chạy thật lần đầu trên repo thử.
 - [x] UI theo role chạy trên mock API (xem mục 8).
 - [x] **Thu gọn về một dự án** (19/12/2026): bỏ nhiều workspace, nhiều repo và trang tạo/chọn repo; dự án mới thì đổi file cấu hình, dùng nguyên workflow. Xem [docs/DECISIONS.md](docs/DECISIONS.md) mục 9.

@@ -91,12 +91,14 @@ class AgentSdkRunner:
         self.test_command, self.docs_dir = test_command, docs_dir
         # GitHub của dự án đang chạy (repo, token) cho MCP server của agent; None = lấy GITHUB_* từ môi trường
         self.github_env = github_env
+        # Knowledge graph của dự án đang chạy (SQUAD_KG_DB, SQUAD_KG_PROJECT), Engine đặt trước mỗi bước
+        self.kg_env: dict[str, str] = {}
         self.repo_map_chars = int(self.cfg.get("repo_map_chars", 8000))  # 0 = không gửi bản đồ repo
         self.last_usage = Usage()
 
     def _options(self, agent, skill, worktree: Path):
         tier = self.cfg["tiers"][agent.model]
-        extra = {"env": {**os.environ, **self.github_env}} if self.github_env else {}
+        extra = {"env": {**os.environ, **(self.github_env or {}), **self.kg_env}} if self.github_env or self.kg_env else {}
         kw = dict(self.options_fn(agent.id, worktree, docs_dir=self.docs_dir, test_command=self.test_command,
                                   audit_log=ROOT / "logs" / "mcp_audit.jsonl", **extra))
         kw.update(system_prompt=build_prompt(self.reg, agent.id, skill.id), model=tier["model"], effort=tier["effort"],
