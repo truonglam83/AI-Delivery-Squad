@@ -65,7 +65,7 @@ uvicorn server.app:app --port 8080   # terminal 1, để .env trống phần Git
 cd web && npm run dev                # terminal 2, http://localhost:5173
 ```
 
-Server tự tạo dự án mẫu "Tinh thue TNCN (demo)" và chạy sẵn flow dự án; với agent giả, mọi hội đồng đồng thuận nên các issue tự chạy tới H11 và chờ Lead duyệt evidence (trang **Duyệt evidence**). Mở một issue để xem sơ đồ, biên bản debate và gói bằng chứng. Muốn thử thao tác của người: đặt `manual_task_start: true` hoặc thêm cổng vào `autonomy.always_human` trong `config/project.demo.yaml`. Lệnh không cần UI: `python -m src.engine demo`.
+Server tự tạo dự án mẫu "Tinh thue TNCN (demo)" và chạy sẵn flow dự án; với agent giả, mọi hội đồng đồng thuận nên các issue tự chạy tới H11 và chờ Lead duyệt evidence (trang **Duyệt evidence**). Mở một issue để xem sơ đồ, biên bản debate và gói bằng chứng. Chế độ này dữ liệu nằm chung `.runs/server.sqlite`, đổi file dự án thì xoá file đó trước. Muốn thử thao tác của người: đặt `manual_task_start: true` hoặc thêm cổng vào `autonomy.always_human` trong `config/project.demo.yaml`. Lệnh không cần UI: `python -m src.engine demo`.
 
 ### B. Chạy thật
 
@@ -306,7 +306,7 @@ AI-Delivery-Squad/
 ├── agents/            # 10 agent AI + 5 worker (YAML)
 ├── skills/            # 50 skill, mỗi skill có skill.yaml + SKILL.md
 ├── workflows/         # project, task, task_doc_change, change_request, skill_coach, statuses
-├── config/            # tools.yaml, project.example.yaml, llm_router.py, settings.py
+├── config/            # file dự án (project.example.yaml, project.demo.yaml), tools.yaml, models.yaml, llm_router.py, settings.py
 ├── rules/             # quy chuẩn PM, tech lead, code, test, DB, review
 ├── knowledge/         # kiến trúc tham chiếu, lỗi thường gặp
 ├── mcp/               # MCP server: agent đọc rules/skills và gọi tool qua đây
@@ -332,7 +332,7 @@ AI-Delivery-Squad/
 
 ## 6. Cấu hình (`.env`)
 
-Xem `.env.example` và mục **Chạy** ở đầu README. Biến cho server và chạy thật: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `ADS_PUBLIC_URL`, `ADS_RUNNER`, `ADS_BUDGET_USD`, `ADS_BASE_BRANCH`. Biến của router cũ: `ORCHESTRATOR_PROVIDER`, `WORKER_PROVIDER`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, tên model, `TARGET_LANGUAGES`, `DATABASE_ENGINE`, `MIGRATION_TOOL`, `ENABLE_FALLBACK`. Thành viên dự án và role khai trong `config/project.example.yaml`.
+Xem `.env.example` và mục **Chạy** ở đầu README. Biến cho server và chạy thật: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `ADS_PUBLIC_URL`, `ADS_PROJECT_FILE`, `GITHUB_TOKEN` (không bắt buộc), `ADS_RUNNER`, `ADS_BUDGET_USD`, `ADS_TEST_COMMAND`, `ADS_BASE_BRANCH`. Biến của router cũ: `ORCHESTRATOR_PROVIDER`, `WORKER_PROVIDER`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, tên model, `TARGET_LANGUAGES`, `DATABASE_ENGINE`, `MIGRATION_TOOL`, `ENABLE_FALLBACK`. Tên dự án, repo, thành viên và role khai trong file dự án (`ADS_PROJECT_FILE`, chép từ `config/project.example.yaml`; chế độ demo/local dùng `config/project.demo.yaml`).
 
 ---
 

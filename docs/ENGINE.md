@@ -160,7 +160,7 @@ Với agent giả, mọi hội đồng đồng thuận nên #12, #13 tự chạy
 
 ![Bấm Run trên UI, engine chạy A5 rồi dừng ở H4 chờ Lan](img/server-demo.png)
 
-Bản demo chưa có: GitHub thật, kết nối git, preview, đổi reviewer. Flow dự án (H1, H2) tự duyệt khi khởi tạo vì UI chưa có màn duyệt cho PM, Lead ở tầng dự án. `web` ở chế độ `mock` (mặc định) vẫn chạy bản giả trong trình duyệt như cũ.
+Chế độ local này không ghi GitHub thật và chưa có preview, đổi reviewer (hai việc này chỉ bản demo `npm run dev:demo` mô phỏng). Flow dự án mẫu tự duyệt H1, H2 lúc khởi tạo cho có sẵn issue (`ADS_AUTO_APPROVE_PROJECT`, mặc định bật khi dùng agent giả); khi PM tải tài liệu trên UI, H1, H2 dừng ở My Tasks nếu hội đồng gọi người. Dữ liệu local nằm chung `.runs/server.sqlite`: đổi file dự án thì xoá file này rồi chạy lại.
 
 ```mermaid
 sequenceDiagram
@@ -250,9 +250,10 @@ Bảy bước chuẩn bị đã xong (đều test bằng Claude giả, GitHub gi
 4. Trần chi phí mỗi run, ví dụ 15 USD.
 5. Hai, ba tài liệu yêu cầu thật (docx, xlsx, md).
 
-**Lệnh:**
+**Lệnh** (cách chính là đăng nhập GitHub, repo và thành viên lấy từ `ADS_PROJECT_FILE`: xem README mục B và đoạn cuối mục này. Cách dưới đây chạy không đăng nhập, repo đặt bằng biến môi trường; `GITHUB_REPO` phải trùng `repo` trong file dự án):
 
 ```bash
+export ADS_PROJECT_FILE=config/project.yaml   # tên, repo, thành viên của dự án
 export GITHUB_REPO=<owner>/<repo-thu> GITHUB_TOKEN=<token>
 export ADS_REPO_DIR=/duong/dan/clone ADS_BUDGET_USD=15
 export ADS_DOCS=/duong/dan/yeu_cau.docx,/duong/dan/user_stories.xlsx

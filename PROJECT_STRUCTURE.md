@@ -1,4 +1,4 @@
-> **Lưu ý (14/12/2026):** cây thư mục và mô tả module dưới đây là kế hoạch ban đầu và đã cũ; mục 3 đã vẽ lại theo flow hiện tại. Xem [README.md](README.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ENGINE.md](docs/ENGINE.md) và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md) (flow tự động, agent tự debate) cho thiết kế hiện tại.
+> **Lưu ý (14/12/2026):** cây thư mục và mô tả module dưới đây là kế hoạch ban đầu và đã cũ; mục 3 đã vẽ lại theo flow hiện tại. Xem [README.md](README.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/ENGINE.md](docs/ENGINE.md) và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md) (flow tự động, agent tự debate) cho thiết kế hiện tại. Từ 19/12/2026 hệ thống chỉ chạy **một dự án** (một repo, khai trong `ADS_PROJECT_FILE`), xem [docs/DECISIONS.md](docs/DECISIONS.md) mục 9.
 
 # Cấu trúc Dự án & Quy trình Thực thi: AI Delivery Squad
 

@@ -1,5 +1,7 @@
-# Cấu hình một dự án chạy qua AI Delivery Squad (khớp contract ProjectConfig).
-name: Tinh thue TNCN
+# Cấu hình dự án chạy qua AI Delivery Squad (khớp contract ProjectConfig). Hệ thống chỉ chạy một dự án:
+# chép file này (vd config/project.yaml), điền tên, repo, thành viên rồi đặt ADS_PROJECT_FILE trỏ tới nó.
+# Dự án mới: sửa file này hoặc trỏ ADS_PROJECT_FILE sang file khác, khởi động lại server. Workflow giữ nguyên.
+name: Tinh thue TNCN   # tên dự án của bạn
 repo: your-org/your-repo
 members:
   - {login: pm-user, role: pm}
