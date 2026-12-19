@@ -1,5 +1,5 @@
 """GitHub là nguồn sự thật: mọi kết quả cần người đọc (hướng xử lý, review, nhận xét ở cổng, kết quả test)
-được post thành comment lên issue hoặc MR. Workspace chỉ hiện tóm tắt và link tới comment.
+được post thành comment lên issue hoặc MR. UI chỉ hiện tóm tắt và link tới comment.
 
 Engine gọi `post_node_result` sau mỗi node có `post_to` trong workflow.
 """

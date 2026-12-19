@@ -1,14 +1,16 @@
-# Workspace API (hợp đồng giữa `web/` và `server/`)
+# Project API (hợp đồng giữa `web/` và `server/`)
+
+**Một dự án.** Hệ thống chỉ chạy một dự án (một repo GitHub), khai trong file cấu hình của server `ADS_PROJECT_FILE` (tên, repo, thành viên theo GitHub login). Không có trang hay endpoint tạo, chọn repo/workspace. Dự án mới thì sửa file dự án (hoặc trỏ sang file khác) rồi khởi động lại server: agent chạy **nguyên workflow** (`workflows/project.yaml`, `workflows/task.yaml`, cùng agent, skill, luật `autonomy`).
 
 Nguyên tắc: **agent và sub-agent làm việc chính**, các hội đồng agent tự debate và tự chốt. Người bấm chạy flow dự án, chốt ở cổng khi hội đồng gọi, và verify gói bằng chứng. UI vì vậy xoay quanh "việc hội đồng cần bạn chốt" (kèm lý do) và "agent đang làm tới đâu".
 
-Workspace (`web/`) nói chuyện với backend qua `WorkspaceRegistry` và `WorkspaceApi` trong
+UI (`web/`) nói chuyện với backend qua `SystemApi` và `ProjectApi` trong
 [`web/src/api/types.ts`](../web/src/api/types.ts). Hai bản cài:
 
 | Chế độ | Bật bằng | Ghi chú |
 |---|---|---|
 | `http` (mặc định, bản thật) | `npm run dev` / `npm run build` | Gọi FastAPI ở `/api` (Vite proxy sang `API_TARGET`, mặc định `http://localhost:8080`). Bắt buộc đăng nhập GitHub khi server có OAuth |
-| `mock` (bản demo) | `npm run dev:demo` / `npm run build:demo` | Engine giả lập LangGraph trong trình duyệt, 2 workspace mẫu, lưu localStorage |
+| `mock` (bản demo) | `npm run dev:demo` / `npm run build:demo` | Engine giả lập LangGraph trong trình duyệt, một dự án mẫu (Tính thuế TNCN), lưu localStorage |
 
 ## Đăng nhập
 
@@ -20,40 +22,29 @@ Workspace (`web/`) nói chuyện với backend qua `WorkspaceRegistry` và `Work
 | `GET /api/auth/github/callback` | GitHub gọi lại; server đổi code lấy token, tạo phiên (cookie httpOnly `ads_sid`, 7 ngày) |
 | `POST /api/auth/logout` | Xoá phiên |
 
-Chế độ `github`: mọi `/api/*` khác cần phiên (401 nếu không), `GET /api/git/repos` trả repo thật của người dùng, và `actor` trong body bị bỏ qua, server dùng người đang đăng nhập. Token GitHub chỉ nằm ở server.
+Chế độ `github`: mọi `/api/*` khác cần phiên (401 nếu không), và `actor` trong body bị bỏ qua, server dùng người đang đăng nhập. Token GitHub chỉ nằm ở server.
 
-## Kết nối git và workspace
+## Dự án và thành viên
 
-Không tạo workspace bằng tay. **PM kết nối git một lần cho cả hệ thống**:
-
-- **API** (GitHub App cài vào org, hoặc access token) để liệt kê repo và biết ai là collaborator.
-- **SSH key chung** (đặt trên một tài khoản máy có quyền ghi các repo) để agent clone, tạo branch, push, mở PR. Server thử `git ls-remote` và quyền push trên từng repo. Deploy key của GitHub chỉ gắn được một repo nên không dùng.
-
-Mỗi người chỉ thấy repo mà mình là collaborator. Repo mà SSH key vào được thì PM bật thành workspace và gán role cho từng thành viên. **PM bật workspace là người tạo (`createdBy`) và chỉ người đó sửa được role.** Workspace cần ít nhất một PM và một Dev; thành viên phải là collaborator của repo. Role tính theo từng workspace.
+Người vào được dự án: thành viên trong file dự án (hoặc bản PM đã sửa), hoặc collaborator của repo trên GitHub (role trống thì chỉ xem). Agent ghi repo bằng `GITHUB_TOKEN` nếu có, không thì bằng token của PM đăng nhập đầu tiên; lần đó server cũng tạo label hệ thống và branch `develop`.
 
 | Method | Path | Body / Trả về | Ghi chú |
 |---|---|---|---|
-| GET | `/api/git/connection` | `GitConnection` hoặc 404 | Không bao giờ trả token, chỉ `tokenHint` |
-| PUT | `/api/git/connection` | `ConnectInput` → `GitConnection` | Chỉ PM. Lưu xong tự đồng bộ repo |
-| POST | `/api/ssh-keys` | `GeneratedKey` `{keyId, type, fingerprint, publicKey}` | Server tạo cặp ed25519, giữ private key (mã hoá) |
-| POST | `/api/git/repos/sync` | `RepoEntry[]` | Lấy lại repo từ API, thử SSH từng repo |
-| GET | `/api/git/repos?user=<login>` | `RepoEntry[]` | Repo người đó là collaborator, kèm `sshAccess`, `canWrite`, `workspaceId` |
-| GET | `/api/workspaces?user=<login>` | `Workspace[]` (kèm `stats`) | Workspace của repo người đó có quyền |
-| GET | `/api/workspaces/:id` | `Workspace` | |
-| POST | `/api/workspaces` | `EnableRepoInput & {actor}` → `Workspace` | Chỉ PM. Từ chối nếu SSH chưa vào được, repo đã bật, thiếu PM/Dev, thành viên không phải collaborator |
-| PUT | `/api/workspaces/:id/members` | `{members: Member[], actor}` → `Workspace` | Chỉ `createdBy`. Người không còn role nào ra khỏi team |
-| DELETE | `/api/workspaces/:id` | | Chỉ `createdBy` |
-| GET | `/api/people` | `Member[]` | |
+| GET | `/api/project` | `ProjectInfo` (kèm `stats`, `preview`, `loopLimit`) | 403 nếu không có quyền trên repo; 503 khi chạy thật mà chưa có token (chờ PM đăng nhập) |
+| PUT | `/api/project/members` | `{members: Member[], actor}` → `ProjectInfo` | Chỉ PM. Cần ít nhất một PM và một Dev. Lưu ở server, ghi đè danh sách trong file |
+| GET | `/api/people` | `Member[]` | Thành viên dự án (bản thật luôn có người đang đăng nhập) |
 
-Quy tắc an toàn: private key và token chỉ đi từ trình duyệt lên server một lần, server mã hoá khi lưu, **không bao giờ trả lại**. API chỉ trả `publicKey`, `fingerprint`, `tokenHint`.
+Chế độ local (chưa bật đăng nhập GitHub, `./run.sh local`): dự án mẫu `config/project.demo.yaml`, không sửa role (501).
 
-## Trong một workspace
+Dữ liệu run của mỗi repo nằm ở `.runs/project-<repo>.sqlite`, nên đổi sang dự án mới không lẫn dữ liệu cũ.
 
-Mọi path dưới đây có tiền tố `/api/workspaces/:id`.
+## Trong dự án
+
+Mọi path dưới đây có tiền tố `/api/project`.
 
 | Method | Path | Trả về / Body | Dùng cho |
 |---|---|---|---|
-| GET | `/issues` | `Issue[]` (label `status: *`, `type: *`, `needs: lead` trên repo của workspace) | My Tasks, Task & Bug, Overview |
+| GET | `/issues` | `Issue[]` (label `status: *`, `type: *`, `needs: lead` trên repo của dự án) | My Tasks, Task & Bug, Overview |
 | GET | `/issues/:n` | `Issue` | |
 | GET | `/issues/events` | SSE khi danh sách issue đổi | Tự làm mới |
 | GET | `/workflows/:wf` | JSON của `python -m src.registry export <wf>` | UI chuyển bằng `fromEngineExport()` rồi vẽ sơ đồ |

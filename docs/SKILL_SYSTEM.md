@@ -4,7 +4,7 @@ Mọi thứ agent làm được khai báo bằng file, và một validator kiể
 
 ```
 python -m src.registry validate          # kiểm tra toàn bộ, exit 1 nếu có lỗi
-python -m src.registry export task       # JSON cho Workspace vẽ sơ đồ
+python -m src.registry export task       # JSON cho UI vẽ sơ đồ
 python -m src.registry mermaid task      # sơ đồ Mermaid
 python -m src.registry prompt dev implement-task   # xem prompt thật agent nhận
 ```

@@ -1,13 +1,14 @@
 /**
- * Hợp đồng dữ liệu giữa Workspace (web/) và backend (server/ FastAPI + LangGraph).
+ * Hợp đồng dữ liệu giữa UI (web/) và backend (server/ FastAPI + LangGraph).
+ * Hệ thống chạy một dự án (một repo, khai trong file cấu hình của server); dự án mới dùng lại nguyên workflow.
  *
  * Mọi kiểu ở đây khớp với plan "Flow và plan agent (bản chốt)":
  *  - Trạng thái issue lưu bằng label `status: <tên>` trên GitHub.
  *  - Loại issue lưu bằng label `type: task` / `type: bug`.
- *  - Workflow khai báo trong `workflows/*.yaml`, Workspace đọc cùng định nghĩa để vẽ sơ đồ.
+ *  - Workflow khai báo trong `workflows/*.yaml`, UI đọc cùng định nghĩa để vẽ sơ đồ.
  *
- * Khi backend sẵn sàng, chỉ cần cài `HttpApi` (src/api/httpClient.ts) theo interface `WorkspaceApi`,
- * UI không phải sửa. Xem docs/workspace-api.md cho danh sách endpoint.
+ * Bản thật cài `SystemApi` và `ProjectApi` trong src/api/httpClient.ts, bản demo trong src/api/mock/.
+ * Xem docs/project-api.md cho danh sách endpoint.
  */
 
 export type Role = 'pm' | 'ba' | 'lead' | 'dev' | 'tester'
@@ -24,7 +25,7 @@ export interface Member {
 }
 
 export interface ProjectConfig {
-  /** id workspace */
+  /** id dự án */
   id: string
   name: string
   /** "owner/name" */
@@ -319,138 +320,41 @@ export interface ProjectRun {
   budget?: number
 }
 
-/* ---------- Workspace (mỗi workspace gắn đúng một repo git) ---------- */
+/* ---------- Dự án của hệ thống (chỉ một, gắn với một repo git) ---------- */
 
-export interface SshKeyInfo {
-  type: string // ssh-ed25519, ssh-rsa...
-  fingerprint: string // SHA256:...
-  publicKey: string
-  /** generated = server tạo cặp key (thêm public key vào tài khoản máy / deploy key); uploaded = dán private key có sẵn */
-  source: 'generated' | 'uploaded'
-  addedAt: string
-}
-
-export interface Workspace {
+export interface ProjectInfo {
   id: string
   name: string
   repo: string // owner/name
   repoUrl: string // SSH URL
-  host: string // github.com, gitlab.com...
+  host: string // github.com
   webBase?: string
   defaultBranch: string
-  sshKey: SshKeyInfo
   createdAt: string
+  /** PM chính của dự án */
   createdBy: string
   members: Member[]
-  /** Số liệu nhanh cho màn danh sách. */
   stats?: { total: number; open: number; waiting: number; running: number }
 }
 
-/** Kết nối git cấp hệ thống: API (GitHub App hoặc token) để liệt kê repo, SSH key để agent clone/push/mở PR. */
-export interface GitConnection {
-  provider: 'github' | 'gitlab'
-  mode: 'app' | 'token'
-  /** org hoặc user được cài App / sở hữu token */
-  account: string
-  /** 4 ký tự cuối của token, không bao giờ trả token đầy đủ */
-  tokenHint?: string
-  sshKey: SshKeyInfo
-  connectedAt: string
-  connectedBy: string
-  lastSyncAt: string
-}
-
-export interface ConnectInput {
-  provider: 'github' | 'gitlab'
-  mode: 'app' | 'token'
-  account: string
-  token?: string
-  keyId?: string
-  sshPrivateKey?: string
-}
-
-/** Một repo lấy từ API của provider. */
-export interface RepoEntry {
-  fullName: string // owner/name
-  sshUrl: string
-  webUrl?: string
-  description?: string
-  defaultBranch: string
-  private: boolean
-  /** SSH key của hệ thống vào được repo không (git ls-remote) */
-  sshAccess: boolean
-  canWrite: boolean
-  /** GitHub login có quyền trên repo (collaborator / thành viên team) */
-  collaborators: string[]
-  /** Có giá trị khi repo đã được bật thành workspace */
-  workspaceId?: string
-  /** Thêm khi đọc từ GitHub của người đăng nhập (hiển thị giống trang repo GitHub). */
-  language?: string | null
-  stars?: number
-  updatedAt?: string
-  ownerAvatar?: string
-  fork?: boolean
-  archived?: boolean
-}
-
-export interface EnableRepoInput {
-  fullName: string
-  name?: string
-  members: Member[]
-  preview: ProjectConfig['preview']
-}
-
-export interface GeneratedKey {
-  keyId: string
-  type: string
-  fingerprint: string
-  publicKey: string
-}
-
-export interface RepoCheck {
-  ok: boolean
-  message: string
-  defaultBranch?: string
-  canWrite?: boolean
-}
-
-export interface ParsedRepoUrl {
-  host: string
-  path: string // owner/name
-  webBase?: string
-}
-
 /**
- * API cấp hệ thống. Không có form tạo workspace: workspace = repo mà SSH key của hệ thống vào được,
- * được Lead bật lên. Mỗi người chỉ thấy workspace của repo mình là collaborator.
+ * API cấp hệ thống. Hệ thống chỉ có một dự án, khai trong file cấu hình của server (ADS_PROJECT_FILE):
+ * không có trang tạo hay chọn repo. Dự án mới thì đổi file cấu hình, workflow giữ nguyên.
  */
-export interface WorkspaceRegistry {
-  getConnection(): Promise<GitConnection | undefined>
-  generateKey(): Promise<GeneratedKey>
-  /** Lưu kết nối, lấy danh sách repo qua API rồi kiểm tra từng repo bằng SSH. */
-  connect(input: ConnectInput): Promise<GitConnection>
-  /** Đồng bộ lại danh sách repo và quyền SSH. */
-  syncRepos(): Promise<RepoEntry[]>
-  /** Repo người này có quyền (collaborator), kèm trạng thái SSH và workspace. */
-  listRepos(login: string): Promise<RepoEntry[]>
-  /** Workspace người này thấy được (repo đã bật + là collaborator). */
-  listWorkspaces(login: string): Promise<Workspace[]>
-  getWorkspace(id: string): Promise<Workspace | undefined>
-  /** Chỉ PM được bật repo thành workspace; PM đó là người tạo (createdBy). */
-  enableRepo(input: EnableRepoInput, actor: string): Promise<Workspace>
-  /** Đổi role thành viên. Chỉ người tạo workspace (PM) được sửa. */
-  updateMembers(id: string, members: Member[], actor: string): Promise<Workspace>
-  disableWorkspace(id: string): Promise<void>
-  /** Mọi người có trong các repo (để chọn người đăng nhập thử ở bản mock). */
+export interface SystemApi {
+  getProject(): Promise<ProjectInfo>
+  /** Đổi role thành viên. Chỉ PM của dự án được sửa. */
+  updateMembers(members: Member[], actor: string): Promise<ProjectInfo>
+  /** Thành viên dự án (bản demo: để chọn người đăng nhập thử). */
   listPeople(): Promise<Member[]>
-  /** API cho một workspace: mọi issue, run, preview đều thuộc repo của workspace đó. */
-  open(id: string): WorkspaceApi
+  /** API trong dự án: issue, run, preview. */
+  project(): ProjectApi
   reset?(): void
 }
 
 /* ---------- Interface API ---------- */
 
-export interface WorkspaceApi {
+export interface ProjectApi {
   getProject(): Promise<ProjectConfig>
   listIssues(): Promise<Issue[]>
   getIssue(n: number): Promise<Issue | undefined>

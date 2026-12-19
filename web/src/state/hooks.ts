@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Issue, PreviewSession, ProjectRun, RunState, WorkflowDef } from '../api'
-import { useWs } from './workspace'
+import { useProject } from './project'
 
 export function useWorkflow(id = 'task') {
-  const { api } = useWs()
+  const { api } = useProject()
   const [w, setW] = useState<WorkflowDef>()
   useEffect(() => {
     api.getWorkflow(id).then(setW)
@@ -13,7 +13,7 @@ export function useWorkflow(id = 'task') {
 
 /** Danh sách issue + run, tự cập nhật khi có sự kiện. */
 export function useIssues() {
-  const { api } = useWs()
+  const { api } = useProject()
   const [issues, setIssues] = useState<Issue[]>([])
   const [runs, setRuns] = useState<Record<number, RunState>>({})
   const [projectRuns, setProjectRuns] = useState<ProjectRun[]>([])
@@ -40,7 +40,7 @@ export function useIssues() {
 }
 
 export function useRun(n: number) {
-  const { api } = useWs()
+  const { api } = useProject()
   const [run, setRun] = useState<RunState>()
   const [issue, setIssue] = useState<Issue>()
   useEffect(() => {
@@ -59,7 +59,7 @@ export function useRun(n: number) {
 }
 
 export function usePreview(n: number) {
-  const { api } = useWs()
+  const { api } = useProject()
   const [p, setP] = useState<PreviewSession>()
   useEffect(() => {
     let alive = true

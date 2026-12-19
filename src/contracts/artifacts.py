@@ -617,13 +617,13 @@ class BugReport(Contract):
 
 
 class PostedComment(Contract):
-    """Comment engine đã post lên GitHub cho một node; Workspace hiện summary và link."""
+    """Comment engine đã post lên GitHub cho một node; UI hiện summary và link."""
 
     node_id: str
     target: Literal["issue", "pull_request"]
     number: int = Field(ge=1)
     comment_url: str = Field(min_length=5)
-    summary: str = Field(min_length=3, description="Tóm tắt tối đa 3 dòng để hiện trên Workspace")
+    summary: str = Field(min_length=3, description="Tóm tắt tối đa 3 dòng để hiện trên UI")
 
     @model_validator(mode="after")
     def _short(self) -> "PostedComment":

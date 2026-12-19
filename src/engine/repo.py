@@ -1,4 +1,4 @@
-"""Bản clone repo của mỗi workspace trên server, xác thực bằng token GitHub.
+"""Bản clone repo của dự án đang chạy trên server, xác thực bằng token GitHub.
 
 Token không nằm trong URL remote: đặt bằng `http.extraHeader` trong `.git/config` của bản clone
 (chỉ server đọc được). Agent commit với tên "AI Delivery Squad".
@@ -31,7 +31,7 @@ def ensure_clone(repo: str, token: str, dest: Path | str, *, host: str = "https:
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
         git("-c", f"{header}={_auth_header(token)}", "clone", url, str(dest))
-    git("-C", str(dest), "config", header, _auth_header(token))  # token mới nhất của người bật workspace
+    git("-C", str(dest), "config", header, _auth_header(token))  # token ghi repo của dự án
     git("-C", str(dest), "config", "user.name", AUTHOR[0])
     git("-C", str(dest), "config", "user.email", AUTHOR[1])
     git("-C", str(dest), "fetch", "--prune", "origin")
