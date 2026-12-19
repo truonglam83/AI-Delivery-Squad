@@ -264,11 +264,11 @@ uvicorn server.app:app --port 8080                      # server từ chối ch�
 cd web && npm run dev                # mở http://localhost:5173
 ```
 
-**Thao tác git khi chạy thật** (`ADS_RUNNER=claude`, token lấy từ người mở dự án):
+**Thao tác git khi chạy thật** (`ADS_RUNNER=claude`, token của PM đăng nhập đầu tiên, hoặc `GITHUB_TOKEN`):
 
 | Lúc | Trên GitHub |
 |---|---|
-| Mở dự án | Tạo label hệ thống (status, type, severity, doc-changed, change-request), tạo branch `develop` từ branch mặc định nếu chưa có. Server clone repo vào `.runs/repos/<id dự án>` |
+| PM đăng nhập lần đầu | Tạo label hệ thống (status, type, severity, doc-changed, change-request), tạo branch `develop` từ branch mặc định nếu chưa có. Server clone repo vào `.runs/repos/<repo>` |
 | PM chạy flow dự án, hội đồng kế hoạch chốt (H2 khi cần) | Tạo issue `[TASK-xxx]` label `status: Todo`, `type: task`; assign dev (reviewer, tester, lead ghi trong issue và gắn vào PR, issue khi tới lượt) |
 | Task bắt đầu (tự chạy, hoặc dev bấm Run nếu bật `manual_task_start`) | Tạo branch `task/TASK-xxx` từ `develop` và push ngay; agent code, commit, push trên branch đó |
 | Mỗi bước | Comment kết quả lên issue/PR; đổi label status theo `workflows/statuses.yaml` |
@@ -278,15 +278,13 @@ cd web && npm run dev                # mở http://localhost:5173
 | Hội đồng test chốt bug thật (H8 khi cần) | Tạo issue `type: bug`, `severity: …`, link issue gốc; issue gốc về In progress; sửa ở branch `bug/BUG-xxx`, **MR mới** link bug và issue gốc |
 | Pass hết | Đẩy evidence lên branch `evidence/TASK-xxx`, comment link, chờ Lead duyệt ở H11 |
 | Lead approve H11 | Đóng bug còn mở trước, đóng issue gốc sau cùng, label `status: Done` |
-| Kết thúc dự án | Không đụng GitHub. Server cất dự án vào `project_history`, sẵn sàng mở dự án mới từ repo khác với cùng workflow |
 
 Claude thật chạy nền: bấm chạy hay chốt cổng thì UI trả lời ngay, run hiện "Agent đang chạy…" tới khi xong bước.
 
-Muốn đăng nhập GitHub thật: tạo OAuth App (callback `http://localhost:5173/api/auth/github/callback`), đặt thêm `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` cho server, và viết `members` trong file dự án bằng GitHub login. Chi tiết ở `web/README.md`.
+Muốn đăng nhập GitHub thật: tạo OAuth App (callback `http://localhost:5173/api/auth/github/callback`), đặt thêm `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` cho server, đặt `ADS_PROJECT_FILE` trỏ tới file dự án (repo thật, `members` viết bằng GitHub login). Chi tiết ở `web/README.md`.
 
 ![Đăng nhập GitHub](img/login-github.png)
-![Mở dự án từ một repo](img/project-open.png)
-![Trang Dự án: role và kết thúc dự án](img/project-settings.png)
+![Repo & thành viên: dự án lấy từ file cấu hình, PM sửa role](img/project-settings.png)
 
 Trong dự án: Mai (PM) tải tài liệu và bấm chạy. Các hội đồng tự debate; Mai chỉ chốt H1, Lan chỉ chốt H2 khi hội đồng gọi. Engine tạo issue, task tự chạy. Run chỉ dừng khi một hội đồng cần người chốt, ở H11 (Lead duyệt evidence), ở H9, hoặc ở `budget_limit` nếu chạm trần.
 

@@ -1,6 +1,6 @@
 /**
  * Hợp đồng dữ liệu giữa UI (web/) và backend (server/ FastAPI + LangGraph).
- * Hệ thống chạy một dự án một lúc (một repo); có dự án mới thì kết thúc dự án cũ và dùng lại nguyên workflow.
+ * Hệ thống chạy một dự án (một repo, khai trong file cấu hình của server); dự án mới dùng lại nguyên workflow.
  *
  * Mọi kiểu ở đây khớp với plan "Flow và plan agent (bản chốt)":
  *  - Trạng thái issue lưu bằng label `status: <tên>` trên GitHub.
@@ -320,7 +320,7 @@ export interface ProjectRun {
   budget?: number
 }
 
-/* ---------- Dự án đang chạy (đúng một, gắn với một repo git) ---------- */
+/* ---------- Dự án của hệ thống (chỉ một, gắn với một repo git) ---------- */
 
 export interface ProjectInfo {
   id: string
@@ -331,57 +331,23 @@ export interface ProjectInfo {
   webBase?: string
   defaultBranch: string
   createdAt: string
-  /** Người mở dự án: chỉ người này sửa role và kết thúc dự án. */
+  /** PM chính của dự án */
   createdBy: string
   members: Member[]
   stats?: { total: number; open: number; waiting: number; running: number }
 }
 
-/** Một repo người đăng nhập có quyền, để chọn khi mở dự án. */
-export interface RepoEntry {
-  fullName: string // owner/name
-  sshUrl: string
-  webUrl?: string
-  description?: string
-  defaultBranch: string
-  private: boolean
-  /** Có quyền ghi thì mới mở dự án được (agent push bằng token của người mở). */
-  canWrite: boolean
-  language?: string | null
-  stars?: number
-  updatedAt?: string
-  ownerAvatar?: string
-  fork?: boolean
-  archived?: boolean
-}
-
-export interface NewProjectInput {
-  fullName: string
-  name?: string
-  members: Member[]
-  preview: ProjectConfig['preview']
-}
-
 /**
- * API cấp hệ thống: đọc dự án đang chạy, mở dự án mới từ một repo, sửa role, kết thúc dự án.
- * Chỉ có một dự án một lúc; mở dự án mới = cùng workflow, đổi repo, thành viên và tài liệu.
+ * API cấp hệ thống. Hệ thống chỉ có một dự án, khai trong file cấu hình của server (ADS_PROJECT_FILE):
+ * không có trang tạo hay chọn repo. Dự án mới thì đổi file cấu hình, workflow giữ nguyên.
  */
 export interface SystemApi {
-  /** Dự án đang chạy; undefined khi chưa mở dự án nào. */
-  getProject(): Promise<ProjectInfo | undefined>
-  /** Repo người này có quyền, để chọn khi mở dự án. */
-  listRepos(login: string, refresh?: boolean): Promise<RepoEntry[]>
-  /** Collaborator của repo, để gán role khi mở dự án. */
-  listCollaborators(fullName: string): Promise<string[]>
-  /** Mở dự án. Lỗi nếu đang có dự án chạy. Người mở là PM (createdBy). */
-  openProject(input: NewProjectInput, actor: string): Promise<ProjectInfo>
-  /** Đổi role thành viên. Chỉ người mở dự án được sửa. */
+  getProject(): Promise<ProjectInfo>
+  /** Đổi role thành viên. Chỉ PM của dự án được sửa. */
   updateMembers(members: Member[], actor: string): Promise<ProjectInfo>
-  /** Kết thúc dự án để mở dự án mới. Chỉ người mở dự án. */
-  closeProject(actor: string): Promise<void>
   /** Thành viên dự án (bản demo: để chọn người đăng nhập thử). */
   listPeople(): Promise<Member[]>
-  /** API của dự án đang chạy: issue, run, preview. */
+  /** API trong dự án: issue, run, preview. */
   project(): ProjectApi
   reset?(): void
 }

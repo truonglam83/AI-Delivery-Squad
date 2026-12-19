@@ -3,12 +3,14 @@
 Chạy:  uvicorn server.app:app --port 8080
 Web:   cd web && npm run dev
 
-Hệ thống chạy **một dự án một lúc** (một repo). Mọi endpoint của dự án nằm dưới `/api/project`.
+Hệ thống chạy **một dự án duy nhất**, khai trong file `ADS_PROJECT_FILE` (tên, repo, thành viên).
+Mọi endpoint của dự án nằm dưới `/api/project`. Có dự án mới thì sửa file dự án (hoặc trỏ sang file
+khác) rồi khởi động lại server: cùng workflow, agent, skill.
 
-- Không bật đăng nhập GitHub (local): dự án mẫu lấy từ config/project.demo.yaml, agent giả.
+- Không bật đăng nhập GitHub (local): dự án mẫu config/project.demo.yaml, agent giả.
   Lần đầu khởi động server tự chạy flow dự án (tự duyệt H1, H2) để có sẵn issue.
-- Đăng nhập GitHub (thật): chưa có dự án thì người có quyền ghi chọn một repo để mở dự án.
-  Có dự án mới thì kết thúc dự án cũ rồi mở dự án mới, cùng một workflow.
+- Đăng nhập GitHub (thật): repo và thành viên lấy từ file dự án; agent ghi repo bằng `GITHUB_TOKEN`
+  hoặc token của PM đăng nhập đầu tiên.
 Chưa có: preview, đổi reviewer.
 """
 
@@ -33,8 +35,8 @@ from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 
 from server import mapping
-from server.auth import COOKIE, STATE_COOKIE, AuthConfig, GitHubOAuth, Sessions, repo_entry
-from server.project import ProjectStore, clean_members, is_member, project_from
+from server.auth import COOKIE, STATE_COOKIE, AuthConfig, GitHubOAuth, Sessions
+from server.project import ProjectState, clean_members, engine_project, is_member, members_from_file, slug
 from src.engine.repo import ensure_clone, standard_labels
 from src.engine.core import ROOT, Engine
 from src.registry.export import export_workflow
@@ -44,6 +46,7 @@ load_dotenv(ROOT / ".env", override=False)
 
 PROJECT_ID = "demo"
 # Cấu hình bằng biến môi trường (mặc định: demo với agent giả, tự duyệt H1/H2)
+# File dự án: bản thật đặt ADS_PROJECT_FILE (vd config/project.yaml chép từ project.example.yaml)
 PROJECT_FILE = Path(os.environ.get("ADS_PROJECT_FILE", ROOT / "config" / "project.demo.yaml"))
 RUNNER = os.environ.get("ADS_RUNNER", "fake-happy")            # fake-happy | fake-worker | claude
 AUTO_APPROVE_PROJECT = os.environ.get("ADS_AUTO_APPROVE_PROJECT", "1" if RUNNER.startswith("fake") else "0") == "1"
@@ -59,14 +62,6 @@ DOC_TYPES = {".md", ".txt", ".docx", ".xlsx", ".pdf", ".csv"}
 BACKGROUND = os.environ.get("ADS_BACKGROUND", "1" if RUNNER == "claude" else "0") == "1"
 CURRENT: ContextVar[dict] = ContextVar("ads_user")
 NAMES = {"mai": "Mai (PM)", "ha": "Hà (BA)", "lan": "Lan (Lead)", "an": "An", "chi": "Chi", "binh": "Bình (Tester)"}
-
-
-class NewProjectBody(BaseModel):
-    fullName: str
-    name: str | None = None
-    members: list[dict] = []
-    preview: dict | None = None
-    actor: str | None = None
 
 
 class DocFile(BaseModel):
@@ -332,22 +327,26 @@ def _github_client(repo: str, token: str):
 
 
 def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, oauth: GitHubOAuth | None = None,
-               github_factory=_github_client, clone_fn=ensure_clone, **kw) -> FastAPI:
+               github_factory=_github_client, clone_fn=ensure_clone, project_file: str | Path | None = None,
+               **kw) -> FastAPI:
     db = db or os.environ.get("ADS_DB", ROOT / ".runs" / "server.sqlite")
     data_dir = Path(db).parent if str(db) != ":memory:" else ROOT / ".runs"
     docs_dir = data_dir / "docs"
     auth = auth or AuthConfig.from_env()
     real = auth.mode == "github"
-    # Local: dự án mẫu từ file cấu hình, agent giả chạy sẵn. GitHub: dự án do người dùng mở từ một repo, lưu SQLite.
-    store = ProjectStore(db) if real else None
-    template = yaml.safe_load(PROJECT_FILE.read_text(encoding="utf-8"))
+    # Local: dự án mẫu, agent giả chạy sẵn. GitHub: dự án khai trong file, thành viên đăng nhập bằng GitHub.
+    template = yaml.safe_load(Path(project_file or PROJECT_FILE).read_text(encoding="utf-8"))
+    if real and "/" not in str(template.get("repo") or "") or real and template.get("repo") == "your-org/your-repo":
+        raise SystemExit("Bản thật cần file dự án có repo GitHub thật: đặt ADS_PROJECT_FILE (xem config/project.example.yaml).")
+    REPO = template.get("repo")
+    pstate = ProjectState(db) if real else None
     state: dict = {"project": None if real else Project(db, **kw)}
     state_lock = threading.Lock()
     repo_cache: dict[str, tuple[float, list[dict]]] = {}
     oauth = oauth or GitHubOAuth(auth)
     sessions = Sessions(db)
     app = FastAPI(title="AI Delivery Squad API")
-    app.state.project, app.state.auth, app.state.sessions, app.state.store = state["project"], auth, sessions, store
+    app.state.project, app.state.auth, app.state.sessions, app.state.pstate = state["project"], auth, sessions, pstate
 
     # ---------------- đăng nhập
     @app.middleware("http")
@@ -402,6 +401,8 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
         except Exception:  # noqa: BLE001
             return RedirectResponse(back + "?login_error=exchange", status_code=302)
         sid = sessions.create(user, token)
+        if real:
+            on_login(user, token)
         r = RedirectResponse(back, status_code=302)
         r.delete_cookie(STATE_COOKIE)
         r.set_cookie(COOKIE, sid, max_age=7 * 24 * 3600, httponly=True, samesite="lax", secure=auth.secure_cookie)
@@ -427,146 +428,105 @@ def create_app(db: str | Path | None = None, *, auth: AuthConfig | None = None, 
         repo_cache[u["token"]] = (time.time() + 120, rs)
         return rs
 
-    def can_see(rec: dict) -> bool:
-        """Vào được dự án khi là thành viên, người tạo, hoặc collaborator của repo trên GitHub."""
-        if is_member(rec, CURRENT.get()["login"]):
-            return True
-        return rec["repo"].lower() in {r["full_name"].lower() for r in my_repos()}
+    def members() -> list[dict]:
+        """Thành viên đang dùng: bản PM sửa trên UI, chưa sửa thì theo file dự án."""
+        return pstate.members(REPO) or members_from_file(template)
 
-    def current() -> Project | None:
-        """Dự án đang chạy (None khi bản thật chưa mở dự án nào)."""
-        if not real:
-            return state["project"]
-        rec = store.current()
-        if not rec:
-            return None
-        with state_lock:
-            p = state["project"]
-            if p is None or p.pid != rec["id"]:
-                p = state["project"] = open_project(rec)
-            return p
+    def project_token() -> tuple[str | None, str | None]:
+        if os.environ.get("GITHUB_TOKEN"):
+            return os.environ["GITHUB_TOKEN"], "GITHUB_TOKEN"
+        return pstate.token(REPO)
+
+    def on_login(user: dict, token: str) -> None:
+        """PM đăng nhập lần đầu: giữ token của PM để agent ghi repo, chuẩn bị label và branch develop."""
+        me = next((m for m in members() if m["login"].lower() == user["login"].lower()), None)
+        if not me or "pm" not in me["roles"]:
+            return
+        if not project_token()[0]:
+            pstate.set_token(REPO, token, user["login"])
+            reload_project()
+        tok = project_token()[0]
+        if REAL_GITHUB and not pstate.prepared(REPO):
+            try:
+                info = oauth.repo(tok, REPO)
+                gh = github_factory(REPO, tok)
+                gh.ensure_labels(standard_labels(STATUS_LABELS))
+                gh.create_branch(BASE_BRANCH, info.get("default_branch") or "main")
+                pstate.mark_prepared(REPO)
+            except Exception:  # noqa: BLE001  (chưa chuẩn bị được thì lần đăng nhập sau thử lại)
+                pass
+
+    def can_see() -> bool:
+        """Vào được dự án khi là thành viên, hoặc collaborator của repo trên GitHub (chỉ xem)."""
+        if is_member(members(), CURRENT.get()["login"]):
+            return True
+        return REPO.lower() in {r["full_name"].lower() for r in my_repos()}
 
     def _p() -> Project:
-        p = current()
-        if p is None:
-            raise HTTPException(404, "Chưa có dự án. PM chọn repo để mở dự án.")
-        if real and not can_see(store.current()):
-            raise HTTPException(403, "Bạn không có quyền trên repo của dự án này")
-        return p
+        if not real:
+            return state["project"]
+        if not can_see():
+            raise HTTPException(403, f"Bạn không có quyền trên repo {REPO} của dự án")
+        token, by = project_token()
+        if REAL_GITHUB and not token:
+            raise HTTPException(503, "Chưa có token ghi repo: một PM của dự án cần đăng nhập một lần (hoặc đặt GITHUB_TOKEN)")
+        with state_lock:
+            if state["project"] is None:
+                state["project"] = open_project(token, by)
+            return state["project"]
 
-    def open_project(rec: dict) -> Project:
-        """Dựng engine cho dự án thật. Mỗi dự án một file SQLite riêng, nên mở dự án mới không lẫn dữ liệu cũ."""
+    def open_project(token: str | None, by: str | None) -> Project:
+        """Dựng engine cho dự án thật. Mỗi repo một file SQLite riêng, nên đổi sang dự án mới không lẫn dữ liệu cũ."""
+        pid = slug(REPO)
         gh, clone, gh_env = None, None, None
         if REAL_GITHUB:  # chỉ ghi lên repo thật khi chạy Claude thật, agent giả dùng GitHub giả
-            gh = github_factory(rec["repo"], rec["token"])
-            clone = clone_fn(rec["repo"], rec["token"], data_dir / "repos" / rec["id"])
+            gh = github_factory(REPO, token)
+            clone = clone_fn(REPO, token, data_dir / "repos" / pid)
             # MCP server của agent viết code cần đúng repo và token của dự án
-            gh_env = {"GITHUB_REPO": rec["repo"], "GITHUB_TOKEN": rec["token"]}
-        edb = ":memory:" if str(db) == ":memory:" else data_dir / f"project-{rec['id']}.sqlite"
-        p_docs = docs_dir / rec["id"]
+            gh_env = {"GITHUB_REPO": REPO, "GITHUB_TOKEN": token}
+        edb = ":memory:" if str(db) == ":memory:" else data_dir / f"project-{pid}.sqlite"
+        p_docs = docs_dir / pid
         p_docs.mkdir(parents=True, exist_ok=True)
         eng = Engine(edb, github=gh, default_budget=BUDGET, repo_dir=clone, base_branch=BASE_BRANCH,
                      docs_dir=p_docs, test_command=os.environ.get("ADS_TEST_COMMAND"), github_env=gh_env)
-        return Project(edb, eng, kw.get("runner", RUNNER), False, pid=rec["id"],
-                       project=project_from(rec, template), meta=rec, seed=False)
+        ms = members()
+        creator = next((m["login"] for m in ms if "pm" in m["roles"]), by or "")
+        return Project(edb, eng, kw.get("runner", RUNNER), False, pid=pid, project=engine_project(template, ms),
+                       meta={"members": ms, "createdBy": creator}, seed=False)
 
     def reload_project() -> None:
         with state_lock:
             state["project"] = None
 
-    def owner_only(what: str) -> dict:
-        rec = store.current()
-        if not rec:
-            raise HTTPException(404, "Chưa có dự án")
-        if rec["createdBy"].lower() != CURRENT.get()["login"].lower():
-            raise HTTPException(403, f"Chỉ người mở dự án (@{rec['createdBy']}) được {what}")
-        return rec
-
-    # ---------------- repo để mở dự án
-    @app.get("/api/git/repos")
-    def repos(refresh: int = 0):
-        """Repo người đăng nhập có quyền: chọn một repo để mở dự án."""
-        if real:
-            if refresh:
-                repo_cache.pop(CURRENT.get()["token"], None)
-            return [repo_entry(r) for r in my_repos() if not r.get("archived")]
-        repo = state["project"].project["repo"]
-        return [{"fullName": repo, "sshUrl": f"git@github.com:{repo}.git", "webUrl": f"https://github.com/{repo}",
-                 "defaultBranch": "develop", "private": True, "canWrite": True}]
-
-    @app.get("/api/git/repos/{owner}/{name}/collaborators")
-    def collaborators(owner: str, name: str):
-        if real:
-            return oauth.collaborators(CURRENT.get()["token"], f"{owner}/{name}")
-        return [m["login"] for m in state["project"].members()]
-
-    # ---------------- dự án đang chạy
+    # ---------------- dự án
     @app.get("/api/project")
     def get_project():
-        """Thông tin dự án; `null` khi chưa mở dự án nào (bản thật)."""
-        p = current()
-        return None if p is None else _p().info()
-
-    @app.post("/api/project")
-    def new_project(body: NewProjectBody):
-        """Mở dự án từ một repo. Chỉ một dự án một lúc."""
-        if not real:
-            raise HTTPException(501, "Chế độ local đã có sẵn dự án mẫu")
-        u = CURRENT.get()
-        if store.current():
-            raise HTTPException(409, "Đang có dự án chạy. Kết thúc dự án hiện tại trước khi mở dự án mới.")
-        try:
-            info = oauth.repo(u["token"], body.fullName)
-        except Exception as e:  # noqa: BLE001
-            raise HTTPException(403, f"Bạn không vào được repo {body.fullName} trên GitHub") from e
-        if not (info.get("permissions") or {}).get("push"):
-            raise HTTPException(403, f"Cần quyền ghi repo {body.fullName} để mở dự án")
-        members = clean_members(body.members, u["login"], u["name"])
-        if not any("dev" in m["roles"] for m in members):
-            raise HTTPException(400, "Cần ít nhất một Dev")
-        repo = info.get("full_name") or body.fullName
-        if REAL_GITHUB:  # chuẩn bị repo: label hệ thống, branch develop
-            gh = github_factory(repo, u["token"])
-            gh.ensure_labels(standard_labels(STATUS_LABELS))
-            gh.create_branch(BASE_BRANCH, info.get("default_branch") or "main")
-        try:
-            store.create(name=body.name or repo.split("/")[-1], repo=repo, members=members, created_by=u["login"],
-                         preview=body.preview, default_branch=info.get("default_branch") or "main", token=u["token"])
-        except ValueError as e:
-            raise HTTPException(409, str(e)) from e
-        reload_project()
         return _p().info()
 
     @app.put("/api/project/members")
     def update_members(body: MembersBody):
+        """PM sửa role thành viên (ghi đè danh sách trong file dự án)."""
         if not real:
             raise HTTPException(501, "Chế độ local không sửa role")
-        rec = owner_only("sửa role")
-        store.set_members(clean_members(body.members, rec["createdBy"], CURRENT.get()["name"]))
+        _p()
+        if "pm" not in next((m["roles"] for m in members() if m["login"].lower() == CURRENT.get()["login"].lower()), []):
+            raise HTTPException(403, "Chỉ PM của dự án được sửa role")
+        new = clean_members(body.members)
+        if not any("pm" in m["roles"] for m in new):
+            raise HTTPException(400, "Cần ít nhất một PM")
+        if not any("dev" in m["roles"] for m in new):
+            raise HTTPException(400, "Cần ít nhất một Dev")
+        pstate.set_members(REPO, new)
         reload_project()
         return _p().info()
-
-    @app.delete("/api/project", status_code=204)
-    def close_project():
-        """Kết thúc dự án để mở dự án mới. Issue, branch, PR trên GitHub giữ nguyên; dữ liệu run giữ ở server."""
-        if not real:
-            raise HTTPException(501, "Chế độ local không kết thúc dự án mẫu")
-        owner_only("kết thúc dự án")
-        with state_lock:
-            p = state["project"]
-            if p and p.busy:
-                raise HTTPException(409, "Agent đang chạy, chờ xong rồi mới kết thúc dự án")
-            store.close(CURRENT.get()["login"])
-            state["project"] = None
 
     @app.get("/api/people")
     def people():
         """Thành viên dự án (bản thật luôn có người đang đăng nhập)."""
-        p = current()
         if not real:
-            return p.members()
+            return state["project"].members()
         u = CURRENT.get()
-        out = {m["login"].lower(): dict(m) for m in (p.members() if p else [])}
+        out = {m["login"].lower(): dict(m) for m in members()}
         me = out.setdefault(u["login"].lower(), {"login": u["login"], "name": u["name"], "roles": []})
         me["name"] = u["name"]
         return list(out.values())

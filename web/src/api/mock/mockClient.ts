@@ -6,8 +6,6 @@ import type {
   DebateSpeechView,
   GateDecision,
   Member,
-  NewProjectInput,
-  RepoEntry,
   Issue,
   LogLine,
   NodeState,
@@ -32,7 +30,7 @@ import { PROJECT, TEAM, SEED_ISSUES, SEED_PROJECT_RUNS, type SeedIssue } from '.
  * Task và test tự chạy như mặc định của engine (manual_task_start / manual_test_start = false): không có nút bấm Run.
  * Luật leo thang của mock: task từ 5 point coi là rủi ro cao, hội đồng hướng xử lý gọi Lead chốt (H4) một lần;
  * seed có thể ép một cổng leo thang (DB.forced) để có sẵn việc chờ người.
- * Chỉ có một dự án một lúc (lưu localStorage). Kết thúc dự án thì xoá dữ liệu của nó, mở dự án mới từ repo khác với cùng workflow.
+ * Hệ thống chỉ có một dự án (dự án mẫu Tính thuế TNCN), lưu localStorage.
  */
 
 const VERSION = 'v13'
@@ -1289,46 +1287,31 @@ class MockEngine implements ProjectApi {
   }
 }
 
-/* ---------- Dự án đang chạy + repo để mở dự án mới ---------- */
+/* ---------- Dự án của hệ thống (chỉ một) ---------- */
 
 const SYS_KEY = `ads-system-${VERSION}`
 
 interface SystemState {
-  /** Dự án đang chạy; undefined = chưa có, PM chọn repo để mở. */
-  current?: { info: ProjectInfo; project: ProjectConfig; sample?: boolean }
-}
-
-type SampleRepo = Omit<RepoEntry, 'sshUrl' | 'webUrl'> & { collaborators: string[] }
-
-/** Repo mẫu mà GitHub "trả về" cho người đăng nhập. */
-const SAMPLE_REPOS: SampleRepo[] = [
-  { fullName: 'demo-org/tax-calculator', description: 'Tính thuế TNCN', defaultBranch: 'main', private: true, canWrite: true, collaborators: TEAM.map((m) => m.login) },
-  { fullName: 'demo-org/hr-portal', description: 'Cổng nhân sự', defaultBranch: 'develop', private: true, canWrite: true, collaborators: ['tom', 'giang', 'an', 'chi', 'em'] },
-  { fullName: 'demo-org/warehouse', description: 'Quản lý kho', defaultBranch: 'main', private: true, canWrite: true, collaborators: ['tom', 'giang', 'an', 'binh', 'dung'] },
-  { fullName: 'demo-org/mobile-app', description: 'App di động', defaultBranch: 'main', private: true, canWrite: false, collaborators: ['tom', 'chi', 'em'] },
-]
-
-function toRepo({ collaborators: _c, ...r }: SampleRepo): RepoEntry {
-  return { ...r, sshUrl: `git@github.com:${r.fullName}.git`, webUrl: `https://github.com/${r.fullName}` }
-}
-
-function toInfo(project: ProjectConfig, createdBy: string, at: string): ProjectInfo {
-  return {
-    id: project.id,
-    name: project.name,
-    repo: project.repo,
-    repoUrl: project.repoUrl,
-    host: 'github.com',
-    webBase: project.webBase,
-    defaultBranch: project.defaultBranch,
-    createdAt: at,
-    createdBy,
-    members: project.members,
-  }
+  info: ProjectInfo
+  project: ProjectConfig
 }
 
 function sampleState(): SystemState {
-  return { current: { info: toInfo(PROJECT, 'tom', iso(Date.now() - 15 * 24 * HOUR)), project: PROJECT, sample: true } }
+  return {
+    project: PROJECT,
+    info: {
+      id: PROJECT.id,
+      name: PROJECT.name,
+      repo: PROJECT.repo,
+      repoUrl: PROJECT.repoUrl,
+      host: 'github.com',
+      webBase: PROJECT.webBase,
+      defaultBranch: PROJECT.defaultBranch,
+      createdAt: iso(Date.now() - 15 * 24 * HOUR),
+      createdBy: 'tom',
+      members: PROJECT.members,
+    },
+  }
 }
 
 class MockSystem implements SystemApi {
@@ -1346,93 +1329,39 @@ class MockSystem implements SystemApi {
   }
 
   private engine() {
-    const c = this.st.current
-    if (!c) throw new Error('Chưa có dự án')
-    if (!this.eng) this.eng = new MockEngine(c.project, c.sample ? SEED_ISSUES : [], c.sample ? SEED_PROJECT_RUNS : [])
+    if (!this.eng) this.eng = new MockEngine(this.st.project, SEED_ISSUES, SEED_PROJECT_RUNS)
     return this.eng
   }
 
-  private dropEngine() {
-    this.eng?.dispose()
-    this.eng = undefined
-  }
-
   async getProject() {
-    const c = this.st.current
-    return c && { ...c.info, stats: this.engine().stats() }
-  }
-  async listRepos(login: string) {
-    await new Promise((r) => setTimeout(r, 300))
-    return SAMPLE_REPOS.filter((r) => r.collaborators.includes(login)).map(toRepo)
-  }
-  async listCollaborators(fullName: string) {
-    return SAMPLE_REPOS.find((r) => r.fullName === fullName)?.collaborators ?? []
-  }
-  private checkMembers(members: Member[], collaborators: string[]) {
-    if (!members.some((m) => m.roles.includes('dev'))) throw new Error('Cần ít nhất một Dev')
-    if (!members.some((m) => m.roles.includes('pm'))) throw new Error('Cần ít nhất một PM')
-    const bad = members.find((m) => !collaborators.includes(m.login))
-    if (bad) throw new Error(`${bad.login} không có quyền trên repo`)
-  }
-  async openProject(input: NewProjectInput, actor: string) {
-    if (this.st.current) throw new Error('Đang có dự án chạy. Kết thúc dự án hiện tại trước khi mở dự án mới.')
-    const repo = SAMPLE_REPOS.find((r) => r.fullName === input.fullName)
-    if (!repo || !repo.collaborators.includes(actor)) throw new Error('Bạn không vào được repo này')
-    if (!repo.canWrite) throw new Error('Cần quyền ghi repo để mở dự án')
-    this.checkMembers(input.members, repo.collaborators)
-    const r = toRepo(repo)
-    const project: ProjectConfig = {
-      id: `${slug(repo.fullName.split('/')[1]) || 'du-an'}-${Date.now().toString(36)}`,
-      name: input.name?.trim() || repo.description || repo.fullName,
-      repo: r.fullName,
-      repoUrl: r.sshUrl,
-      webBase: r.webUrl,
-      defaultBranch: r.defaultBranch,
-      loopLimit: 3,
-      preview: input.preview,
-      members: input.members,
-    }
-    this.dropEngine()
-    this.st.current = { info: toInfo(project, actor, iso(Date.now())), project }
-    this.save()
-    return (await this.getProject())!
+    return { ...this.st.info, stats: this.engine().stats() }
   }
   async updateMembers(members: Member[], actor: string) {
-    const c = this.st.current
-    if (!c) throw new Error('Chưa có dự án')
-    if (c.info.createdBy !== actor) throw new Error('Chỉ người mở dự án mới được sửa role')
+    if (!this.st.info.members.find((m) => m.login === actor)?.roles.includes('pm')) throw new Error('Chỉ PM của dự án được sửa role')
     const kept = members.filter((m) => m.roles.length > 0)
-    this.checkMembers(kept, SAMPLE_REPOS.find((r) => r.fullName === c.project.repo)?.collaborators ?? kept.map((m) => m.login))
-    c.project.members = kept
-    c.info.members = kept
-    this.dropEngine()
+    if (!kept.some((m) => m.roles.includes('dev'))) throw new Error('Cần ít nhất một Dev')
+    if (!kept.some((m) => m.roles.includes('pm'))) throw new Error('Cần ít nhất một PM')
+    this.st.project = { ...this.st.project, members: kept }
+    this.st.info = { ...this.st.info, members: kept }
+    this.eng?.dispose()
+    this.eng = undefined
     this.save()
-    return (await this.getProject())!
-  }
-  async closeProject(actor: string) {
-    const c = this.st.current
-    if (!c) return
-    if (c.info.createdBy !== actor) throw new Error('Chỉ người mở dự án mới được kết thúc dự án')
-    this.dropEngine()
-    store.del(`ads-project-${VERSION}-${c.project.id}`)
-    this.st.current = undefined
-    this.save()
+    return this.getProject()
   }
   async listPeople() {
     const all = new Map<string, Member>()
     for (const m of TEAM) all.set(m.login, m)
-    for (const m of this.st.current?.info.members ?? []) all.set(m.login, m)
+    for (const m of this.st.info.members) all.set(m.login, m)
     return [...all.values()]
   }
   project(): ProjectApi {
     return this.engine()
   }
   reset() {
-    const c = this.st.current
-    this.dropEngine()
-    if (c) store.del(`ads-project-${VERSION}-${c.project.id}`)
-    this.st = sampleState()
+    this.eng?.dispose()
+    this.eng = undefined
     store.del(`ads-project-${VERSION}-${PROJECT.id}`)
+    this.st = sampleState()
     this.save()
   }
 }

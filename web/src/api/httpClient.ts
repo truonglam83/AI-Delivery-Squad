@@ -1,4 +1,4 @@
-import type { EngineWorkflowExport, GateDecision, PreviewSession, ProjectApi, ProjectInfo, RunEvent, SystemApi } from './types'
+import type { EngineWorkflowExport, GateDecision, PreviewSession, ProjectApi, RunEvent, SystemApi } from './types'
 import { fromEngineExport } from './workflow'
 
 /**
@@ -61,12 +61,8 @@ function projectApi(): ProjectApi {
 export const createHttpApi = (): SystemApi => {
   const api = projectApi()
   return {
-    getProject: async () => (await req<ProjectInfo | null>('/project')) ?? undefined,
-    listRepos: (_login, refresh) => req(`/git/repos${refresh ? '?refresh=1' : ''}`),
-    listCollaborators: (fullName) => req(`/git/repos/${fullName.split('/').map(encodeURIComponent).join('/')}/collaborators`),
-    openProject: (input, actor) => req('/project', { method: 'POST', body: JSON.stringify({ ...input, actor }) }),
+    getProject: () => req('/project'),
     updateMembers: (members, actor) => req('/project/members', { method: 'PUT', body: JSON.stringify({ members, actor }) }),
-    closeProject: () => req('/project', { method: 'DELETE' }),
     listPeople: () => req('/people'),
     project: () => api,
   }

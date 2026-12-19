@@ -97,7 +97,7 @@ def test_clone_with_token_and_task_branch_pushed(origin, tmp_path):
     assert (p2 / "a.py").exists()
 
 
-# ---------------------------------------------------------------- server: mở dự án và chạy flow dự án trên repo thật (GitHub giả)
+# ---------------------------------------------------------------- server: dự án khai trong file, PM đăng nhập, chạy flow dự án trên repo thật (GitHub giả)
 class FakeOAuth:
     def __call__(self, method, url, headers, body):
         if url.endswith("/login/oauth/access_token"):
@@ -107,32 +107,35 @@ class FakeOAuth:
             return {"login": "tom", "name": "Tom", "avatar_url": ""}
         if path == "/user/repos":
             return [{"full_name": "o/r", "default_branch": "main", "permissions": {"push": True}, "owner": {}}]
-        if path.endswith("/collaborators"):
-            return [{"login": "tom"}, {"login": "an"}]
         return {"full_name": "o/r", "default_branch": "main", "permissions": {"push": True}}
 
 
 def test_real_project_prepares_repo_and_runs_project(monkeypatch, tmp_path):
     monkeypatch.setattr(srv, "REAL_GITHUB", True)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    pf = tmp_path / "project.yaml"
+    pf.write_text(yaml.safe_dump({**yaml.safe_load(srv.PROJECT_FILE.read_text(encoding="utf-8")), "name": "R", "repo": "o/r",
+                                  "members": [{"login": "tom", "role": "pm"}, {"login": "tom", "role": "lead"},
+                                              {"login": "an", "role": "dev"}, {"login": "an", "role": "tester"}]}),
+                  encoding="utf-8")
     ghs, clones = {}, []
     cfg = AuthConfig("github", "cid", "sec", "http://web.test")
     app = srv.create_app(str(tmp_path / "server.sqlite"), auth=cfg, oauth=GitHubOAuth(cfg, FakeOAuth()),
                          github_factory=lambda repo, token: ghs.setdefault(repo, FakeGitHub(repo)),
                          clone_fn=lambda repo, token, dest: clones.append((repo, token, dest)) or dest,
-                         runner="fake-worker")  # LLM giả, worker GitHub thật chạy trên GitHub giả
+                         project_file=pf, runner="fake-worker")  # LLM giả, worker GitHub thật chạy trên GitHub giả
     c = TestClient(app, base_url="http://web.test")
     q = urllib.parse.parse_qs(urllib.parse.urlparse(c.get("/api/auth/github/login", follow_redirects=False).headers["location"]).query)
     c.get(f"/api/auth/github/callback?code=x&state={q['state'][0]}", follow_redirects=False)
 
-    w = c.post("/api/project", json={"fullName": "o/r", "members": [
-        {"login": "tom", "roles": ["pm", "lead"]}, {"login": "an", "roles": ["dev", "tester"]}]}).json()
+    # PM đăng nhập: server giữ token của PM và chuẩn bị repo
     gh = ghs["o/r"]
     assert ("create_branch", "develop", "main") in gh.calls
     made = next(x[1] for x in gh.calls if x[0] == "ensure_labels")
     assert "status: Todo" in made and "type: bug" in made
-    assert clones and clones[0][:2] == ("o/r", "tok-tom")
 
-    assert w["repo"] == "o/r"
+    assert c.get("/api/project").json()["repo"] == "o/r"
+    assert clones and clones[0][:2] == ("o/r", "tok-tom")
     W = "/api/project"
     docs = sorted(p for p in (ROOT / "samples").iterdir() if p.is_file())
     files = [{"name": p.name, "contentBase64": base64.b64encode(p.read_bytes()).decode()} for p in docs]

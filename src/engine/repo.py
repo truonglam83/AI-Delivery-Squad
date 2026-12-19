@@ -31,7 +31,7 @@ def ensure_clone(repo: str, token: str, dest: Path | str, *, host: str = "https:
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
         git("-c", f"{header}={_auth_header(token)}", "clone", url, str(dest))
-    git("-C", str(dest), "config", header, _auth_header(token))  # token mới nhất của người mở dự án
+    git("-C", str(dest), "config", header, _auth_header(token))  # token ghi repo của dự án
     git("-C", str(dest), "config", "user.name", AUTHOR[0])
     git("-C", str(dest), "config", "user.email", AUTHOR[1])
     git("-C", str(dest), "fetch", "--prune", "origin")

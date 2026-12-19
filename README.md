@@ -6,7 +6,7 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 
 > **Flow tự động (14/12/2026):** người bấm chạy một lần, **hội đồng agent tự debate** để chốt yêu cầu, kế hoạch, hướng xử lý, code và kết quả test; người chỉ được gọi khi debate không tự chốt được. Cuối mỗi task, evidence (ảnh, JSON, file test case, link MR) được đẩy lên git và **Lead review rồi approve thì task mới Done**: đầu ra cuối luôn là người. Xem mục 2 và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md).
 
-> **Một dự án một lúc (19/12/2026):** hệ thống chỉ chạy một dự án, gắn với một repo. Có dự án mới thì kết thúc dự án cũ và mở dự án mới từ repo khác: cùng workflow, cùng agent và skill.
+> **Một dự án (19/12/2026):** hệ thống chỉ chạy một dự án, gắn với một repo, khai trong file cấu hình (`ADS_PROJECT_FILE`). Không có trang tạo hay chọn repo/workspace. Dự án mới thì đổi file cấu hình: cùng workflow, cùng agent và skill.
 
 **Đọc tiếp:**
 - [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md): flow tự động bằng hội đồng debate, luật khi nào gọi người, gói bằng chứng.
@@ -22,7 +22,7 @@ Bản chốt flow và agent (có sơ đồ): [AI Delivery Squad: Bản chốt fl
 
 ## Chạy
 
-Có hai cách chạy. **Demo** để xem giao diện và flow, không cần token, không tốn tiền. **Thật** thì đăng nhập GitHub, chọn repo để mở dự án, agent Claude làm việc và ghi issue, branch, PR lên repo.
+Có hai cách chạy. **Demo** để xem giao diện và flow, không cần token, không tốn tiền. **Thật** thì khai repo và thành viên trong file dự án, đăng nhập GitHub, agent Claude làm việc và ghi issue, branch, PR lên repo.
 
 Cài một lần:
 
@@ -80,6 +80,7 @@ GITHUB_CLIENT_SECRET="..."
 ADS_PUBLIC_URL="http://localhost:5173"
 ADS_RUNNER="claude"
 ADS_BUDGET_USD="15"        # trần chi phí mỗi run
+ADS_PROJECT_FILE="config/project.yaml"   # chép từ project.example.yaml: tên, repo, thành viên
 ```
 
 4. Kiểm tra trước, không tốn token: `python -m src.engine preflight`. Ước tính chi phí: `python -m src.engine estimate --docs <tài liệu...>`.
@@ -94,18 +95,20 @@ cd web && npm run dev                # terminal 2, mở http://localhost:5173
 **B3. Dùng:**
 
 1. Mở web → **Đăng nhập bằng GitHub**.
-2. Chưa có dự án thì web hiện trang **Mở dự án**: chọn repo bạn có quyền ghi, đặt tên, gán role (PM, BA, Lead, Dev, Tester) cho collaborator, bấm **Mở dự án**. Bạn thành PM và là người duy nhất sửa role, kết thúc dự án. Server tạo label hệ thống, branch `develop` nếu chưa có, và clone repo bằng token của bạn.
-3. Người khác là collaborator của repo đăng nhập GitHub của họ là vào thẳng dự án.
+2. Dự án lấy từ file `ADS_PROJECT_FILE` (repo, thành viên và role theo GitHub login). PM đăng nhập lần đầu thì server giữ token của PM để agent ghi repo (hoặc đặt sẵn `GITHUB_TOKEN`), tạo label hệ thống, branch `develop` nếu chưa có, và clone repo. PM sửa role ở trang **Repo & thành viên**.
+3. Người khác là thành viên hoặc collaborator của repo đăng nhập GitHub của họ là vào thẳng dự án.
 4. PM vào **My Tasks** → **Tài liệu và yêu cầu** → chọn file → **Chạy flow dự án**. Hội đồng agent debate yêu cầu → Tech Lead thiết kế, chia task → hội đồng debate kế hoạch → issue được tạo trên GitHub, giao dev. PM chỉ chốt H1, Lead chỉ chốt H2 khi hội đồng gọi.
 5. Task tự chạy: branch `task/TASK-xxx` được tạo và push, agent đề xuất hướng xử lý, hội đồng debate, viết test, code, mở PR vào `develop`, hội đồng code review, chờ CI xanh rồi merge, QA Runner chạy test, hội đồng kết quả test, evidence đẩy lên git, Lead duyệt, đóng issue. Có bug thì tạo issue bug và mở **MR mới** cho bug. Người chỉ có việc khi task gắn label `need: confirm`: họ được **mention trên GitHub** và thấy việc ở **My Tasks** (Lead thêm trang **Duyệt evidence**).
 
 Mỗi bước gọi agent hiện vòng xoay, agent chạy nền nên đóng trang cũng không sao.
 
-**Dự án mới:** hệ thống chạy **một dự án một lúc**. Xong dự án (hoặc cần chuyển), người mở dự án vào trang **Dự án** → **Kết thúc dự án**, rồi chọn repo mới. Dự án mới dùng nguyên workflow, agent, skill và luật `autonomy`; issue, branch, PR của dự án cũ trên GitHub giữ nguyên. Thao tác git chi tiết ở mục 6d của [docs/ENGINE.md](docs/ENGINE.md).
+**Dự án mới:** hệ thống chỉ chạy **một dự án**. Có dự án mới thì chép `config/project.example.yaml` thành file mới (tên, repo, thành viên), trỏ `ADS_PROJECT_FILE` sang đó rồi khởi động lại server. Dự án mới dùng nguyên workflow, agent, skill và luật `autonomy`; dữ liệu run mỗi repo nằm ở file riêng nên không lẫn với dự án cũ.
 
 | Biến | Demo | Thật |
 |---|---|---|
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | trống | bắt buộc |
+| `ADS_PROJECT_FILE` | trống (dùng `config/project.demo.yaml`) | bắt buộc: file dự án có repo và thành viên thật |
+| `GITHUB_TOKEN` | trống | không bắt buộc: trống thì dùng token của PM đăng nhập đầu tiên |
 | `ADS_RUNNER` | `fake-happy` | `claude` |
 | `ADS_BUDGET_USD` | trống | bắt buộc |
 | `ADS_TEST_COMMAND` | trống | lệnh chạy test của repo dự án (vd `pytest -q`, `npm test`) để agent viết code tự chạy test |
@@ -318,7 +321,7 @@ AI-Delivery-Squad/
 │   └── utils/         # rules_loader
 ├── docs/              # DECISIONS, AGENTS_AND_SKILLS, ENGINE, SKILL_SYSTEM, project-api
 ├── samples/           # tài liệu mẫu docx, xlsx
-├── server/            # FastAPI: đăng nhập GitHub, dự án đang chạy (một dự án một lúc), gọi engine
+├── server/            # FastAPI: đăng nhập GitHub, dự án duy nhất (khai trong file cấu hình), gọi engine
 ├── web/               # UI theo role (bản thật gọi server, bản demo dùng mock)
 └── tests/
 ```
@@ -342,13 +345,13 @@ Xem `.env.example` và mục **Chạy** ở đầu README. Biến cho server và
 - [x] **Engine bước 1**: LangGraph chạy workflow YAML với agent giả, dừng ở cổng, duyệt bằng lệnh. Thử: `python -m src.engine demo`. Xem [docs/ENGINE.md](docs/ENGINE.md).
 - [x] **Server nối UI với engine** (agent giả): `uvicorn server.app:app --port 8080` và `npm run dev`. Xem mục 6c của [docs/ENGINE.md](docs/ENGINE.md).
 - [x] Chuẩn bị chạy thật: runner Claude, trần chi phí, lệnh `estimate` và `preflight`, GitHub thật, Agent SDK + MCP cho agent viết code, duyệt H1, H2 trên UI. Xem mục 6d của [docs/ENGINE.md](docs/ENGINE.md).
-- [x] Đăng nhập GitHub, dự án thật (mở dự án từ repo, role, collaborator vào chung), thao tác git (label, branch, issue, PR, merge, bug), PM tải tài liệu chạy flow dự án, loading khi chờ agent.
+- [x] Đăng nhập GitHub, dự án thật (repo và role trong file dự án, collaborator vào chung), thao tác git (label, branch, issue, PR, merge, bug), PM tải tài liệu chạy flow dự án, loading khi chờ agent.
 - [ ] Chạy thật lần đầu trên repo thử.
 - [x] UI theo role chạy trên mock API (xem mục 8).
-- [x] **Thu gọn về một dự án một lúc** (19/12/2026): bỏ nhiều workspace, nhiều repo; có dự án mới thì kết thúc dự án cũ và dùng nguyên workflow. Xem [docs/DECISIONS.md](docs/DECISIONS.md) mục 9.
+- [x] **Thu gọn về một dự án** (19/12/2026): bỏ nhiều workspace, nhiều repo và trang tạo/chọn repo; dự án mới thì đổi file cấu hình, dùng nguyên workflow. Xem [docs/DECISIONS.md](docs/DECISIONS.md) mục 9.
 
 ---
 
 ## 8. UI theo role
 
-Thư mục [`web/`](web/README.md) chứa UI của dự án đang chạy: My Tasks theo role, danh sách Task & Bug, Task Detail với sơ đồ workflow đang chạy tới agent nào, PM Overview, Duyệt evidence và trang Dự án (repo, role, kết thúc dự án). Chạy `cd web && npm install && npm run dev` (bản thật) hoặc `npm run dev:demo` (bản demo). Hợp đồng với backend ở [`docs/project-api.md`](docs/project-api.md).
+Thư mục [`web/`](web/README.md) chứa UI của dự án đang chạy: My Tasks theo role, danh sách Task & Bug, Task Detail với sơ đồ workflow đang chạy tới agent nào, PM Overview, Duyệt evidence và Repo & thành viên. Chạy `cd web && npm install && npm run dev` (bản thật) hoặc `npm run dev:demo` (bản demo). Hợp đồng với backend ở [`docs/project-api.md`](docs/project-api.md).

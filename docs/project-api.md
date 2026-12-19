@@ -1,6 +1,6 @@
 # Project API (hợp đồng giữa `web/` và `server/`)
 
-**Một dự án một lúc.** Hệ thống chỉ chạy một dự án (một repo GitHub) tại một thời điểm. Có dự án mới thì người mở dự án cũ bấm **Kết thúc dự án**, rồi chọn repo mới: agent chạy lại **nguyên workflow** (`workflows/project.yaml`, `workflows/task.yaml`, cùng agent, skill, luật `autonomy` trong `config/project.example.yaml`), chỉ khác repo, thành viên và tài liệu.
+**Một dự án.** Hệ thống chỉ chạy một dự án (một repo GitHub), khai trong file cấu hình của server `ADS_PROJECT_FILE` (tên, repo, thành viên theo GitHub login). Không có trang hay endpoint tạo, chọn repo/workspace. Dự án mới thì sửa file dự án (hoặc trỏ sang file khác) rồi khởi động lại server: agent chạy **nguyên workflow** (`workflows/project.yaml`, `workflows/task.yaml`, cùng agent, skill, luật `autonomy`).
 
 Nguyên tắc: **agent và sub-agent làm việc chính**, các hội đồng agent tự debate và tự chốt. Người bấm chạy flow dự án, chốt ở cổng khi hội đồng gọi, và verify gói bằng chứng. UI vì vậy xoay quanh "việc hội đồng cần bạn chốt" (kèm lý do) và "agent đang làm tới đâu".
 
@@ -24,23 +24,19 @@ UI (`web/`) nói chuyện với backend qua `SystemApi` và `ProjectApi` trong
 
 Chế độ `github`: mọi `/api/*` khác cần phiên (401 nếu không), và `actor` trong body bị bỏ qua, server dùng người đang đăng nhập. Token GitHub chỉ nằm ở server.
 
-## Mở, sửa, kết thúc dự án
+## Dự án và thành viên
 
-Người mở dự án cần **quyền ghi repo**, trở thành người tạo (`createdBy`, luôn có role PM) và là người duy nhất sửa role, kết thúc dự án. Dự án cần ít nhất một Dev. Người vào được dự án: thành viên, người tạo, hoặc collaborator của repo trên GitHub (role trống thì chỉ xem). Agent ghi lên repo bằng token của người mở dự án.
+Người vào được dự án: thành viên trong file dự án (hoặc bản PM đã sửa), hoặc collaborator của repo trên GitHub (role trống thì chỉ xem). Agent ghi repo bằng `GITHUB_TOKEN` nếu có, không thì bằng token của PM đăng nhập đầu tiên; lần đó server cũng tạo label hệ thống và branch `develop`.
 
 | Method | Path | Body / Trả về | Ghi chú |
 |---|---|---|---|
-| GET | `/api/project` | `ProjectInfo` (kèm `stats`, `preview`, `loopLimit`) hoặc `null` | `null` = chưa có dự án, UI hiện trang **Mở dự án**. 403 nếu không có quyền trên repo của dự án |
-| GET | `/api/git/repos?refresh=1` | `RepoEntry[]` (`canWrite`) | Repo người đăng nhập có quyền, để chọn khi mở dự án. Nhớ 2 phút, `refresh=1` đọc lại |
-| GET | `/api/git/repos/:owner/:name/collaborators` | `string[]` | Collaborator của repo đã chọn, để gán role |
-| POST | `/api/project` | `NewProjectInput & {actor}` → `ProjectInfo` | 409 nếu đang có dự án. Server tạo label hệ thống và branch `develop` trên repo (khi chạy thật) |
-| PUT | `/api/project/members` | `{members: Member[], actor}` → `ProjectInfo` | Chỉ `createdBy`. Người không còn role nào ra khỏi team |
-| DELETE | `/api/project` | 204 | Chỉ `createdBy`. 409 khi agent đang chạy. Issue, branch, PR trên GitHub giữ nguyên; dự án chuyển vào `project_history`, dữ liệu run giữ ở `.runs/project-<id>.sqlite` |
+| GET | `/api/project` | `ProjectInfo` (kèm `stats`, `preview`, `loopLimit`) | 403 nếu không có quyền trên repo; 503 khi chạy thật mà chưa có token (chờ PM đăng nhập) |
+| PUT | `/api/project/members` | `{members: Member[], actor}` → `ProjectInfo` | Chỉ PM. Cần ít nhất một PM và một Dev. Lưu ở server, ghi đè danh sách trong file |
 | GET | `/api/people` | `Member[]` | Thành viên dự án (bản thật luôn có người đang đăng nhập) |
 
-Chế độ local (chưa bật đăng nhập GitHub, `./run.sh local`): dự án mẫu lấy từ `config/project.demo.yaml`, không mở hay kết thúc dự án được (501).
+Chế độ local (chưa bật đăng nhập GitHub, `./run.sh local`): dự án mẫu `config/project.demo.yaml`, không sửa role (501).
 
-Mỗi lần mở dự án có `id` mới (kể cả mở lại cùng repo, thêm hậu tố `-2`, `-3`), nên dữ liệu run của dự án mới không lẫn dự án cũ.
+Dữ liệu run của mỗi repo nằm ở `.runs/project-<repo>.sqlite`, nên đổi sang dự án mới không lẫn dữ liệu cũ.
 
 ## Trong dự án
 

@@ -1,12 +1,12 @@
-"""Dự án đang chạy (bản thật): hệ thống chỉ chạy **một dự án một lúc**, gắn với một repo GitHub.
+"""Dự án của hệ thống (bản thật): **một dự án duy nhất**, khai trong file cấu hình (`ADS_PROJECT_FILE`).
 
-Chỉ dùng khi đăng nhập GitHub (ADS_AUTH=github). Người mở dự án phải có quyền ghi repo và
-trở thành người tạo (chỉ người tạo sửa role, kết thúc dự án). Token GitHub của người mở được
-giữ ở server để agent ghi lên repo khi chạy thật.
+File dự án ghi tên, repo GitHub và thành viên (GitHub login + role). Có dự án mới thì sửa file đó
+(hoặc trỏ `ADS_PROJECT_FILE` sang file khác) rồi khởi động lại server: cùng một workflow, agent, skill,
+chỉ đổi repo, thành viên và tài liệu. Dữ liệu run của mỗi repo nằm ở file SQLite riêng nên không lẫn.
 
-Có dự án mới thì kết thúc dự án cũ rồi mở dự án mới: cùng một workflow, cùng agent và skill,
-chỉ đổi repo, thành viên và tài liệu. Dự án đã kết thúc được giữ trong bảng `project_history`
-(dữ liệu run của nó vẫn nằm ở file `project-<id>.sqlite`).
+Server chỉ lưu thêm ở SQLite những thứ đổi trên UI hoặc lúc đăng nhập:
+- role thành viên PM sửa ở trang Repo & thành viên (ghi đè danh sách trong file),
+- token GitHub để agent ghi repo: `GITHUB_TOKEN` nếu có, không thì token của PM đăng nhập đầu tiên.
 """
 
 from __future__ import annotations
@@ -20,8 +20,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROLES = ("pm", "ba", "lead", "dev", "tester")
-_COLS = "id text primary key, name text, repo text, members text, created_by text, created_at text," \
-        " preview text, default_branch text, token text"
 
 
 def _now() -> str:
@@ -30,11 +28,24 @@ def _now() -> str:
 
 def slug(text: str) -> str:
     text = unicodedata.normalize("NFKD", text.replace("đ", "d").replace("Đ", "D")).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "du-an"
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60] or "du-an"
 
 
-def clean_members(members: list[dict], creator: str, creator_name: str) -> list[dict]:
-    """Bỏ người không có role, bỏ role lạ, gộp login trùng; người tạo luôn có role PM."""
+def members_from_file(project: dict) -> list[dict]:
+    """`members: [{login, role}]` của file dự án → `[{login, name, roles}]` (gộp role theo login)."""
+    out: dict[str, dict] = {}
+    for m in project.get("members") or []:
+        login = str(m.get("login") or "").strip()
+        if not login:
+            continue
+        cur = out.setdefault(login.lower(), {"login": login, "name": m.get("name") or login, "roles": []})
+        if m.get("role") in ROLES and m["role"] not in cur["roles"]:
+            cur["roles"].append(m["role"])
+    return list(out.values())
+
+
+def clean_members(members: list[dict]) -> list[dict]:
+    """Bỏ người không có role, bỏ role lạ, gộp login trùng."""
     out: dict[str, dict] = {}
     for m in members:
         login = (m.get("login") or "").strip()
@@ -43,79 +54,58 @@ def clean_members(members: list[dict], creator: str, creator_name: str) -> list[
             continue
         cur = out.setdefault(login.lower(), {"login": login, "name": m.get("name") or login, "roles": []})
         cur["roles"] += [r for r in roles if r not in cur["roles"]]
-    me = out.setdefault(creator.lower(), {"login": creator, "name": creator_name or creator, "roles": []})
-    if "pm" not in me["roles"]:
-        me["roles"].insert(0, "pm")
     return list(out.values())
 
 
-class ProjectStore:
-    """Giữ đúng một dự án đang chạy (bảng `project` có tối đa một dòng)."""
+class ProjectState:
+    """Phần thay đổi lúc chạy của dự án, theo repo: role sửa trên UI, token, đã chuẩn bị repo chưa."""
 
     def __init__(self, db: str | Path):
         self.db = str(db)
         self._mem = sqlite3.connect(":memory:", check_same_thread=False) if self.db == ":memory:" else None
         self.lock = threading.Lock()
         with self._c() as c:
-            c.execute(f"create table if not exists project ({_COLS})")
-            c.execute(f"create table if not exists project_history ({_COLS}, closed_at text, closed_by text)")
+            c.execute("create table if not exists project_state (repo text primary key, members text,"
+                      " token text, token_by text, prepared_at text)")
 
     def _c(self) -> sqlite3.Connection:
         return self._mem or sqlite3.connect(self.db)
 
-    @staticmethod
-    def _row(r) -> dict:
-        return {"id": r[0], "name": r[1], "repo": r[2], "members": json.loads(r[3]), "createdBy": r[4],
-                "createdAt": r[5], "preview": json.loads(r[6] or "null"), "defaultBranch": r[7], "token": r[8]}
-
-    def current(self) -> dict | None:
+    def _get(self, repo: str, col: str):
         with self._c() as c:
-            r = c.execute("select * from project limit 1").fetchone()
-        return self._row(r) if r else None
+            r = c.execute(f"select {col} from project_state where lower(repo)=lower(?)", (repo,)).fetchone()
+        return r[0] if r else None
 
-    def create(self, *, name: str, repo: str, members: list[dict], created_by: str, preview: dict | None,
-               default_branch: str, token: str) -> dict:
+    def _set(self, repo: str, **vals) -> None:
         with self.lock, self._c() as c:
-            if c.execute("select 1 from project").fetchone():
-                raise ValueError("Đang có dự án chạy. Kết thúc dự án hiện tại trước khi mở dự án mới.")
-            # id mới cho mỗi lần mở dự án, kể cả mở lại cùng repo, để dữ liệu run không lẫn với dự án cũ
-            base = slug(name or repo.split("/")[-1])
-            pid, k = base, 1
-            while c.execute("select 1 from project_history where id=?", (pid,)).fetchone():
-                k += 1
-                pid = f"{base}-{k}"
-            c.execute("insert into project values (?,?,?,?,?,?,?,?,?)",
-                      (pid, name, repo, json.dumps(members, ensure_ascii=False), created_by, _now(),
-                       json.dumps(preview), default_branch, token))
-        return self.current()
+            c.execute("insert or ignore into project_state (repo) values (?)", (repo,))
+            for k, v in vals.items():
+                c.execute(f"update project_state set {k}=? where lower(repo)=lower(?)", (v, repo))
 
-    def set_members(self, members: list[dict]) -> None:
-        with self._c() as c:
-            c.execute("update project set members=?", (json.dumps(members, ensure_ascii=False),))
+    def members(self, repo: str) -> list[dict] | None:
+        raw = self._get(repo, "members")
+        return json.loads(raw) if raw else None
 
-    def close(self, by: str) -> None:
-        """Kết thúc dự án: chuyển sang lịch sử (bỏ token), để mở dự án mới."""
-        with self.lock, self._c() as c:
-            r = c.execute("select * from project limit 1").fetchone()
-            if not r:
-                return
-            c.execute("insert or replace into project_history values (?,?,?,?,?,?,?,?,?,?,?)",
-                      (*r[:8], "", _now(), by))
-            c.execute("delete from project")
+    def set_members(self, repo: str, members: list[dict]) -> None:
+        self._set(repo, members=json.dumps(members, ensure_ascii=False))
 
-    def history(self) -> list[dict]:
-        with self._c() as c:
-            rows = c.execute("select * from project_history order by closed_at").fetchall()
-        return [{**self._row(r[:9]), "closedAt": r[9], "closedBy": r[10]} for r in rows]
+    def token(self, repo: str) -> tuple[str | None, str | None]:
+        return self._get(repo, "token"), self._get(repo, "token_by")
+
+    def set_token(self, repo: str, token: str, by: str) -> None:
+        self._set(repo, token=token, token_by=by)
+
+    def prepared(self, repo: str) -> bool:
+        return bool(self._get(repo, "prepared_at"))
+
+    def mark_prepared(self, repo: str) -> None:
+        self._set(repo, prepared_at=_now())
 
 
-def is_member(rec: dict, login: str) -> bool:
-    login = login.lower()
-    return rec["createdBy"].lower() == login or any(m["login"].lower() == login for m in rec["members"])
+def is_member(members: list[dict], login: str) -> bool:
+    return any(m["login"].lower() == login.lower() for m in members)
 
 
-def project_from(rec: dict, template: dict) -> dict:
-    """Cấu hình dự án cho engine (các giới hạn vòng, luật autonomy lấy theo file mẫu: mọi dự án dùng chung workflow)."""
-    keep = {k: v for k, v in template.items() if k not in ("name", "repo", "members")}
-    return {"name": rec["name"], "repo": rec["repo"], **keep,
-            "members": [{"login": m["login"], "role": r} for m in rec["members"] for r in m["roles"]]}
+def engine_project(template: dict, members: list[dict]) -> dict:
+    """Cấu hình dự án cho engine: file dự án, thành viên lấy theo bản đang dùng (có thể đã sửa trên UI)."""
+    return {**template, "members": [{"login": m["login"], "role": r} for m in members for r in m["roles"]]}

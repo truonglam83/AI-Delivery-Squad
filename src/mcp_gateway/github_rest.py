@@ -45,7 +45,7 @@ class GitHubRestClient:
     def assign(self, number: int, logins: list[str]) -> None:
         self._r("POST", f"/issues/{number}/assignees", {"assignees": logins})
 
-    # ---- chuẩn bị repo khi mở dự án / bắt đầu task
+    # ---- chuẩn bị repo (PM đăng nhập lần đầu) / bắt đầu task
     def ensure_labels(self, labels: dict[str, str]) -> list[str]:
         """Tạo label còn thiếu (tên → màu hex không có #). Trả về các label vừa tạo."""
         have = {l["name"].lower() for l in self._r("GET", "/labels?per_page=100") or []}

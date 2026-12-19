@@ -291,8 +291,7 @@ table.tasks tr.need-me td:first-child { box-shadow: inset 3px 0 0 var(--wait); }
 .theme-btn { min-width: 40px; justify-content: center; }
 input, select, textarea { color-scheme: inherit; }
 
-/* Mở dự án từ repo */
-tr.picked td { background: var(--accent-soft); }
+/* Repo & thành viên */
 .danger { color: var(--danger); }
 .warn { color: var(--wait-ink); }
 label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-size: 13px; white-space: nowrap; }

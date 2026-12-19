@@ -2,9 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { API_MODE, system, type ProjectConfig, type ProjectInfo } from '../api'
 import { logout } from '../api/auth'
-import { NewProject } from '../pages/NewProject'
 import { ROLE_LABEL, useSession } from '../state/session'
-import { ProjectProvider, useProject } from '../state/project'
+import { ProjectProvider } from '../state/project'
 import { useTheme } from '../state/theme'
 
 /** Khung chung: logo, chọn người (bản demo) hoặc người đăng nhập (bản thật). */
@@ -68,33 +67,27 @@ export function Shell() {
   )
 }
 
-/**
- * Dự án đang chạy (hệ thống chỉ có một). Chưa có dự án thì hiện trang mở dự án từ một repo;
- * có rồi thì nạp dự án + api của nó và thanh điều hướng.
- */
+/** Dự án của hệ thống (chỉ có một, khai trong cấu hình server): nạp dự án + api, thanh điều hướng. */
 export function ProjectShell() {
-  const { login } = useSession()
-  const [info, setInfo] = useState<ProjectInfo | null>()
+  const [info, setInfo] = useState<ProjectInfo>()
   const [project, setProject] = useState<ProjectConfig>()
   const [err, setErr] = useState<string>()
   const load = useCallback(async () => {
     try {
-      const i = await system.getProject()
-      setInfo(i ?? null)
-      setProject(i ? { ...(await system.project().getProject()) } : undefined)
+      const [i, p] = await Promise.all([system.getProject(), system.project().getProject()])
+      setInfo(i)
+      setProject({ ...p, members: [...p.members] })
     } catch (e) {
       setErr((e as Error).message)
     }
   }, [])
   useEffect(() => {
     load()
-  }, [load, login])
+  }, [load])
   if (err) return <p className="danger">Không mở được dự án: {err}</p>
-  if (info === undefined) return <p className="muted">Đang mở dự án…</p>
-  if (info === null) return <NewProject onOpened={load} />
-  if (!project) return <p className="muted">Đang tải…</p>
+  if (!info || !project) return <p className="muted">Đang tải…</p>
   return (
-    <ProjectProvider key={info.id} value={{ info, project, api: system.project(), refresh: load }}>
+    <ProjectProvider value={{ info, project, api: system.project(), refresh: load }}>
       <ProjectNav />
       <Outlet />
     </ProjectProvider>
@@ -103,7 +96,6 @@ export function ProjectShell() {
 
 function ProjectNav() {
   const { me, has } = useSession()
-  const { info } = useProject()
   return (
     <div className="wsnav">
       <nav>
@@ -111,12 +103,9 @@ function ProjectNav() {
         <NavLink to="/issues">Task &amp; Bug</NavLink>
         {has('lead') && <NavLink to="/evidence">Duyệt evidence</NavLink>}
         {has('pm', 'lead', 'ba') && <NavLink to="/overview">PM Overview</NavLink>}
-        <NavLink to="/settings">Dự án</NavLink>
+        <NavLink to="/settings">Repo &amp; thành viên</NavLink>
       </nav>
-      <span className="muted small">
-        <strong>{info.name}</strong> · {info.webBase ? <a href={info.webBase} target="_blank" rel="noreferrer">{info.repo}</a> : info.repo} ·{' '}
-        {me ? `vai trò: ${me.roles.map((r) => ROLE_LABEL[r]).join(', ')}` : 'không phải thành viên'}
-      </span>
+      <span className="muted small">{me ? `Vai trò ở đây: ${me.roles.map((r) => ROLE_LABEL[r]).join(', ')}` : 'Không phải thành viên'}</span>
     </div>
   )
 }

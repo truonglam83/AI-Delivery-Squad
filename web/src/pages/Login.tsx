@@ -17,7 +17,7 @@ export function Login() {
         </div>
         <h1>Đăng nhập</h1>
         <p className="muted small">
-          Dùng tài khoản GitHub của bạn. Hệ thống chạy một dự án một lúc: bạn vào được nếu có quyền trên repo của dự án, role theo cấu hình của PM.
+          Dùng tài khoản GitHub của bạn. Bạn vào được dự án nếu có quyền trên repo của dự án, role theo cấu hình của PM.
         </p>
         {err && <div className="login-error small">{ERRORS[err] ?? `Đăng nhập lỗi: ${err}`}</div>}
         <a className="btn gh-btn" href={loginUrl}>

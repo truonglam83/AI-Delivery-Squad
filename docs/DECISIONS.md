@@ -87,12 +87,12 @@ Quyết định này thắng các mục 3 và 4 ở chỗ mâu thuẫn. Chi ti�
 8. H9 giữ nguyên: vòng sửa quá giới hạn thì Lead quyết.
 9. Change request khi khách đổi tài liệu cũng qua hội đồng (`debate_change`: BA, Tech Lead, QA dự bị, PM bảo vệ); H1 chỉ khi hội đồng gọi. Flow `task_doc_change` dùng hội đồng hướng xử lý như flow task.
 
-## 9. Một dự án một lúc (19/12/2026)
+## 9. Một dự án (19/12/2026)
 
 Quyết định này thắng mọi chỗ nói về "nhiều workspace", "bật repo thành workspace" hay "kết nối git cấp hệ thống" ở tài liệu cũ.
 
-1. Tom thu gọn phạm vi: **hệ thống chỉ chạy một dự án một lúc**, gắn với một repo GitHub. Bỏ danh sách workspace, bỏ chọn workspace trên thanh trên, bỏ trang kết nối git và SSH key chung (chỉ có ở bản demo cũ).
-2. **Có dự án mới thì dùng nguyên workflow**: người mở dự án cũ bấm **Kết thúc dự án** ở trang Dự án, rồi chọn repo mới, gán role, tải tài liệu. Workflow, agent, skill, rules và luật `autonomy` dùng chung cho mọi dự án, không cấu hình lại.
-3. API gọn lại dưới `/api/project` (thay `/api/workspaces/:id`). `GET /api/project` trả `null` khi chưa có dự án; `POST /api/project` mở dự án (409 nếu đang có); `DELETE /api/project` kết thúc dự án. Chi tiết: [project-api.md](project-api.md).
-4. Kết thúc dự án không xoá gì trên GitHub. Server chuyển dự án vào bảng `project_history` (bỏ token), dữ liệu run giữ ở `.runs/project-<id>.sqlite`. Mỗi lần mở dự án có `id` mới nên không lẫn dữ liệu.
-5. UI: các trang nằm thẳng dưới gốc (`/`, `/issues`, `/tasks/:n`, `/overview`, `/evidence`, `/settings`); chưa có dự án thì hiện trang **Mở dự án**. Bản demo có một dự án mẫu (Tính thuế TNCN), kết thúc thì thử mở dự án mới từ repo mẫu khác; nút "Reset dữ liệu mẫu" đưa về như cũ.
+1. Tom thu gọn phạm vi: **hệ thống chỉ chạy một dự án**, gắn với một repo GitHub. Bỏ trang danh sách và tạo workspace, ô chọn workspace trên thanh trên, trang kết nối git và SSH key chung. Các trang còn lại giữ nguyên như cũ.
+2. Dự án khai trong file cấu hình `ADS_PROJECT_FILE` (tên, repo, thành viên). **Dự án mới thì dùng nguyên workflow**: sửa file dự án hoặc trỏ sang file khác, khởi động lại server. Workflow, agent, skill, rules và luật `autonomy` dùng chung, không cấu hình lại.
+3. API gọn lại dưới `/api/project` (thay `/api/workspaces/:id`); bỏ các endpoint tạo, xoá workspace và liệt kê repo. Chi tiết: [project-api.md](project-api.md).
+4. Token ghi repo: `GITHUB_TOKEN` nếu có, không thì token của PM đăng nhập đầu tiên (thay cho token của người bật workspace). PM sửa role ở trang Repo & thành viên, server lưu bản sửa.
+5. Dữ liệu run mỗi repo ở file SQLite riêng, nên đổi dự án không lẫn dữ liệu.

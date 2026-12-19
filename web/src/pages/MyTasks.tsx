@@ -41,8 +41,8 @@ export function MyTasks() {
     return (
       <p className="muted">
         {user
-          ? `Bạn là collaborator của repo ${info.repo} nhưng chưa có role trong dự án ${info.name}. Nhờ người mở dự án (@${info.createdBy}) gán role ở trang Dự án.`
-          : `Bạn (${login}) không phải thành viên dự án ${info.name}. Đổi người ở thanh trên hoặc nhờ PM thêm bạn ở trang Dự án.`}
+          ? `Bạn là collaborator của repo ${info.repo} nhưng chưa có role trong dự án ${info.name}. Nhờ PM (@${info.createdBy}) gán role ở trang Repo & thành viên.`
+          : `Bạn (${login}) không phải thành viên dự án ${info.name}. Đổi người ở thanh trên hoặc nhờ PM thêm bạn ở trang Repo & thành viên.`}
       </p>
     )
   const open = issues.filter((i) => i.status !== 'Done')
@@ -61,6 +61,7 @@ export function MyTasks() {
     <div className="stack">
       <div className="hello">
         <h1>Xin chào {me.name}</h1>
+        <p className="muted small">Dự án {info.name} · repo {info.repo}</p>
         <p className="muted">
           Vai trò: {me.roles.map((r) => ROLE_LABEL[r]).join(', ')} ·{' '}
           {confirmMe.length ? <strong className="accent">{confirmMe.length} việc need: confirm đang chờ bạn chốt</strong> : 'Không có việc nào cần bạn chốt, agent đang tự chạy'}
