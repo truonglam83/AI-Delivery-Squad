@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CODE = {"pm": "A1", "ba": "A2", "tech_lead": "A3", "qa_designer": "A4", "solution": "A5", "test_writer": "A6",
         "dev": "A7", "reviewer": "A8", "qa_runner": "A9", "skill_coach": "A10", "ingestor": "W1", "github_sync": "W2",
         "assigner": "W3", "test_reporter": "W4", "skill_regression": "W5"}
-MODEL = {"reasoning": "Suy luận", "worker": "Thực thi", "verifier": "Verifier (khác họ)", "none": "Không dùng LLM"}
+MODEL = {"reasoning": "Suy luận (thiết kế)", "analysis": "Phân tích (PM, BA)", "light": "Nhẹ (soạn chữ)", "worker": "Thực thi", "verifier": "Verifier (khác họ)", "none": "Không dùng LLM"}
 
 
 def _order(agent_id: str) -> tuple[int, int]:

@@ -125,7 +125,7 @@ flowchart LR
     D3 --> EV[Evidence đẩy lên git] --> H11[H11 Lead duyệt evidence] --> DONE([Done])
 ```
 
-Bảng từng bước, ai làm và khi nào người được gọi: mục 2 của [README.md](README.md) và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md).
+Bảng từng bước, ai làm và khi nào người được gọi: [docs/WORKFLOW.md](docs/WORKFLOW.md) và [docs/DYNAMIC_WORKFLOW.md](docs/DYNAMIC_WORKFLOW.md).
 
 ---
 

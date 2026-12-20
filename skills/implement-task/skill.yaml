@@ -13,8 +13,9 @@ inputs:
   - {name: review, contract: ReviewResult, required: false, description: "Kết quả sub-agent Review (A8) trước khi mở MR, nếu FAILED"}
   - {name: peer_review, contract: GateDecision, required: false, description: "Change request của reviewer ở H6; comment là phần Nội dung"}
   - {name: bugs, contract: BugIssueSet, required: false, description: "Bug tester đã log"}
-  - {name: pull_request, contract: PullRequestRef, required: false, description: "MR gần nhất của task; đã merge thì vòng sửa bug phải dùng branch mới"}
-  - {name: merge, contract: MergeResult, required: false, description: "Lần merge gần nhất"}
+  - {name: pull_request, contract: PullRequestRef, required: false, description: "MR của task; bug lúc test sửa trên cùng MR (task chỉ merge sau H11)"}
+  - {name: merge, contract: MergeResult, required: false, description: "Lần merge gần nhất (CI đỏ lúc merge sau H11)"}
+  - {name: branch_sync, contract: BranchSync, required: false, description: "Kéo develop vào branch bị xung đột thì Dev Agent phải tự gộp"}
   - {name: debate, contract: DebateVerdict, required: false, description: "Kết quả hội đồng debate code review nếu quay lại để sửa; unresolved là điểm phải sửa"}
 output: {contract: ImplementationResult, description: "Branch, commit, file đổi, kết quả test"}
 preconditions:

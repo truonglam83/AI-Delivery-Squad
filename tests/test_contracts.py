@@ -210,9 +210,15 @@ def test_mr_opens_with_author_and_reviewer_then_tester():
     pr2 = github_ops.open_pull_request({"implementation": impl, "issue": issue, "assignment": assignment}, ctx)
     assert not pr2.created and gh.calls[n:] == [("comment", 31, impl.message)]
 
-    merged = github_ops.merge_pull_request({"pull_request": PullRequestRef(number=31, url="u", head_branch="b", created=True),
-                                            "issue": issue, "assignment": assignment}, ctx)
-    assert merged.tester == "binh" and gh.calls[-1] == ("assign", 12, ["binh"])
+    # Trước khi test: kéo develop vào branch (client không so được branch thì coi như đã bằng) và assign tester
+    pr_ref = PullRequestRef(number=31, url="u", head_branch="b", created=True)
+    synced = github_ops.sync_branch({"pull_request": pr_ref, "issue": issue, "assignment": assignment}, ctx)
+    assert synced.ok and synced.tester == "binh" and gh.calls[-1] == ("assign", 12, ["binh"])
+
+    # Merge sau H11: không assign lại tester
+    n = len(gh.calls)
+    merged = github_ops.merge_pull_request({"pull_request": pr_ref, "issue": issue, "assignment": assignment}, ctx)
+    assert merged.merged and merged.tester == "binh" and gh.calls[n:] == [("merge", 31)]
 
 
 def test_issues_and_bugs_carry_type_label():

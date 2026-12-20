@@ -10,8 +10,9 @@ Có `debate` (quay lại từ hội đồng debate code review) thì sửa hết
   - Không có input tuỳ chọn: lần đầu, làm mọi AC trong `task.ac_ids`.
   - Có `review` FAILED: mỗi finding `blocker` là một việc bắt buộc, `nit` nên làm.
   - Có `peer_review` (reviewer Change request ở H6 khi debate code leo thang): mỗi ý trong `comment` (phần Nội dung) là việc bắt buộc; push lên cùng MR.
-  - Có `merge` với `merged: false`: CI đỏ nên chưa merge. Mỗi check trong `merge.ci_failures` là việc bắt buộc (mở link log), sửa rồi push lên cùng MR.
-  - Có `bugs`: mỗi bug chưa `closed` là việc bắt buộc, đọc issue bug bằng bước tái hiện. Task đã merge (`merge.pr_number` = `pull_request.number`) thì tách branch mới `bug/<BUG-ID>-<mô tả>` từ `develop`, không đẩy lên branch cũ: mỗi vòng bug là một MR mới (check SK-IMPL-07).
+  - Có `branch_sync` với `action: conflict`: develop có commit mới mà merge tự động bị xung đột. Gộp `develop` vào branch (`git merge origin/develop`), sửa xung đột, chạy lại test rồi push lên cùng MR. Không rebase, không force-push.
+  - Có `merge` với `merged: false`: CI đỏ lúc merge (sau H11) nên chưa merge. Mỗi check trong `merge.ci_failures` là việc bắt buộc (mở link log), sửa rồi push lên cùng MR.
+  - Có `bugs`: mỗi bug chưa `closed` là việc bắt buộc, đọc issue bug bằng bước tái hiện. Task chưa merge (flow hiện tại: merge sau H11) thì sửa ngay trên branch của task, push lên cùng MR. Chỉ khi task đã merge từ trước (`merge.pr_number` = `pull_request.number` và `merged`) mới tách branch mới `bug/<BUG-ID>-<mô tả>` từ `develop` (check SK-IMPL-07).
 - **Bước 2.** Đọc `solution` và code quanh các file trong đó bằng `repo.read`. Chỉ đổi file có trong `solution.files`. Cần đổi thêm file thì nêu lý do trong `summary`.
 - **Bước 3.** Test đã có sẵn trong `test_code` (agent viết test làm, đang đỏ). Code cho các test đó xanh. Thấy test sai thì dừng, ghi vào `summary`, không tự sửa test. Với bug: tìm nguyên nhân gốc rồi mới sửa, không vá triệu chứng.
 - **Bước 4.** Chạy `repo.run_tests` với lệnh test của project. Đỏ thì sửa, tối đa 3 lần trong một lượt; vẫn đỏ thì trả `test_passed: false` để engine báo người.

@@ -188,7 +188,8 @@ def bug_issues(view: RunView, data: dict) -> list[dict]:
         merged = in_pr and merge.get("merged", True) and merge.get("pr_number") == pr.get("number")
         if b.get("closed"):
             status = "Done"
-        elif merged:
+        elif merged or (in_pr and parent["status"] in ("Need test", "Testing")):
+            # bug sửa trên cùng MR (merge sau H11): đang test lại cùng task gốc
             status = "Testing" if parent["status"] == "Testing" else "Need test"
         elif in_pr:
             status = "In review"

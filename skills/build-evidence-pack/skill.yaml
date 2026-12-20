@@ -9,7 +9,7 @@ inputs:
   - {name: issue, contract: PublishedIssue, description: "Issue để post gói bằng chứng"}
   - {name: implementation, contract: ImplementationResult, description: "Branch, commit, file đổi, test tự động"}
   - {name: pull_request, contract: PullRequestRef, description: "MR chứa source code"}
-  - {name: merge, contract: MergeResult, description: "Merge SHA"}
+  - {name: freshness, contract: BranchSync, required: false, description: "Branch đã bằng develop lúc chốt kết quả test"}
   - {name: test_run, contract: TestRunResult, description: "Kết quả chạy test case kèm ảnh"}
   - {name: test_report, contract: TestReport, description: "File xlsx test case"}
   - {name: solution_debate, contract: DebateVerdict, required: false, description: "Kết luận hội đồng hướng xử lý"}

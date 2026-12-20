@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from src.contracts.artifacts import (
     DebateVerdict, EvidencePack, GateDecision, PostedComment, ReviewResult, RootCauseReport, SolutionProposal, TestReport, TestRunResult, TestSuite,
-    VersionImpact, BugFixVerification,
+    VersionImpact, BugFixVerification, BranchSync,
 )
 from src.workers.context import WorkerContext
 
@@ -112,14 +112,14 @@ def _debate(v: DebateVerdict) -> tuple[str, str]:
 
 
 def _evidence(v: EvidencePack) -> tuple[str, str]:
-    head = "✅ Đủ bằng chứng, tự đóng issue" if v.complete else "⚠️ Thiếu bằng chứng, cần người verify"
+    head = "✅ Đủ bằng chứng, chờ Lead duyệt rồi merge" if v.complete else "⚠️ Thiếu bằng chứng, cần người verify"
     ac = "\n".join(f"| {k} | `{x}` |" for k, x in v.ac_evidence.items())
     shots = " ".join(f"[ảnh {i}]({u})" for i, u in enumerate(v.screenshots, 1))
     deb = "\n".join(f"- **{d.debate_id}**: {d.outcome}, {d.rounds} vòng, tin cậy {d.confidence:.2f}, rủi ro {d.risk}. {d.summary}"
                     for d in v.debates)
     body = (f"**Gói bằng chứng {v.task_id}: {head}**\n\n"
             + ("**Còn thiếu**\n" + "\n".join(f"- {m}" for m in v.missing) + "\n\n" if v.missing else "")
-            + f"**Source:** {v.pr_url or '(chưa có MR)'} · branch `{v.branch}` · merge `{v.merge_sha}`\n"
+            + f"**Source:** {v.pr_url or '(chưa có MR)'} · branch `{v.branch}`" + (f" · merge `{v.merge_sha}`" if v.merge_sha else " · merge sau khi Lead duyệt") + "\n"
             + f"**Test tự động:** `{v.test_command}` → {'pass' if v.automated_tests_passed else 'chưa pass'} ({len(v.tests_added)} test mới)\n"
             + f"**Test case:** {v.cases_passed}/{v.cases_total} pass · file [{v.task_id}-testcase.xlsx]({v.report_xlsx}) · {shots}\n"
             + f"**JSON đầy đủ:** `{v.bundle_json}`\n\n"
@@ -128,7 +128,20 @@ def _evidence(v: EvidencePack) -> tuple[str, str]:
     return body, f"Gói bằng chứng: {v.cases_passed}/{v.cases_total} case pass, " + ("đủ" if v.complete else f"thiếu {len(v.missing)} mục")
 
 
-FORMATTERS = {DebateVerdict: _debate, EvidencePack: _evidence, BugFixVerification: _bug_fix, RootCauseReport: _root_cause, VersionImpact: _impact, TestSuite: _suite, SolutionProposal: _solution, GateDecision: _decision, ReviewResult: _review,
+def _branch_sync(v: BranchSync) -> tuple[str, str]:
+    """Branch tụt develop hoặc xung đột: comment Change request cùng format kết quả cổng. Đã bằng develop thì không post."""
+    if v.action == "conflict" or not v.up_to_date:
+        what = (f"merge tự động `{v.base}` vào branch bị xung đột" if v.action == "conflict"
+                else f"branch `{v.branch}` tụt **{v.behind_by}** commit so với `{v.base}`")
+        body = f"**Kết quả: Change request**\n\nTask bị trả về vì {what}.\n\n{v.note}".rstrip()
+        return body, f"Change request: tụt {v.behind_by} commit so với {v.base}" + (", xung đột" if v.action == "conflict" else "")
+    if v.action == "updated":
+        return (f"**Đã kéo `{v.base}` mới nhất vào branch** `{v.branch}` ({v.behind_by} commit) trước khi review và test.",
+                f"Kéo {v.behind_by} commit mới của {v.base} vào branch")
+    return "", ""
+
+
+FORMATTERS = {BranchSync: _branch_sync, DebateVerdict: _debate, EvidencePack: _evidence, BugFixVerification: _bug_fix, RootCauseReport: _root_cause, VersionImpact: _impact, TestSuite: _suite, SolutionProposal: _solution, GateDecision: _decision, ReviewResult: _review,
               TestRunResult: _test_run, TestReport: _report}
 
 

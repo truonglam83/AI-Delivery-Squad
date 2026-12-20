@@ -64,7 +64,7 @@ Agent SDK làm được: vòng tool, sub-agent song song, giới hạn độ sâ
 ## 4. Dynamic agent và agent team
 
 - **Dynamic agent:** engine tạo `AgentDefinition` lúc chạy từ `agents/*.yaml` và skill, không viết cứng. Mọi dự án dùng chung bộ agent và skill; muốn đổi model, rule, thêm skill thì sửa YAML một lần cho mọi dự án sau. Tech Lead có thể xin thêm agent chuyên môn từ danh mục mẫu. Mọi agent sinh ra lúc chạy đều qua validator: quyền không rộng hơn mẫu, model kiểm tra khác model code.
-- **Sub-agent:** A8 chạy song song soát bảo mật và chất lượng test; A7 chia task lớn theo AC; A9 mỗi test case một runner; A1 và A2 debate. Giới hạn đề xuất: 1 tầng sub-agent, 5 chạy cùng lúc, có ngân sách tiền mỗi task.
+- **Sub-agent:** A8 soát bảo mật và chất lượng test ngay trong một lượt review; A7 chia task lớn theo AC; A9 mỗi test case một runner; A1 và A2 debate. Giới hạn đề xuất: 1 tầng sub-agent, 5 chạy cùng lúc, có ngân sách tiền mỗi task.
 - **Agent team:** [agent teams của Claude Code](https://code.claude.com/docs/en/agent-teams) đang là thử nghiệm và chỉ chạy trong phiên Claude Code tương tác, không chạy qua Agent SDK hay headless, nên không dùng làm engine trên server. Squad làm "team" theo cùng mô hình nhưng tự quản:
 
 | Agent team của Claude Code | Squad |
@@ -88,15 +88,15 @@ Issue #12 "[TASK-003] Tính thuế theo bậc". Dev An, reviewer Chi, Lead Lan, 
 
 **Thứ hai 11:00**
 
-5. [SDK] A4 thêm case hồi quy; A6 viết test, test đỏ; A7 code tới khi xanh, tự soát diff; A8 soát bảo mật, chất lượng test, AI review PASSED.
+5. [SDK] A4 thêm case hồi quy; A6 viết test, test đỏ; A7 code tới khi xanh; A8 một lượt AI review (gồm bảo mật, chất lượng test) PASSED.
 6. [Worker] W2 mở MR vào `develop`, assign An, add Chi làm reviewer.
-7. [Hội đồng] `debate_code`: Review Agent chỉ ra một chỗ làm tròn sai (blocker), Dev Agent nhận; Moderator revise. [SDK] A7 tự sửa, push cùng MR. Vòng 2 consensus. H6 tự qua. [Worker] W2 chờ CI trên MR xanh (đỏ thì A7 sửa tiếp), merge, assign Bình, label "Need test".
+7. [Hội đồng] `debate_code`: Review Agent chỉ ra một chỗ làm tròn sai (blocker), Dev Agent nhận; Moderator revise. [SDK] A7 tự sửa, push cùng MR. Vòng 2 consensus. H6 tự qua. [Worker] W2 kéo `develop` mới nhất vào branch (chưa merge), assign Bình, label "Need test".
 
 **Thứ hai 14:00**
 
-8. [LangGraph] `tester_run` tự qua. [SDK] A9 chạy app, 7 case, chụp ảnh khoanh chỗ kiểm. 1 case fail.
+8. [LangGraph] `tester_run` tự qua. [SDK] A9 pull branch (đã bằng `develop`), chạy app, 7 case, chụp ảnh khoanh chỗ kiểm. 1 case fail.
 9. [Hội đồng] `debate_test`: QA Runner, Dev và QA Designer vào vì có case fail. Dev chỉ ra case TC-005 viết sai mong đợi so với AC-004; QA Designer đồng ý một phần. Moderator escalate: "cần người chốt AC-004 nói gì". #12 gắn `need: confirm`, **Bình được mention trên GitHub ở H8**, kèm lý do và biên bản.
-10. [Người] Bình xác nhận đó là bug thật (Change request). [SDK] A9 viết bug kèm ảnh, [Worker] W2 tạo bug #31, [SDK] A5 tìm nguyên nhân gốc. A7 sửa ở branch mới `bug/BUG-001-…`, W2 mở **MR mới** link #31 và #12; các hội đồng tự chốt.
+10. [Người] Bình xác nhận đó là bug thật (Change request). [SDK] A9 viết bug kèm ảnh, [Worker] W2 tạo bug #31, [SDK] A5 tìm nguyên nhân gốc. A7 sửa ngay trên branch của task, push lên cùng MR (link #31); các hội đồng tự chốt.
 
 **Thứ ba**
 
@@ -207,12 +207,14 @@ sequenceDiagram
     Eng->>Ag: Hội đồng debate_code (Tech Lead, Review, Dev bảo vệ; Moderator)
     Eng->>DB: Đồng thuận: H6 tự qua; không đồng thuận: dừng ở H6, mention Chi trên GitHub
     API-->>Web: Chi chỉ thấy MR trong "Việc cần duyệt" khi hội đồng gọi
-    Eng->>GH: Chờ CI trên MR xanh rồi merge (đỏ: comment check đỏ, A7 sửa cùng MR)
-    Eng->>Ag: A9 chạy test, hội đồng debate_test
+    Eng->>GH: Kéo develop mới nhất vào branch (chưa merge), assign tester
+    Eng->>Ag: A9 chạy test trên branch đó
+    Eng->>GH: Kiểm branch tụt develop? Tụt: Change request trên MR, quay lại cập nhật MR
+    Eng->>Ag: Hội đồng debate_test
     Eng->>GH: Đẩy evidence lên branch evidence/TASK-xxx, comment link, mention Lead
     Lead->>Web: Trang "Duyệt evidence": mở link, approve một hoặc nhiều task
     Web->>API: POST /issues/12/gates/g_evidence {approve, lan}
-    API->>Eng: decide(run, "approve") → đóng bug, rồi đóng issue gốc, label Done
+    API->>Eng: decide(run, "approve") → kiểm tụt develop, chờ CI xanh, merge MR → đóng bug, rồi đóng issue gốc, label Done
 ```
 
 Tóm tắt từng tầng:
@@ -250,7 +252,7 @@ Bảy bước chuẩn bị đã xong (đều test bằng Claude giả, GitHub gi
 4. Trần chi phí mỗi run, ví dụ 15 USD.
 5. Hai, ba tài liệu yêu cầu thật (docx, xlsx, md).
 
-**Lệnh** (cách chính là đăng nhập GitHub, repo và thành viên lấy từ `ADS_PROJECT_FILE`: xem README mục B và đoạn cuối mục này. Cách dưới đây chạy không đăng nhập, repo đặt bằng biến môi trường; `GITHUB_REPO` phải trùng `repo` trong file dự án):
+**Lệnh** (cách chính là đăng nhập GitHub, repo và thành viên lấy từ `ADS_PROJECT_FILE`: xem mục B của [GETTING_STARTED.md](GETTING_STARTED.md) và đoạn cuối mục này. Cách dưới đây chạy không đăng nhập, repo đặt bằng biến môi trường; `GITHUB_REPO` phải trùng `repo` trong file dự án):
 
 ```bash
 export ADS_PROJECT_FILE=config/project.yaml   # tên, repo, thành viên của dự án
@@ -273,12 +275,13 @@ cd web && npm run dev                # mở http://localhost:5173
 | PM chạy flow dự án, hội đồng kế hoạch chốt (H2 khi cần) | Tạo issue `[TASK-xxx]` label `status: Todo`, `type: task`; assign dev (reviewer, tester, lead ghi trong issue và gắn vào PR, issue khi tới lượt) |
 | Task bắt đầu (tự chạy, hoặc dev bấm Run nếu bật `manual_task_start`) | Tạo branch `task/TASK-xxx` từ `develop` và push ngay; agent code, commit, push trên branch đó |
 | Mỗi bước | Comment kết quả lên issue/PR; đổi label status theo `workflows/statuses.yaml` |
-| Mở MR | PR `task/TASK-xxx → develop`, `Refs #issue`, assign dev, request review người khác |
+| Mở MR | Kéo `develop` mới nhất vào branch trước (GitHub merge API; xung đột thì A7 tự gộp). PR `task/TASK-xxx → develop`, `Refs #issue`, assign dev, request review người khác |
 | Task dừng chờ người | Label `need: confirm`, comment mention người cần chốt (cổng H6 mention cả trên MR) |
-| Hội đồng code review chốt (H6 khi cần) | Chờ CI xanh, squash merge, assign tester, label `status: Need test`. CI đỏ: comment check đỏ lên MR, không merge |
-| Hội đồng test chốt bug thật (H8 khi cần) | Tạo issue `type: bug`, `severity: …`, link issue gốc; issue gốc về In progress; sửa ở branch `bug/BUG-xxx`, **MR mới** link bug và issue gốc |
+| Hội đồng code review chốt (H6 khi cần) | **Chưa merge.** Kéo `develop` mới nhất vào branch, assign tester, label `status: Need test` |
+| Trước debate kết quả test | So branch với `develop`: tụt thì comment **Kết quả: Change request** lên MR, task quay lại bước cập nhật MR, review và test lại |
+| Hội đồng test chốt bug thật (H8 khi cần) | Tạo issue `type: bug`, `severity: …`, link issue gốc; issue gốc về In progress; sửa trên cùng MR của task (MR link tới bug) |
 | Pass hết | Đẩy evidence lên branch `evidence/TASK-xxx`, comment link, chờ Lead duyệt ở H11 |
-| Lead approve H11 | Đóng bug còn mở trước, đóng issue gốc sau cùng, label `status: Done` |
+| Lead approve H11 | So branch với `develop` lần nữa (tụt thì Change request, quay lại cập nhật MR), chờ CI xanh rồi squash merge (CI đỏ: comment check đỏ, A7 sửa cùng MR). Đóng bug còn mở trước, đóng issue gốc sau cùng, label `status: Done` |
 
 Claude thật chạy nền: bấm chạy hay chốt cổng thì UI trả lời ngay, run hiện "Agent đang chạy…" tới khi xong bước.
 

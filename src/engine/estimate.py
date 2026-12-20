@@ -16,7 +16,7 @@ from src.engine.samples import contract, fixtures, sample_output
 from src.registry.loader import Registry
 from src.registry.prompt import build_prompt
 
-OUTPUT_GUESS = {"reasoning": 6000, "worker": 4000, "verifier": 4000}
+OUTPUT_GUESS = {"reasoning": 6000, "analysis": 6000, "worker": 4000, "verifier": 4000, "light": 1500}
 
 
 @dataclass
@@ -59,7 +59,8 @@ def estimate(reg: Registry, wf_id: str, client=None, docs_bundle=None, loops: fl
                 continue
             seen.add((nid, skill_id))
             agent, skill = reg.agents[agent_id], reg.skills[skill_id]
-            tier = cfg["tiers"][agent.model]
+            level = skill.model or agent.model
+            tier = cfg["tiers"][level]
             inputs = {}
             for i in skill.inputs:
                 v = _sample_input(reg, i.contract, docs_bundle)
@@ -74,7 +75,7 @@ def estimate(reg: Registry, wf_id: str, client=None, docs_bundle=None, loops: fl
             else:
                 n_in = int((len(system) + len(user)) / 3.5)
                 how = "offline"
-            n_out = OUTPUT_GUESS.get(agent.model, 4000)
+            n_out = OUTPUT_GUESS.get(level, 4000)
             p = cfg["prices"][tier["model"]]
             cost = (n_in * p["input"] + n_out * p["output"]) / 1_000_000 * loops
             rows.append(Row(nid, agent.name, skill_id, tier["model"], n_in, n_out, cost, how))

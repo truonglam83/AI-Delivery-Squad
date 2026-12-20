@@ -65,7 +65,7 @@ nodes:
     panel:
       - {agent: tech_lead, lens: "Kiến trúc: đúng thiết kế đã sửa, đơn giản nhất, dùng lại code cũ khi được"}
       - {agent: qa_designer, lens: "Test: test case đã sửa phủ đủ AC đổi"}
-      - {agent: reviewer, lens: "Bảo mật và dữ liệu khi thay đổi lớn", when: {state: new_solution, field: impact, values: [high]}}
+      - {agent: reviewer, lens: "Bảo mật và dữ liệu khi thay đổi lớn", reserve: true}
       - {agent: solution, lens: "Bảo vệ hướng xử lý mới"}
     judge: moderator
     feedback: solution_decision

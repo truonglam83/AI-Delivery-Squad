@@ -151,3 +151,16 @@ def test_bug_issues_show_as_own_issues_linked_to_parent():
     parent = inputs["issue"]["number"]
     assert bugs and all(b["type"] == "bug" and b["parent"] == parent and "type: bug" in b["labels"] for b in bugs)
     assert all(b["status"] in ("In progress", "In review", "Need test", "Testing", "Done") for b in bugs)
+
+
+def test_gate_without_actor_needs_role(c):
+    """Cổng không gán người (vd budget_limit, skill_failed của task) chỉ người đúng role được bấm: dev không nâng được trần chi phí."""
+    p = c.app.state.project
+    rid = p.run_id(12)
+    view = p.engine.view(rid)
+    view.waiting = {"gate": "budget_limit", "mode": "approval", "role": "lead", "actor": None, "options": ["approve", "reject"]}
+    p.engine.view = lambda r, _v=view: _v
+    with pytest.raises(Exception) as e:
+        p._check_waiting(12, "an", "budget_limit")
+    assert getattr(e.value, "status_code", None) == 403
+    assert p._check_waiting(12, "lan", "budget_limit")["gate"] == "budget_limit"
