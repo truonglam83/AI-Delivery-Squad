@@ -321,3 +321,56 @@ def test_merge_waits_for_green_ci_and_red_ci_goes_back_to_dev():
     pr = next(n for n, p in gh.prs.items() if p["state"] == "merged")
     assert any(n == pr and "CI đỏ" in b and "lint" in b for n, b in gh.comments)
     assert task.state == "done"
+
+
+def _demo_task(eng):
+    proj = yaml.safe_load((ROOT / "config" / "project.demo.yaml").read_text(encoding="utf-8"))
+    view, _ = _drive(eng, eng.start("project", {"project": proj, "source": SOURCE}, runner="fake-worker"))
+    return eng.spawn_children(view.run_id)[0]
+
+
+def test_merge_only_after_lead_approves_evidence():
+    """H6 qua thì chưa merge: kéo develop vào branch, test, gói evidence; Lead duyệt ở H11 rồi mới merge và đóng issue."""
+    eng = Engine(":memory:")
+    task = _demo_task(eng)
+    gh = eng.github
+    assert task.state == "waiting" and task.waiting["gate"] == "g_evidence"
+    pr_no, pr = next(iter(gh.prs.items()))
+    assert pr["state"] == "open" and not any(c[0] == "merge_pr" for c in gh.calls)
+    assert _nodes(task, "skill").index("sync_for_test") < _nodes(task, "skill").index("run_tests")
+    assert any(c[0] == "branch_behind" and c[2] == "develop" for c in gh.calls), "test trên branch đã so với develop"
+    task = eng.decide(task.run_id, "approve", actor="lan")
+    assert task.state == "done" and gh.prs[pr_no]["state"] == "merged"
+    order = _nodes(task, "skill")
+    assert order.index("check_before_merge") < order.index("merge") < order.index("close")
+
+
+def test_branch_behind_develop_sends_task_back_with_change_request():
+    """Develop có commit mới trong lúc test: task bị trả về (Change request trên MR), kéo develop vào branch, review và test lại."""
+    eng = Engine(":memory:")
+    gh = eng.github
+    # lần so đầu (sync_pr, sync_for_test) bằng develop; tới check_before_debate thì develop đã có 2 commit mới
+    branch = "task/TASK-002-tax-api"  # branch mẫu của agent giả (cả hai task dùng chung)
+    gh.behind = {branch: [0, 0, 2]}
+    task = _demo_task(eng)
+    order = _nodes(task, "skill")
+    i = order.index("check_before_debate")
+    assert order[i + 1] == "sync_pr" and "debate_test" not in order[:i]
+    assert ("merge_base_into", branch, "develop", "updated") in gh.calls
+    pr_no = next(iter(gh.prs))
+    assert any(n == pr_no and "Kết quả: Change request" in b and "tụt **2** commit" in b for n, b in gh.comments)
+    assert order.count("run_tests") == 2  # test lại trên code mới nhất
+    assert task.waiting["gate"] == "g_evidence"
+
+
+def test_conflict_when_pulling_develop_goes_back_to_dev():
+    eng = Engine(":memory:")
+    gh = eng.github
+    branch = "task/TASK-002-tax-api"  # branch mẫu của agent giả (cả hai task dùng chung)
+    gh.behind = {branch: [0, 1]}
+    gh.conflicts = {branch}
+    task = _demo_task(eng)
+    order = _nodes(task, "skill")
+    i = order.index("sync_for_test")
+    assert order[i + 1] == "implement", "xung đột thì Dev Agent tự gộp develop"
+    assert eng.data(task.run_id)["branch_sync"]["action"] == "conflict"

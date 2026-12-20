@@ -850,7 +850,7 @@ class MergeResult(Contract):
     pr_number: int = Field(ge=1)
     merged: bool = Field(default=True, description="false khi CI đỏ: không merge, Dev Agent sửa theo ci_failures")
     merge_sha: str = Field(default="", description="Có khi đã merge")
-    tester: str = Field(description="Tester được assign vào issue khi chuyển sang Need test")
+    tester: str = Field(default="", description="Tester của task (đã assign từ lúc branch sẵn sàng để test)")
     ci_state: Literal["success", "failure", "none"] = Field(default="success", description="Kết quả CI trên commit cuối của MR")
     ci_failures: list[str] = Field(default=[], description="Check CI đỏ: tên check và link log")
 
@@ -860,6 +860,28 @@ class MergeResult(Contract):
             raise ValueError("Đã merge thì phải có merge_sha")
         if not self.merged and not self.ci_failures:
             raise ValueError("Không merge thì phải nêu check CI nào đỏ")
+        return self
+
+
+class BranchSync(Contract):
+    """Branch của task so với nhánh gốc (develop): tụt bao nhiêu commit, đã kéo develop mới nhất vào chưa."""
+    branch: str
+    base: str = "develop"
+    behind_by: int = Field(default=0, ge=0, description="Số commit của nhánh gốc mà branch chưa có (trước khi cập nhật)")
+    action: Literal["none", "updated", "conflict", "checked"] = Field(
+        description="none: đã bằng nhánh gốc; updated: vừa merge nhánh gốc vào branch; conflict: merge xung đột, Dev Agent phải tự gộp; checked: chỉ kiểm, không sửa")
+    ok: bool = Field(description="false khi xung đột: không đi tiếp, quay về Dev Agent")
+    up_to_date: bool = Field(description="Sau bước này branch đã chứa mọi commit của nhánh gốc chưa")
+    head_sha: str = ""
+    tester: str = Field(default="", description="Tester được assign khi branch sẵn sàng để test")
+    note: str = ""
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "BranchSync":
+        if self.action == "conflict" and (self.ok or self.up_to_date):
+            raise ValueError("Xung đột thì ok và up_to_date phải là false")
+        if self.action in ("none", "updated") and not self.up_to_date:
+            raise ValueError("Đã cập nhật hoặc không cần cập nhật thì up_to_date phải là true")
         return self
 
 
@@ -1417,7 +1439,7 @@ CONTRACTS: dict[str, type[Contract]] = {
         AssignmentPlan, ReviewRequest, TestSuite, TestRunResult, TestReport, PostedComment,
         BusinessRuleSet, ClientQuestionList, DataDictionary, ReleasePlan, DocumentDiff, ChangeRequest,
         RequirementsUpdate, DataModel, ApiContract, DesignUpdate, BugIssueSet, ImplementationResult,
-        PullRequestRef, ReviewResult, MergeResult, CloseResult, SolutionProposal, TestCodeResult,
+        PullRequestRef, ReviewResult, MergeResult, BranchSync, CloseResult, SolutionProposal, TestCodeResult,
         IssueSyncResult, LoadSnapshot, RebalanceProposal,
         TestSuiteUpdate, RootCauseReport, VersionImpact, E2ETestResult, MigrationResult, SelfReviewResult,
         SecurityReview, TestQualityReview, BugReportSet, BugFixVerification, RunFeedbackLog, SkillFeedback, SkillPatch, RegressionResult,

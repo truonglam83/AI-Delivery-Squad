@@ -108,3 +108,14 @@ Chi tiết: [KNOWLEDGE_GRAPH.md](KNOWLEDGE_GRAPH.md).
 5. Agent nào cũng có 5 tool chỉ đọc `kg_search`, `kg_explain`, `kg_read`, `kg_impact`, `kg_path`. Đo trên 8 câu hỏi mẫu: 124k → 7k token (−94%).
 6. Tom chốt: **đưa dự án vào là làm tuần tự**, không chạy tay. Engine index sau từng bước của mọi workflow (repo của dự án lúc bắt đầu, rồi tài liệu, REQ, US/AC, thiết kế, TASK, issue, TC/BUG). Theo mục 9 hệ thống chỉ chạy một dự án; dự án mới (đổi file dự án) thì graph dựng lại từ đầu bằng đúng các bước đó. Lỗi index không dừng flow.
 7. Chưa làm: vector search, trích bằng LLM cho tài liệu khách, tab graph trên UI.
+
+## 11. Merge sau H11, test trên develop mới nhất (20/12/2026)
+
+Quyết định này thắng mục 7 và mọi chỗ nói "merge sau H6" hay "bug mở MR mới" ở tài liệu cũ.
+
+1. Tom đổi flow: H6 (reviewer chốt) **không merge nữa**. MR chỉ merge vào `develop` sau khi Lead duyệt evidence ở H11, và chỉ khi CI xanh.
+2. Rule chạy test: trước khi test, W2 kéo `develop` mới nhất vào branch của task ngay trên GitHub (skill `sync-branch`), rồi QA Runner pull branch đó để chạy. Xung đột thì Dev Agent tự gộp, không rebase, không force-push.
+3. Rule debate kết quả test: trước debate (và trước merge), W2 kiểm branch có tụt `develop` không (`check-branch-fresh`). Tụt thì task bị trả về: engine post comment **Change request** lên MR (cùng format kết quả cổng), quay lại bước cập nhật MR (`sync_pr`), hội đồng review lại MR rồi test lại.
+4. Tom nói cả "develop" và "main": nhánh gốc là `ADS_BASE_BRANCH` (mặc định `develop`), vì task tách từ develop và MR vào develop; main chỉ nhận release từ develop.
+5. Vì task chưa merge lúc test, bug sửa **trên cùng MR** của task. Task đã merge từ flow cũ thì vẫn mở MR mới cho bug.
+6. Trạng thái thêm chuyển `testing → in_review` (branch tụt develop: cập nhật MR, review và test lại).

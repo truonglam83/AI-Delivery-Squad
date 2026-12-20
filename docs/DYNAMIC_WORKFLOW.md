@@ -23,18 +23,24 @@ flowchart LR
     D1 -- cần sửa --> C
     D1 -- đồng thuận --> T[Viết test → Code → Review]:::agent
     D1 -. gọi người .-> H4[H4 · Lead chốt]:::human --> T
-    T --> MR[Mở MR]:::agent --> D2{{⚖ Debate code}}:::debate
+    T --> SP[Kéo develop mới nhất<br/>vào branch]:::agent --> MR[Mở / cập nhật MR]:::agent --> D2{{⚖ Debate code}}:::debate
+    SP -- xung đột --> T
     D2 -- cần sửa --> T
     D2 -. gọi người .-> H6[H6 · Reviewer chốt]:::human
-    D2 -- đồng thuận --> CI[Chờ CI xanh rồi merge]:::agent
-    H6 --> CI
-    CI -- CI đỏ --> T
-    CI --> RT[QA Runner chạy test]:::agent --> D3{{⚖ Debate kết quả test}}:::debate
+    D2 -- đồng thuận --> ST[Kéo develop mới nhất<br/>assign tester]:::agent
+    H6 --> ST
+    ST -- xung đột --> T
+    ST --> RT[QA Runner chạy test<br/>trên branch đã bằng develop]:::agent --> F1{Branch tụt develop?}:::agent
+    F1 -- tụt: Change request trên MR --> SP
+    F1 -- bằng --> D3{{⚖ Debate kết quả test}}:::debate
     D3 -. gọi người .-> H8[H8 · Tester chốt]:::human
     D3 -- pass --> EV[Evidence: xlsx, ảnh, JSON<br/>đẩy lên git, gửi link]:::agent
     H8 --> EV
-    D3 -- bug thật --> BUG[Log bug issue<br/>MR mới cho bug]:::agent -- chạy lại từ đầu --> S
-    EV --> H11[H11 · Lead duyệt evidence]:::human -- approve --> DONE([Done: đóng bug, rồi issue gốc]):::agent
+    D3 -- bug thật --> BUG[Log bug issue<br/>sửa trên cùng MR]:::agent -- chạy lại từ đầu --> S
+    EV --> H11[H11 · Lead duyệt evidence]:::human -- approve --> F2{Branch tụt develop?}:::agent
+    F2 -- tụt: Change request trên MR --> SP
+    F2 -- bằng --> CI[Chờ CI xanh rồi merge]:::agent --> DONE([Done: đóng bug, rồi issue gốc]):::agent
+    CI -- CI đỏ --> T
     H11 -- change request: test lại, bug thì log bug --> RT
 ```
 
@@ -99,14 +105,15 @@ Khi người góp ý ở cổng (Change request), debate mở **lượt mới**:
 | 3 | **Hội đồng hướng xử lý**: Tech Lead, QA, Review (khi impact cao), Solution bảo vệ | debate | |
 | 4 | H4 (escalation) | Lead | Chỉ khi hội đồng gọi |
 | 5 | Case hồi quy, viết test trước, code, self-review, soát bảo mật và chất lượng test, AI review | A4, A6, A7, A8 | |
-| 6 | Mở MR | W2 | |
+| 6 | Kéo develop mới nhất vào branch (xung đột thì Dev Agent tự gộp), mở hoặc cập nhật MR | W2 | |
 | 7 | **Hội đồng code review**: Tech Lead, Review, QA dự bị, Dev bảo vệ; revise thì Dev Agent tự sửa và push lên cùng MR | debate | |
 | 8 | H6 (escalation) | Reviewer | Chỉ khi hội đồng gọi |
-| 9 | Merge, QA Runner tự chạy test case, kiểm lại bug | W2, A9 | |
+| 9 | **Chưa merge.** Kéo develop mới nhất vào branch, assign tester; QA Runner chạy test case trên branch đó, kiểm lại bug. Trước debate kết quả test, kiểm branch có tụt develop không: tụt thì task bị trả về (comment **Change request** trên MR), quay lại bước 6 rồi review và test lại | W2, A9 | |
 | 10 | **Hội đồng kết quả test**: QA Runner; có case fail thì thêm Dev và QA Designer cãi lỗi ở code hay ở test case | debate | |
-| 11 | H8 (escalation): đồng thuận "bug thật" thì tự log bug và quay vòng sửa. Mỗi vòng bug sửa ở branch mới `bug/<BUG-ID>-…` và mở **MR mới**, MR link tới bug và issue gốc | Tester | Chỉ khi hội đồng gọi |
+| 11 | H8 (escalation): đồng thuận "bug thật" thì tự log bug và quay vòng sửa. Task chưa merge nên bug sửa **trên cùng MR** của task, MR link tới bug | Tester | Chỉ khi hội đồng gọi |
 | 12 | Xuất xlsx test case, **gói evidence và đẩy lên git** (branch `evidence/<TASK-ID>`), gửi link vào issue | W4 | |
-| 13 | H11: **Lead review evidence** trên git rồi approve thì mới Done (đầu ra cuối luôn là người); thiếu thì chạy lại test | Lead | Luôn luôn |
+| 13 | H11: **Lead review evidence** trên git rồi approve; thiếu thì chạy lại test | Lead | Luôn luôn |
+| 13b | Sau H11: kiểm branch còn bằng develop (tụt thì trả về bước 6, Change request trên MR), chờ CI xanh rồi **merge vào develop** | W2 | |
 | 14 | Đóng issue (tool vẫn kiểm test pass). Bug đã test lại pass đóng trước, **issue gốc chỉ đóng khi mọi bug đã đóng** | W2 | |
 
 H9 (vòng sửa quá giới hạn) giữ nguyên: luôn là người quyết.
@@ -115,7 +122,7 @@ H9 (vòng sửa quá giới hạn) giữ nguyên: luôn là người quyết.
 
 Post lên issue và lưu `artifacts/test-evidence/<TASK>/evidence.json`:
 
-- **Source**: link MR, branch, commit, merge SHA, file đã đổi.
+- **Source**: link MR, branch, commit, file đã đổi (merge sau khi Lead duyệt gói này).
 - **Test tự động**: lệnh chạy, pass hay không, test mới, bảng AC → test chứng minh.
 - **Test case**: số pass/tổng, file xlsx (cột Evidence nhúng ảnh), link từng ảnh.
 - **Debate**: kết luận từng hội đồng (số vòng, tin cậy, rủi ro, tóm tắt).

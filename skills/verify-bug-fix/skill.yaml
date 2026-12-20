@@ -10,9 +10,12 @@ inputs:
 - name: test_suite
   contract: TestSuite
   description: Test case, có case regression
-- name: merge
-  contract: MergeResult
-  description: Bản code đã merge
+- name: pull_request
+  contract: PullRequestRef
+  description: MR của task (bug sửa trên cùng MR)
+- name: branch_sync
+  contract: BranchSync
+  description: Branch đã kéo develop mới nhất
 - name: bugs
   contract: BugIssueSet
   description: Bug vòng trước
@@ -24,7 +27,7 @@ steps:
 - id: 1
   action: Không có bug vòng trước thì trả all_fixed true, không chạy gì
 - id: 2
-  action: Chạy lại case của từng bug trên bản đã merge, chụp và khoanh
+  action: Chạy lại case của từng bug trên branch của MR (đã bằng develop), chụp và khoanh
 - id: 3
   action: Chạy case regression liên quan
 - id: 4

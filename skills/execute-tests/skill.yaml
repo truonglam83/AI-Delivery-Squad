@@ -1,18 +1,19 @@
 id: execute-tests
 version: 1.1.0
 name: Chạy test case
-description: QA Runner chạy app từ code đã merge, thực hiện từng test case, ghi kết quả có bằng chứng và soạn bug cho case fail.
+description: QA Runner chạy app từ branch của task (đã kéo develop mới nhất, chưa merge), thực hiện từng test case, ghi kết quả có bằng chứng và soạn bug cho case fail.
 kind: llm
 inputs:
   - {name: task, contract: Task, description: "Task cần test"}
   - {name: issue, contract: PublishedIssue, description: "Issue gốc để bug link tới"}
   - {name: test_suite, contract: TestSuite, description: "Test case"}
-  - {name: merge, contract: MergeResult, description: "Bản code đã merge cần test"}
+  - {name: pull_request, contract: PullRequestRef, description: "MR của task cần test"}
+  - {name: branch_sync, contract: BranchSync, description: "Branch đã kéo develop mới nhất (head_sha, up_to_date)"}
 output: {contract: TestRunResult, description: "Kết quả từng case và bug nháp"}
 preconditions:
-  - MR đã merge (QA Runner tự chạy, hoặc tester bấm Run khi dự án bật manual_test_start)
+  - Reviewer đã duyệt MR (H6) và branch đã kéo develop mới nhất (QA Runner tự chạy, hoặc tester bấm Run khi dự án bật manual_test_start)
 steps:
-  - {id: 1, action: "Khởi động app tại merge_sha"}
+  - {id: 1, action: "Pull branch của MR (đã bằng develop mới nhất) rồi khởi động app"}
   - {id: 2, action: "Chạy từng test case theo đúng steps, ghi actual và evidence"}
   - {id: 3, action: "Chụp màn hình ở bước kiểm tra kết quả, khoanh đúng chỗ được test, lưu vào screenshots"}
   - {id: 4, action: "Soạn BugReport cho mỗi case fail hoặc blocked, link issue gốc"}

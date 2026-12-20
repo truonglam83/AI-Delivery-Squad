@@ -60,6 +60,13 @@ class Worktrees:
             self.git("-C", str(self.repo), "worktree", "add", "-B", branch, str(path), start)
             if not remote:
                 self.git("-C", str(path), "push", "-u", "origin", branch)
+        else:
+            # Worktree đã có: kéo branch trên GitHub về (bước sync-branch có thể vừa merge develop vào branch ở remote)
+            try:
+                self.git("-C", str(path), "fetch", "origin", branch)
+                self.git("-C", str(path), "merge", "--ff-only", f"origin/{branch}")
+            except subprocess.CalledProcessError:
+                pass  # chưa có trên remote hoặc lệch: agent tự xử lý khi push bị từ chối
         return path
 
 

@@ -68,6 +68,23 @@ class FakeGitHub:
         self.calls.append(("merge_pr", pr_number))
         return "f" * 40
 
+    def branch_behind(self, branch, base):
+        """Test đặt self.behind[branch] = [3, 0, ...] để giả branch tụt develop (lấy lần lượt, phần tử cuối giữ nguyên)."""
+        seq = getattr(self, "behind", {}).get(branch)
+        n = (seq.pop(0) if len(seq) > 1 else seq[0]) if seq else 0
+        self.calls.append(("branch_behind", branch, base, n))
+        return n
+
+    def merge_base_into(self, branch, base):
+        """Test đặt self.conflicts = {branch} để giả xung đột khi merge develop vào branch."""
+        if branch in getattr(self, "conflicts", set()):
+            self.calls.append(("merge_base_into", branch, base, "conflict"))
+            return "conflict"
+        self.behind = getattr(self, "behind", {})
+        self.behind[branch] = [0]
+        self.calls.append(("merge_base_into", branch, base, "updated"))
+        return "updated"
+
     def close_issue(self, number, comment):
         self.comment(number, comment)
         self.issues.setdefault(number, {"labels": [], "assignees": []})["state"] = "closed"
