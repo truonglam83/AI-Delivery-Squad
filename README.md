@@ -5,7 +5,7 @@
 
 **Hệ thống agent tự động hoá việc giao phần mềm: từ tài liệu khách hàng tới issue Done trên GitHub.**
 
-Agent làm việc chính (phân tích, viết yêu cầu, thiết kế, chia task, viết test, code, review, chạy test), con người chỉ duyệt và bắt lỗi. Người bấm chạy một lần, **hội đồng agent tự debate** để chốt từng kết quả quan trọng; người chỉ được gọi khi debate không tự chốt được. Cuối mỗi task, evidence được đẩy lên git và **Lead duyệt thì task mới Done**.
+Agent làm việc chính (phân tích, viết yêu cầu, thiết kế, chia task, viết test, code, review, chạy test), con người chỉ duyệt và bắt lỗi. Người bấm chạy một lần, **hội đồng agent tự debate** để chốt từng kết quả quan trọng; người chỉ được gọi khi debate không tự chốt được. Code luôn được test trên `develop` mới nhất. Cuối mỗi task, evidence được đẩy lên git và **Lead duyệt thì MR mới được merge**, task mới Done.
 
 ![Sơ đồ workflow task trên UI](docs/img/workflow-task.png)
 
@@ -25,6 +25,7 @@ Bản demo chỉ cần trình duyệt, không cần token, không tốn tiền. 
 - **[Agent tự debate, người chỉ chốt khi cần](docs/DYNAMIC_WORKFLOW.md)**: 6 hội đồng (yêu cầu, kế hoạch, hướng xử lý, code, kết quả test, change request), có trọng tài độc lập; luật `autonomy` quyết định khi nào gọi người.
 - **[Flow từ tài liệu tới Done](docs/WORKFLOW.md)**: giai đoạn dự án chạy một lần, mỗi issue một luồng tự chạy, xử lý khi khách đổi tài liệu giữa chừng.
 - **[GitHub là nguồn sự thật](docs/WORKFLOW.md)**: issue, branch, PR, biên bản debate, kết quả test và gói bằng chứng đều nằm trên repo.
+- **[Merge sau khi Lead duyệt, test trên develop mới nhất](docs/WORKFLOW.md)**: trước khi test, branch được kéo `develop` mới nhất; branch tụt `develop` lúc chốt test hay lúc merge thì task bị trả về (Change request trên MR). Bug lúc test sửa trên cùng MR.
 - **[Kiểm tra độc lập, Done do tool chốt](docs/WORKFLOW.md)**: agent kiểm tra chạy model khác Dev Agent, issue chỉ đóng khi test pass hết.
 - **[Agent chỉ thao tác qua MCP](mcp/README.md)**: cấp đúng tool được phép, chặn push lên `main`/`develop`, ghi log mọi lần gọi.
 - **[Mọi thứ là file khai báo](docs/SKILL_SYSTEM.md)**: agent, skill, workflow viết bằng YAML, có validator kiểm tra chéo.

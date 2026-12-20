@@ -2,7 +2,7 @@
 
 File này sinh tự động từ `agents/`, `skills/`, `workflows/` bằng `python -m src.registry catalog > docs/AGENTS_AND_SKILLS.md`. Sửa YAML rồi chạy lại, không sửa tay.
 
-Tổng: 16 agent, 52 skill, 5 workflow.
+Tổng: 16 agent, 54 skill, 5 workflow.
 
 ## Bảng agent
 
@@ -19,7 +19,7 @@ Tổng: 16 agent, 52 skill, 5 workflow.
 | A9 | QA Runner Agent (`qa_runner`) | Verifier (khác họ) | Đọc | [execute-tests](#execute-tests), [draft-bug-report](#draft-bug-report), [verify-bug-fix](#verify-bug-fix), [debate-critique](#debate-critique) |
 | A10 | A10 Skill Coach (`skill_coach`) | Suy luận | Đọc | [analyze-run-feedback](#analyze-run-feedback), [propose-skill-patch](#propose-skill-patch) |
 | W1 | W1 Ingestor (`ingestor`) | Không dùng LLM | Đọc | [ingest-documents](#ingest-documents), [diff-documents](#diff-documents) |
-| W2 | W2 GitHub Sync (`github_sync`) | Không dùng LLM | Ghi | [publish-issues](#publish-issues), [open-pull-request](#open-pull-request), [merge-pull-request](#merge-pull-request), [publish-bugs](#publish-bugs), [close-issue](#close-issue), [flag-affected-issues](#flag-affected-issues) |
+| W2 | W2 GitHub Sync (`github_sync`) | Không dùng LLM | Ghi | [publish-issues](#publish-issues), [open-pull-request](#open-pull-request), [sync-branch](#sync-branch), [check-branch-fresh](#check-branch-fresh), [merge-pull-request](#merge-pull-request), [publish-bugs](#publish-bugs), [close-issue](#close-issue), [flag-affected-issues](#flag-affected-issues) |
 | W3 | W3 Assigner (`assigner`) | Không dùng LLM | Ghi | [assign-work](#assign-work), [rebalance-load](#rebalance-load) |
 | W4 | W4 Test Report (`test_reporter`) | Không dùng LLM | Ghi | [export-test-report](#export-test-report), [build-evidence-pack](#build-evidence-pack) |
 | W5 | W5 Skill Regression (`skill_regression`) | Không dùng LLM | Đọc | [run-skill-regression](#run-skill-regression) |
@@ -791,7 +791,7 @@ Dev Agent code task trong git worktree riêng, viết unit test, chạy test, co
 
 **Mục tiêu:** Sinh code cho đúng một task để dev người chỉ cần đọc và duyệt ở cổng G2. Code nằm trong git worktree riêng của task, branch `task/<TASK-ID>-<slug>` do A6 đã tách từ `develop`.
 
-- **Đầu vào:** `task` (Task), `assignment` (Assignment), `spec` (TechSpec), `test_suite` (TestSuite), `solution` (SolutionProposal), `test_code` (TestCodeResult), `review` (ReviewResult, không bắt buộc), `peer_review` (GateDecision, không bắt buộc), `bugs` (BugIssueSet, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
+- **Đầu vào:** `task` (Task), `assignment` (Assignment), `spec` (TechSpec), `test_suite` (TestSuite), `solution` (SolutionProposal), `test_code` (TestCodeResult), `review` (ReviewResult, không bắt buộc), `peer_review` (GateDecision, không bắt buộc), `bugs` (BugIssueSet, không bắt buộc), `pull_request` (PullRequestRef, không bắt buộc), `merge` (MergeResult, không bắt buộc), `branch_sync` (BranchSync, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `ImplementationResult`: Branch, commit, file đổi, kết quả test
 - **Điều kiện:** Task đã bắt đầu (tự chạy, hoặc dev bấm Run khi dự án bật manual_task_start)
 - **Dùng ở:** `task#implement`
@@ -807,6 +807,7 @@ Dev Agent code task trong git worktree riêng, viết unit test, chạy test, co
     - `SK-IMPL-02` (script, blocker): Test pass và mọi AC của task có bằng chứng
     - `SK-IMPL-03` (script, blocker): Vòng sửa bug thì mọi bug được liệt kê trong fixed_bugs
     - `SK-IMPL-04` (script, blocker): Vòng sửa review thì mọi blocker được xử lý
+    - `SK-IMPL-07` (script, blocker): Task đã merge mà còn bug mở thì sửa ở branch mới bug/<BUG-ID>-<mô tả> để mở MR mới
     - `SK-IMPL-06` (script, blocker): Không sửa file test do agent viết test tạo ra
     - `SK-IMPL-05` (llm, major): Chỉ sửa file có trong kế hoạch; file ngoài kế hoạch phải giải thích trong summary
 - **Không được làm:**
@@ -1059,16 +1060,16 @@ Tester thực thi test case đúng từng bước, ghi bằng chứng thật (�
 
 **Chạy test case** · v1.1.0 · LLM
 
-QA Runner chạy app từ code đã merge, thực hiện từng test case, ghi kết quả có bằng chứng và soạn bug cho case fail.
+QA Runner chạy app từ branch của task (đã kéo develop mới nhất, chưa merge), thực hiện từng test case, ghi kết quả có bằng chứng và soạn bug cho case fail.
 
 **Mục tiêu:** Cho tester kết quả từng case kèm bằng chứng để quyết ở cổng G4: pass hết hay log bug.
 
-- **Đầu vào:** `task` (Task), `issue` (PublishedIssue), `test_suite` (TestSuite), `merge` (MergeResult)
+- **Đầu vào:** `task` (Task), `issue` (PublishedIssue), `test_suite` (TestSuite), `pull_request` (PullRequestRef), `branch_sync` (BranchSync)
 - **Đầu ra:** `TestRunResult`: Kết quả từng case và bug nháp
-- **Điều kiện:** MR đã merge (QA Runner tự chạy, hoặc tester bấm Run khi dự án bật manual_test_start)
+- **Điều kiện:** Reviewer đã duyệt MR (H6) và branch đã kéo develop mới nhất (QA Runner tự chạy, hoặc tester bấm Run khi dự án bật manual_test_start)
 - **Dùng ở:** `task#run_tests`
 - **Các bước:**
-    1. Khởi động app tại merge_sha
+    1. Pull branch của MR (đã bằng develop mới nhất) rồi khởi động app
     2. Chạy từng test case theo đúng steps, ghi actual và evidence
     3. Chụp màn hình ở bước kiểm tra kết quả, khoanh đúng chỗ được test, lưu vào screenshots
     4. Soạn BugReport cho mỗi case fail hoặc blocked, link issue gốc
@@ -1115,12 +1116,12 @@ Khi task quay lại test sau khi sửa bug, chạy lại case của từng bug v
 
 **Mục tiêu:** Xác nhận bug đã sửa và không làm hỏng chỗ khác. Kết quả hiện ở H8 cùng execute-tests.
 
-- **Đầu vào:** `task` (Task), `test_suite` (TestSuite), `merge` (MergeResult), `bugs` (BugIssueSet, không bắt buộc)
+- **Đầu vào:** `task` (Task), `test_suite` (TestSuite), `pull_request` (PullRequestRef), `branch_sync` (BranchSync), `bugs` (BugIssueSet, không bắt buộc)
 - **Đầu ra:** `BugFixVerification`: Từng bug đã sửa hay chưa, case hồi quy đã chạy
 - **Dùng ở:** `task#verify_fixes`
 - **Các bước:**
     1. Không có bug vòng trước thì trả all_fixed true, không chạy gì
-    2. Chạy lại case của từng bug trên bản đã merge, chụp và khoanh
+    2. Chạy lại case của từng bug trên branch của MR (đã bằng develop), chụp và khoanh
     3. Chạy case regression liên quan
     4. Ghi kết quả từng bug
 - **Check:**
@@ -1269,7 +1270,7 @@ Worker thực hiện mọi thao tác ghi lên GitHub, không dùng LLM.
 
 - File: `agents/github_sync.yaml`
 - Model: Không dùng LLM, quyền ghi
-- Tool được dùng: `github.create_issue`, `github.open_pr`, `github.read_pr`, `github.assign`, `github.merge_pr`, `github.close_issue`, `github.comment`, `github.update_labels`
+- Tool được dùng: `github.create_issue`, `github.open_pr`, `github.read_pr`, `github.assign`, `github.ci_status`, `github.compare_branch`, `github.update_branch`, `github.merge_pr`, `github.close_issue`, `github.comment`, `github.update_labels`
 
 ### publish-issues
 
@@ -1298,7 +1299,7 @@ Mở PR từ branch của task với Refs issue (không Closes, để issue còn
 
 **Mục tiêu:** Một task có đúng một PR suốt vòng đời, kể cả qua nhiều vòng sửa.
 
-- **Đầu vào:** `implementation` (ImplementationResult), `issue` (PublishedIssue), `assignment` (Assignment)
+- **Đầu vào:** `implementation` (ImplementationResult), `issue` (PublishedIssue), `assignment` (Assignment), `bugs` (BugIssueSet, không bắt buộc), `pull_request` (PullRequestRef, không bắt buộc), `merge` (MergeResult, không bắt buộc)
 - **Đầu ra:** `PullRequestRef`: PR đã mở hoặc cập nhật
 - **Dùng ở:** `task#open_pr`
 - **Các bước:**
@@ -1312,25 +1313,67 @@ Mở PR từ branch của task với Refs issue (không Closes, để issue còn
     - Không add reviewer ở bước này.
     - Không dùng `Closes #` trong body.
 
+### sync-branch
+
+**Kéo develop mới nhất vào branch** · v1.0.0 · code, không dùng LLM
+
+Trước khi mở hoặc cập nhật MR và trước khi test, so branch của task với nhánh gốc (develop); tụt thì merge develop vào branch ngay trên GitHub. Xung đột thì không đi tiếp, trả về Dev Agent tự gộp.
+
+**Mục tiêu:** Code được review và test luôn là code của task **cộng với develop mới nhất**. Branch tụt develop thì kết quả test không còn đúng khi merge.
+
+- **Đầu vào:** `implementation` (ImplementationResult, không bắt buộc), `pull_request` (PullRequestRef, không bắt buộc), `issue` (PublishedIssue, không bắt buộc), `assignment` (Assignment, không bắt buộc)
+- **Đầu ra:** `BranchSync`: Branch đã bằng develop chưa, xung đột hay không
+- **Dùng ở:** `task#sync_pr`, `task#sync_for_test`
+- **Các bước:**
+    1. So branch với develop (GitHub compare): tụt bao nhiêu commit
+    2. Tụt thì merge develop vào branch trên GitHub (Update branch)
+    3. Xung đột thì comment lên MR, trả ok=false để Dev Agent tự gộp
+    4. Bước trước khi test: assign tester vào issue gốc
+- **Check:**
+    - `SK-SYNC-01` (schema, blocker): BranchSync hợp lệ: xung đột thì ok=false, cập nhật xong thì up_to_date=true
+- **Không được làm:**
+    - Không rebase hay force-push branch của task.
+    - Không tự sửa xung đột.
+
+### check-branch-fresh
+
+**Kiểm branch có tụt develop không** · v1.0.0 · code, không dùng LLM
+
+Trước khi debate kết quả test và trước khi merge, kiểm branch của task có tụt so với develop không. Tụt thì kết quả test không còn đúng, workflow quay về bước cập nhật MR để kéo develop vào rồi test lại.
+
+**Mục tiêu:** Kết quả test chỉ có giá trị nếu test trên code bằng develop mới nhất. Develop có commit mới trong lúc test (task khác vừa merge) thì phải cập nhật MR và test lại.
+
+- **Đầu vào:** `pull_request` (PullRequestRef)
+- **Đầu ra:** `BranchSync`: up_to_date=false khi branch tụt develop
+- **Dùng ở:** `task#check_before_debate`, `task#check_before_merge`
+- **Các bước:**
+    1. So branch của MR với develop (GitHub compare)
+    2. Tụt thì trả up_to_date=false; engine post Change request lên MR và trả task về bước cập nhật MR
+- **Check:**
+    - `SK-FRESH-01` (schema, blocker): BranchSync hợp lệ
+- **Không được làm:**
+    - Không tự cập nhật branch ở bước này, chỉ kiểm.
+
 ### merge-pull-request
 
 **Merge PR** · v1.0.0 · code, không dùng LLM
 
-Merge MR sau khi cổng G3 qua (hội đồng debate code đồng thuận, hoặc reviewer approve ở H6 khi leo thang), rồi assign tester vào issue để chuyển sang Need test.
+Merge MR vào develop sau khi Lead duyệt evidence (H11) và branch đã bằng develop, chỉ khi CI xanh. Tester đã được assign từ lúc chuyển sang test.
 
-**Mục tiêu:** Đưa code đã duyệt vào nhánh chính để tester chạy.
+**Mục tiêu:** Đưa code đã review (H6), đã test trên develop mới nhất và đã được Lead duyệt evidence (H11) vào develop.
 
 - **Đầu vào:** `pull_request` (PullRequestRef), `issue` (PublishedIssue), `assignment` (Assignment)
 - **Đầu ra:** `MergeResult`: SHA merge và tester được assign
-- **Điều kiện:** Cổng G3 Approve
+- **Điều kiện:** Lead approve evidence ở H11; Branch đã bằng develop (check_before_merge)
 - **Dùng ở:** `task#merge`
 - **Các bước:**
-    1. Merge PR bằng squash
-    2. Assign tester đã chia sẵn vào issue gốc
+    1. Chờ CI của MR xong; đỏ thì không merge, comment check đỏ, trả merged=false
+    2. CI xanh thì merge PR bằng squash
 - **Check:**
     - `SK-MRG-01` (schema, blocker): Có merge_sha
 - **Không được làm:**
-    - Không merge khi G3 chưa Approve.
+    - Không merge khi Lead chưa approve evidence ở H11, hoặc branch tụt develop.
+    - Không merge khi CI đỏ hoặc còn đang chạy.
 
 ### publish-bugs
 
@@ -1340,12 +1383,13 @@ Tạo GitHub issue loại bug cho từng bug tester đã xác nhận, link tới
 
 **Mục tiêu:** Mỗi bug thành một issue riêng, link về issue gốc của dev để truy vết.
 
-- **Đầu vào:** `test_run` (TestRunResult), `bug_reports` (BugReportSet, không bắt buộc)
+- **Đầu vào:** `test_run` (TestRunResult), `bug_reports` (BugReportSet, không bắt buộc), `bugs` (BugIssueSet, không bắt buộc), `bug_fix` (BugFixVerification, không bắt buộc), `pull_request` (PullRequestRef, không bắt buộc)
 - **Đầu ra:** `BugIssueSet`: Bug issue đã tạo
 - **Điều kiện:** Tester chọn có bug ở cổng G4
 - **Dùng ở:** `task#log_bugs`
 - **Các bước:**
     1. Tạo issue cho từng bug với label type bug, severity, status Todo, body link issue gốc
+    2. Giữ bug các vòng trước; bug test lại đã fixed thì đóng, comment MR đã sửa
 - **Check:**
     - `SK-PBUG-01` (schema, blocker): Mỗi bug nháp có một issue
 - **Không được làm:**
@@ -1359,7 +1403,7 @@ Tạo GitHub issue loại bug cho từng bug tester đã xác nhận, link tới
 
 **Mục tiêu:** Kết thúc vòng đời task trên GitHub khi tester đã nghiệm thu.
 
-- **Đầu vào:** `issue` (PublishedIssue), `test_run` (TestRunResult), `bugs` (BugIssueSet, không bắt buộc)
+- **Đầu vào:** `issue` (PublishedIssue), `test_run` (TestRunResult), `bugs` (BugIssueSet, không bắt buộc), `pull_request` (PullRequestRef, không bắt buộc)
 - **Đầu ra:** `CloseResult`: Issue và bug đã đóng
 - **Điều kiện:** Cổng G4 Approve
 - **Dùng ở:** `task#close`
@@ -1491,7 +1535,7 @@ Cuối task, gom bằng chứng để người chỉ cần verify: link MR và c
 
 **Mục tiêu:** Agent làm và tự chốt; người chỉ **verify bằng chứng**. Skill này (worker, không dùng LLM) gom mọi bằng chứng của task vào một chỗ và post lên issue: source (MR, commit), test tự động, test case kèm ảnh, file xlsx, kết luận các hội đồng debate và một file JSON chứa toàn bộ output. Đủ bằng chứng thì cổng verify tự qua và issue được đóng; thiếu thì người được gọi, kèm danh sách thiếu gì.
 
-- **Đầu vào:** `task` (Task), `issue` (PublishedIssue), `implementation` (ImplementationResult), `pull_request` (PullRequestRef), `merge` (MergeResult), `test_run` (TestRunResult), `test_report` (TestReport), `solution_debate` (DebateVerdict, không bắt buộc), `code_debate` (DebateVerdict, không bắt buộc), `test_debate` (DebateVerdict, không bắt buộc)
+- **Đầu vào:** `task` (Task), `issue` (PublishedIssue), `implementation` (ImplementationResult), `pull_request` (PullRequestRef), `freshness` (BranchSync, không bắt buộc), `test_run` (TestRunResult), `test_report` (TestReport), `solution_debate` (DebateVerdict, không bắt buộc), `code_debate` (DebateVerdict, không bắt buộc), `test_debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `EvidencePack`: Gói bằng chứng, complete=false thì missing nói rõ thiếu gì
 - **Dùng ở:** `task#build_evidence`
 - **Các bước:**
