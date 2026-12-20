@@ -11,7 +11,7 @@
 | A5 | Solution Agent | `agents/solution.yaml` | Đề xuất hướng xử lý task cho Lead duyệt | Đọc | Suy luận |
 | A6 | Test Writer | `agents/test_writer.yaml` | Test tự động trước khi code, test tái hiện bug | Ghi | Thực thi |
 | A7 | Dev Agent | `agents/dev.yaml` | Code cho mọi test pass, sửa bug theo root cause | Ghi | Thực thi |
-| A8 | Review Agent | `agents/reviewer.yaml` | Sub-agent review trước khi tạo MR (kèm soát bảo mật và chất lượng test); soạn sẵn review ở mọi cổng người duyệt | Đọc | Verifier |
+| A8 | Review Agent | `agents/reviewer.yaml` | Một lượt review AI trước khi tạo MR (gồm cả bảo mật và chất lượng test); soạn sẵn review ở mọi cổng người duyệt | Đọc | Verifier |
 | A9 | QA Runner | `agents/qa_runner.yaml` | Chạy test case, chụp màn hình khoanh chỗ được test, viết bug, kiểm lại bug đã sửa | Đọc | Verifier |
 | A11 | Debate Moderator | `agents/moderator.yaml` | Trọng tài độc lập của mọi hội đồng debate: kết luận đồng thuận, sửa tiếp hay gọi người | Đọc | Verifier |
 | A10 | Skill Coach | `agents/skill_coach.yaml` | Gom lỗi lặp lại sau các lần chạy, đề xuất sửa skill cho H10 duyệt | Đọc | Suy luận |
@@ -21,7 +21,7 @@
 | W4 | Test Report | `agents/test_reporter.yaml` | Xuất file xlsx test case kèm ảnh; gói bằng chứng cuối task cho người verify | Ghi | Không dùng LLM |
 | W5 | Skill Regression | `agents/skill_regression.yaml` | Chạy skill cũ và mới trên ví dụ đã lưu trước H10 | Đọc | Không dùng LLM |
 
-Model: Suy luận là Claude Opus; Thực thi là Claude Sonnet hoặc Gemini Flash; Verifier là model khác họ với Thực thi (ví dụ Gemini Pro). Đổi trong YAML của từng agent và `config/llm_router.py`.
+Model (tầng khai trong YAML agent, model thật trong `config/models.yaml`): **Suy luận** (thiết kế: Tech Lead, Solution) là Claude Opus; **Phân tích** (PM, BA) là Claude Sonnet; **Thực thi** là Claude Sonnet; **Verifier** là Claude Opus, đã chốt sẽ đổi sang họ model khác Thực thi (ví dụ Gemini Pro); **Nhẹ** là Claude Haiku, dùng cho skill soạn chữ khai `model: light` trong `skill.yaml` (nháp review ở cổng, soạn bug).
 
 ---
 

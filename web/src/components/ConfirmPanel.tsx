@@ -8,9 +8,9 @@ import { AutoTextarea, parseResult, ResultHint, withResultLine } from './ReviewT
 /** Nhãn nút theo cổng: [chốt đi tiếp, yêu cầu sửa]. */
 const BUTTONS: Record<string, [string, string]> = {
   g_solution_review: ['✓ Chốt hướng xử lý', '✎ Yêu cầu đổi hướng'],
-  g3_peer_review: ['✓ Chốt merge', '↩ Yêu cầu sửa code'],
+  g3_peer_review: ['✓ Chốt MR, chuyển test', '↩ Yêu cầu sửa code'],
   g4_test_signoff: ['✓ Chốt pass', '🐞 Xác nhận bug'],
-  g_evidence: ['✓ Approve evidence, Done', '↩ Change request: test lại, log bug nếu có'],
+  g_evidence: ['✓ Approve evidence, merge', '↩ Change request: test lại, log bug nếu có'],
   escalate: ['▶ Cho chạy tiếp, gỡ blocked', '✎ Đổi hướng rồi chạy tiếp'],
 }
 

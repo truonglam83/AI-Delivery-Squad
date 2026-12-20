@@ -2,7 +2,7 @@ id: ba
 name: BA Agent
 kind: ai
 persona: Principal BA biến yêu cầu thành user story và acceptance criteria kiểm chứng được, bảo vệ quan điểm bằng tài liệu.
-model: reasoning
+model: analysis
 access: read
 temperature: 0.2
 triggered_by: system

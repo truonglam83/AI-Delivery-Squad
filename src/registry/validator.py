@@ -248,6 +248,9 @@ class Validator:
         if set(n.route.cases) != vals:
             self.err("WF-ROUTE", nw, f"route.cases phải phủ đúng {sorted(vals)}, đang có {sorted(n.route.cases)}")
         seen = set()
+        seats = [p for p in n.panel if not p.reserve]
+        if len(seats) > 3:
+            self.err("WF-DEBATE", nw, f"hội đồng tối đa 3 agent chính (đang {len(seats)}); agent thêm để reserve, trọng tài mời khi cần")
         for p in n.panel:
             if p.agent in seen:
                 self.err("WF-DEBATE", nw, f"agent '{p.agent}' ngồi hai ghế trong panel")
@@ -324,8 +327,9 @@ class Validator:
                 continue
             if ag.access != "read":
                 self.err("WF-INDEP", nw, "agent kiểm tra độc lập phải access=read")
-            if ag.model == oa.model:
-                self.err("WF-INDEP", nw, f"agent kiểm tra dùng cùng model '{ag.model}' với node '{other}'")
+            mine, theirs = (sk.model or ag.model), (self.reg.skills[o.skill].model if o.skill in self.reg.skills else None) or oa.model
+            if mine == theirs:
+                self.err("WF-INDEP", nw, f"agent kiểm tra dùng cùng model '{mine}' với node '{other}'")
             if ag.id == oa.id:
                 self.err("WF-INDEP", nw, f"không được tự kiểm tra chính mình ('{other}' cùng agent)")
         if n.writes in wf.state and wf.state[n.writes] != sk.output.contract:
@@ -440,8 +444,8 @@ class Validator:
             for n in wf.nodes:
                 out = {n.sets_status} if n.sets_status else st_in[n.id]
                 hops = [(t, out) for t in _normal_targets(n)]
-                if n.sets_status and n.route and n.route.field == "merged":
-                    # merge CI đỏ (merged=false): engine giữ trạng thái cũ, không đặt sets_status
+                if n.sets_status and n.route and n.route.field in ("merged", "ok"):
+                    # merge CI đỏ (merged=false) hay kéo develop xung đột (ok=false): engine giữ trạng thái cũ, không đặt sets_status
                     hops = [(t, st_in[n.id] if k == "false" else out) for k, t in n.route.cases.items()]
                 if n.on_max_visits:
                     hops.append((n.on_max_visits, st_in[n.id]))

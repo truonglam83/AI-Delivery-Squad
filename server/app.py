@@ -298,6 +298,11 @@ class Project:
             raise HTTPException(409, f"Issue #{n} đang chờ {w['gate']}, không phải {gate}")
         if w.get("actor") and w["actor"] != actor:
             raise HTTPException(403, f"Cổng {w['gate']} chờ {w['actor']}, không phải {actor}")
+        # Cổng không gán người cụ thể (skill_failed, budget_limit...) thì người bấm phải có đúng role, như cổng flow dự án
+        if not w.get("actor") and w.get("role"):
+            roles = next((m["roles"] for m in self.members() if m["login"].lower() == actor.lower()), [])
+            if w["role"] not in roles:
+                raise HTTPException(403, f"Cổng {w['gate']} cần role {w['role']}, {actor} không có")
         return w
 
     def start_run(self, n: int, actor: str) -> None:

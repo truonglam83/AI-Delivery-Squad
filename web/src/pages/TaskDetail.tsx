@@ -80,7 +80,7 @@ export function TaskDetail() {
         <div className="people row gap wrap small">
           <span>Dev: <Person login={issue.assignee} /></span>
           <ReviewerField issue={issue} reviewDone={run.nodeStates['g3_peer_review'] === 'done'} />
-          <span>Tester: <Person login={issue.tester} />{!issue.testerAssigned && <span className="muted"> (dự kiến, assign khi merge)</span>}</span>
+          <span>Tester: <Person login={issue.tester} />{!issue.testerAssigned && <span className="muted"> (dự kiến, assign khi chuyển test)</span>}</span>
           <span>{issue.points} point</span>
           {issue.branch && <span>Branch: <code>{issue.branch}</code></span>}
           {issue.prNumber && (

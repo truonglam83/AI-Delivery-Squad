@@ -3,6 +3,7 @@ version: 1.0.0
 name: Viết bug tái hiện được
 description: 'Khi tester chọn có bug ở H8, viết lại từng bug: bước tối thiểu để tái hiện, mong đợi, thực tế, mức độ theo ảnh hưởng, đính ảnh đã khoanh, mỗi bug một lỗi.'
 kind: llm
+model: light   # soạn chữ, không cần suy luận nặng: Haiku
 inputs:
 - name: issue
   contract: PublishedIssue

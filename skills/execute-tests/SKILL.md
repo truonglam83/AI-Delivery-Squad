@@ -4,7 +4,7 @@
 Cho tester kết quả từng case kèm bằng chứng để quyết ở cổng G4: pass hết hay log bug.
 
 ## Cách làm
-- **Bước 1.** `app.run` tại `merge.merge_sha`. Không khởi động được thì mọi case là `blocked` và một bug nêu lỗi khởi động.
+- **Bước 1.** Pull branch `pull_request.head_branch` mới nhất (bước trước đã kéo develop vào, `branch_sync.up_to_date`) rồi `app.run`. Không khởi động được thì mọi case là `blocked` và một bug nêu lỗi khởi động.
 - **Bước 2.** Làm đúng `steps` của từng case. `actual` là kết quả thật, `evidence` là response, log hoặc output lệnh.
 - **Bước 3.** Ở bước so kết quả, `app.screenshot` chụp màn hình và **khoanh đúng chỗ đang kiểm** (ô, thông báo, số liệu). Ghi đường dẫn ảnh vào `screenshots` theo thứ tự. Case pass hay fail đều phải có ảnh; ảnh này vào cột Evidence của file xlsx ở bước chốt.
 - **Bước 4.** Case `fail` hoặc `blocked` có một `BugReport`: `parent_issue` = số issue gốc, bước tái hiện, mong đợi, thực tế, mức độ.

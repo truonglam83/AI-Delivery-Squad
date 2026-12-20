@@ -80,7 +80,7 @@ def test_unguarded_loop(sandbox):
 
 
 def test_illegal_status_transition(sandbox):
-    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "merge").update(sets_status="done"))
+    edit(sandbox / "workflows/task.yaml", lambda w: node(w, "sync_for_test").update(sets_status="done"))
     assert "WF-STATUS" in codes(sandbox)
 
 

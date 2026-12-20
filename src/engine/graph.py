@@ -132,6 +132,8 @@ class GraphBuilder:
             body, summary = format_comment(value)
         except Exception as e:
             body, summary = f"(không định dạng được: {e})", type(value).__name__
+        if not body:  # formatter báo không có gì cần người đọc (vd branch đã bằng develop)
+            return None
         ev = {"event": "comment", "node": node.id, "target": node.post_to, "number": number,
               "title": summary.splitlines()[0][:100] if summary else type(value).__name__, "body": body}
         if self.ctx is not None and number:
@@ -244,7 +246,8 @@ class GraphBuilder:
             upd: dict = {"data": {node.writes: output.model_dump(mode="json")}, "visits": {node.id: n},
                          "trace": trace, "next": nxt, "spent": usage["cost_usd"]}
             # MR chưa merge vì CI đỏ (merged=false) thì giữ trạng thái cũ, không chuyển Need test
-            if node.sets_status and getattr(output, "merged", True) is not False:
+            # Branch xung đột khi kéo develop (ok=false) cũng vậy
+            if node.sets_status and getattr(output, "merged", True) is not False and getattr(output, "ok", True) is not False:
                 upd["status"] = node.sets_status
                 trace.append({**self._set_status(node.sets_status, {**data, node.writes: upd["data"][node.writes]}), "node": node.id})
             return upd

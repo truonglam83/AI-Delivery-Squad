@@ -165,24 +165,6 @@ const SCRIPTS: Record<string, NodeScript> = {
       },
     ],
   },
-  self_review: {
-    durationMs: 1500,
-    tokens: 2100,
-    logs: () => ['Dev Agent tự đọc lại diff', 'Dọn 1 import thừa'],
-    summary: () => 'Tự review: sửa 1 lỗi nhỏ',
-  },
-  review_security: {
-    durationMs: 1500,
-    tokens: 2400,
-    logs: () => ['Kiểm tra phân quyền, dữ liệu nhạy cảm, SQL injection'],
-    summary: () => 'Không có lỗ hổng',
-  },
-  review_tests: {
-    durationMs: 1500,
-    tokens: 2200,
-    logs: () => ['Đối chiếu test với AC và test case'],
-    summary: () => 'Test phủ đủ AC',
-  },
   open_pr: {
     durationMs: 1500,
     logs: (i, _r, p) => [
@@ -235,10 +217,30 @@ const SCRIPTS: Record<string, NodeScript> = {
     summary: () => 'Đồng thuận sau 1 vòng · tin cậy 0.9',
     artifacts: (i, _r, p) => [{ kind: 'review', title: 'Biên bản hội đồng · code review', url: web(p, `pull/${i.prNumber}`), body: 'P1-01 [nit] tên hằng số\nP1-02 [nit] docstring\nKết luận: approve' }],
   },
+  sync_pr: {
+    durationMs: 800,
+    logs: (i, _r, p) => [`So ${i.branch ?? 'branch'} với ${p.defaultBranch}: đã bằng, không cần kéo về`],
+    summary: () => 'Branch đã bằng develop',
+  },
+  sync_for_test: {
+    durationMs: 1200,
+    logs: (i, _r, p) => [`MR #${i.prNumber} qua cổng G3 (chưa merge: merge sau khi Lead duyệt evidence)`, `Kéo ${p.defaultBranch} mới nhất vào ${i.branch ?? 'branch'} trên GitHub`, 'Đổi label: status: Need test', `Assign tester ${i.tester} trên GitHub`],
+    summary: (i) => `Branch đã bằng develop, assign tester ${i.tester}`,
+  },
+  check_before_debate: {
+    durationMs: 600,
+    logs: (_i, _r, p) => [`Kiểm branch có tụt ${p.defaultBranch} không: không tụt, kết quả test dùng được (tụt thì Change request trên MR, quay lại cập nhật MR)`],
+    summary: () => 'Branch bằng develop',
+  },
+  check_before_merge: {
+    durationMs: 600,
+    logs: (_i, _r, p) => [`Kiểm branch có tụt ${p.defaultBranch} không trước khi merge: không tụt`],
+    summary: () => 'Branch bằng develop',
+  },
   merge: {
     durationMs: 1500,
-    logs: (i, _r, p) => [`MR #${i.prNumber} qua cổng G3`, `Chờ CI trên commit cuối của MR #${i.prNumber}: xanh (CI đỏ thì không merge, Dev Agent sửa)`, `Squash merge vào ${p.defaultBranch}`, 'Đổi label: status: Need test', `Assign tester ${i.tester} trên GitHub`],
-    summary: (i) => `Merge MR #${i.prNumber}, assign tester ${i.tester}`,
+    logs: (i, _r, p) => [`Lead đã duyệt evidence (H11)`, `Chờ CI trên commit cuối của MR #${i.prNumber}: xanh (CI đỏ thì không merge, Dev Agent sửa)`, `Squash merge vào ${p.defaultBranch}`],
+    summary: (i) => `Merge MR #${i.prNumber} vào develop`,
   },
   run_tests: {
     subagents: [
@@ -294,9 +296,9 @@ const SCRIPTS: Record<string, NodeScript> = {
 const iso = (t: number) => new Date(t).toISOString()
 const node = (id: string) => TASK_WORKFLOW.nodes.find((x) => x.id === id)
 const nodeLabel = (id: string) => node(id)?.label ?? id
-const TEST_CHAIN = ['tester_run', 'run_tests', 'verify_fixes', 'debate_test', 'g4_test_signoff', 'export_report', 'build_evidence', 'g_evidence', 'close', 'done']
-const FIX_CHAIN = ['implement', 'self_review', 'review_security', 'review_tests', 'review_ai', 'open_pr', 'debate_code', 'g3_peer_review']
-const DEV_CHAIN = ['dev_run', 'propose_solution', 'debate_solution', 'g_solution_review', 'design_regression', 'write_tests', ...FIX_CHAIN, 'merge', ...TEST_CHAIN]
+const TEST_CHAIN = ['tester_run', 'run_tests', 'verify_fixes', 'check_before_debate', 'debate_test', 'g4_test_signoff', 'export_report', 'build_evidence', 'g_evidence', 'check_before_merge', 'merge', 'close', 'done']
+const FIX_CHAIN = ['implement', 'review_ai', 'sync_pr', 'open_pr', 'debate_code', 'g3_peer_review']
+const DEV_CHAIN = ['dev_run', 'propose_solution', 'debate_solution', 'g_solution_review', 'design_regression', 'write_tests', ...FIX_CHAIN, 'sync_for_test', ...TEST_CHAIN]
 /** Câu hỏi agent đưa cho người khi dừng ở cổng (khối "Agent cần bạn chốt"), theo cổng. */
 function confirmFor(gate: string, i: Issue, note: string, webBase?: string): ConfirmInfo {
   const high = i.points >= 5
@@ -304,7 +306,7 @@ function confirmFor(gate: string, i: Issue, note: string, webBase?: string): Con
     case 'g_evidence':
       return {
         gate,
-        question: 'Evidence đủ để Done chưa?',
+        question: 'Evidence đủ để merge MR và Done chưa?',
         reasons: ['Đầu ra cuối là người: Lead review evidence rồi approve thì task mới Done'],
         points: [],
         summary: 'Gói evidence: MR và commit, 6/6 test case pass kèm ảnh, file xlsx, JSON biên bản 3 hội đồng debate.',
@@ -325,7 +327,7 @@ function confirmFor(gate: string, i: Issue, note: string, webBase?: string): Con
     case 'g3_peer_review':
       return {
         gate,
-        question: `MR #${i.prNumber ?? ''} merge được chưa?`,
+        question: `MR #${i.prNumber ?? ''} chuyển sang test được chưa? (merge sau H11)`,
         reasons: ['Review Agent vẫn phản đối ở vòng cuối, dự án đặt còn agent phản đối thì gọi người'],
         points: [{ id: 'P2-01', target: 'app/pdf/form.py:42', claim: 'Font tiếng Việt chưa nhúng vào PDF, máy không có font sẽ lỗi dấu', severity: 'blocker', suggestion: 'Nhúng font DejaVu Sans vào file PDF' }],
         summary: 'Dev Agent cho rằng máy chủ luôn có font; Review Agent không đồng ý.',
@@ -384,7 +386,7 @@ function debateFor(nodeId: string, i: Issue, escalated: boolean): DebateMinutes 
     ]
     const r2 = [sp('reviewer', 'object', 'Còn lỗi font khi xuất PDF.', [font]), sp('dev', 'object', 'Máy chủ luôn cài sẵn font.', [], [{ ref: 'P2-01', reason: 'Docker image đã có fonts-dejavu' }])]
     return {
-      nodeId, question: `MR #${i.prNumber ?? ''} merge được chưa?`, outcome: escalated ? 'escalate' : 'consensus',
+      nodeId, question: `MR #${i.prNumber ?? ''} chuyển sang test được chưa? (merge sau H11)`, outcome: escalated ? 'escalate' : 'consensus',
       confidence: escalated ? 0.55 : 0.9, risk: escalated ? 'medium' : 'low',
       summary: escalated ? 'Dev Agent và Review Agent không thống nhất về font PDF sau 2 vòng: gọi reviewer chốt.' : 'Đồng thuận merge, nit đã sửa.',
       escalation: escalated ? ['Review Agent vẫn phản đối ở vòng cuối'] : [],
@@ -411,7 +413,7 @@ function debateFor(nodeId: string, i: Issue, escalated: boolean): DebateMinutes 
 /** Cổng escalation sau mỗi hội đồng: [node chạy tiếp khi đồng thuận, ai chốt, ghi chú khi leo thang]. */
 const ESCALATION: Record<string, { next: string; who: 'lead' | 'reviewer' | 'tester'; note: string }> = {
   g_solution_review: { next: 'design_regression', who: 'lead', note: 'Hội đồng chưa tự chốt được hướng xử lý: chờ Lead (H4)' },
-  g3_peer_review: { next: 'merge', who: 'reviewer', note: 'Hội đồng code review chưa tự chốt: chờ reviewer (H6)' },
+  g3_peer_review: { next: 'sync_for_test', who: 'reviewer', note: 'Hội đồng code review chưa tự chốt: chờ reviewer (H6)' },
   g4_test_signoff: { next: 'export_report', who: 'tester', note: 'Hội đồng kết quả test chưa tự chốt: chờ tester (H8)' },
 }
 
@@ -493,7 +495,7 @@ class MockEngine implements ProjectApi {
       this.runLive(n, 'propose_solution')
     } else if (run.currentNode === 'tester_run' && this.autoTest) {
       for (const id of TEST_CHAIN) run.nodeStates[id] = 'pending'
-      this.gateStep(n, 'tester_run', 'Tự qua', 'QA Runner tự chạy sau merge (manual_test_start = false)')
+      this.gateStep(n, 'tester_run', 'Tự qua', 'QA Runner tự chạy khi branch đã kéo develop (manual_test_start = false)')
       this.setStatus(i, 'Testing')
       this.runLive(n, 'run_tests')
     }
@@ -790,23 +792,19 @@ class MockEngine implements ProjectApi {
       case 'write_tests':
         return 'implement'
       case 'implement':
-        return 'self_review'
-      case 'self_review':
-        return 'review_security'
-      case 'review_security':
-        return 'review_tests'
-      case 'review_tests':
         return 'review_ai'
       case 'review_ai':
+        return 'sync_pr'
+      case 'sync_pr':
         return 'open_pr'
       case 'open_pr':
         return 'debate_code'
       case 'debate_code':
         return this.afterDebate(i, 'g3_peer_review')
-      case 'merge':
+      case 'sync_for_test':
         i.testerAssigned = true
         if (this.autoTest && this.vclock === undefined) {
-          this.gateStep(n, 'tester_run', 'Tự qua', 'QA Runner tự chạy sau merge (manual_test_start = false)')
+          this.gateStep(n, 'tester_run', 'Tự qua', 'QA Runner tự chạy khi branch đã kéo develop (manual_test_start = false)')
           this.setStatus(i, 'Testing')
           return 'run_tests'
         }
@@ -815,7 +813,13 @@ class MockEngine implements ProjectApi {
       case 'run_tests':
         return 'verify_fixes'
       case 'verify_fixes':
+        return 'check_before_debate'
+      case 'check_before_debate':
         return 'debate_test'
+      case 'check_before_merge':
+        return 'merge'
+      case 'merge':
+        return 'close'
       case 'debate_test': {
         // Lead vừa yêu cầu sửa ở H11: test lại, hội đồng đọc góp ý của Lead; là bug thật thì log bug và quay về Dev
         const review = this.leadReview[n]
@@ -916,7 +920,7 @@ class MockEngine implements ProjectApi {
     const actor = manual ? (nodeId === 'dev_run' ? i.assignee : i.tester) ?? '?' : 'Tự qua'
     const note = manual
       ? (nodeId === 'dev_run' ? 'Bắt đầu task' : 'Bắt đầu test')
-      : nodeId === 'dev_run' ? 'task tự chạy (manual_task_start = false)' : 'QA Runner tự chạy sau merge (manual_test_start = false)'
+      : nodeId === 'dev_run' ? 'task tự chạy (manual_task_start = false)' : 'QA Runner tự chạy khi branch đã kéo develop (manual_test_start = false)'
     this.gateStep(n, nodeId, actor, note)
     this.setStatus(i, nodeId === 'dev_run' ? 'In progress' : 'Testing')
     this.chain(n, nodeId === 'dev_run' ? 'propose_solution' : 'run_tests', live, stopAt)
@@ -951,8 +955,8 @@ class MockEngine implements ProjectApi {
       this.chain(n, decision === 'approve' ? 'design_regression' : 'propose_solution', live, stopAt)
     } else if (nodeId === 'g3_peer_review') {
       if (decision === 'approve') {
-        this.gateStep(n, nodeId, actor, 'Chốt merge MR')
-        this.chain(n, 'merge', live)
+        this.gateStep(n, nodeId, actor, 'Chốt MR, chuyển sang test (merge sau H11)')
+        this.chain(n, 'sync_for_test', live)
       } else {
         this.gateStep(n, nodeId, actor, `Request changes: ${comment ?? ''}`)
         i.reviewRound += 1
@@ -983,8 +987,8 @@ class MockEngine implements ProjectApi {
       this.syncLabels(i)
     } else if (nodeId === 'g_evidence') {
       if (decision === 'approve') {
-        this.gateStep(n, nodeId, actor, 'Đã review evidence, approve Done')
-        this.chain(n, 'close', live)
+        this.gateStep(n, nodeId, actor, 'Đã review evidence, approve: merge rồi Done')
+        this.chain(n, 'check_before_merge', live)
       } else {
         this.gateStep(n, nodeId, actor, `Change request: ${comment ?? ''}`)
         this.leadReview[n] = comment ?? ''
@@ -1210,7 +1214,7 @@ class MockEngine implements ProjectApi {
 
   async startPreview(n: number) {
     const i = this.issue(n)
-    const merged = ['Need test', 'Testing', 'Done'].includes(i.status)
+    const merged = i.status === 'Done'  // merge sau khi Lead duyệt evidence (H11)
     const branch = merged ? this.project.defaultBranch : (i.branch ?? branchOf(i))
     const pv = this.project.preview
     const port = pv.port + (n % 100)

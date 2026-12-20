@@ -18,13 +18,14 @@ DEBATE_KEYS = ("solution_debate", "code_debate", "test_debate")
 
 def build_evidence_pack(inputs: dict, ctx: WorkerContext) -> EvidencePack:
     task, issue = inputs["task"], inputs["issue"]
-    impl, pr, merge = inputs.get("implementation"), inputs.get("pull_request"), inputs.get("merge")
+    impl, pr, fresh = inputs.get("implementation"), inputs.get("pull_request"), inputs.get("freshness")
     run, report = inputs["test_run"], inputs.get("test_report")
     missing: list[str] = []
     if not pr:
         missing.append("Chưa có MR chứa source code")
-    if not merge:
-        missing.append("MR chưa được merge vào nhánh gốc")
+    # MR chỉ merge sau khi Lead duyệt gói này (H11); điều kiện là đã test trên branch bằng develop mới nhất
+    if fresh is not None and not fresh.up_to_date:
+        missing.append(f"Branch tụt {fresh.behind_by} commit so với {fresh.base}: phải cập nhật MR và test lại")
     if impl is None or not impl.test_passed:
         missing.append("Test tự động chưa pass ở lần chạy cuối của Dev Agent")
     ac_evidence = dict(impl.ac_evidence) if impl else {}
@@ -62,7 +63,7 @@ def build_evidence_pack(inputs: dict, ctx: WorkerContext) -> EvidencePack:
 
     return EvidencePack(
         task_id=task.id, issue_number=issue.number,
-        pr_url=pr.url if pr else "", branch=impl.branch if impl else "", merge_sha=merge.merge_sha if merge else "",
+        pr_url=pr.url if pr else "", branch=impl.branch if impl else "", merge_sha="",
         commits=list(impl.commits) if impl else [], files_changed=list(impl.files_changed) if impl else [],
         test_command=impl.test_command if impl else "", automated_tests_passed=bool(impl and impl.test_passed),
         tests_added=list(impl.tests_added) if impl else [], ac_evidence=ac_evidence,

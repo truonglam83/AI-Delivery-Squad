@@ -47,18 +47,24 @@ flowchart LR
     D1 -- cần sửa --> C
     D1 -- đồng thuận --> T[Viết test → Code → Review]:::agent
     D1 -. gọi người .-> H4[H4 · Lead chốt]:::human --> T
-    T --> MR[Mở MR]:::agent --> D2{{⚖ Debate code}}:::debate
+    T --> SP[Kéo develop mới nhất<br/>vào branch]:::agent --> MR[Mở / cập nhật MR]:::agent --> D2{{⚖ Debate code}}:::debate
+    SP -- xung đột --> T
     D2 -- cần sửa --> T
     D2 -. gọi người .-> H6[H6 · Reviewer chốt]:::human
-    D2 -- đồng thuận --> CI[Chờ CI xanh rồi merge]:::agent
-    H6 --> CI
-    CI -- CI đỏ --> T
-    CI --> RT[QA Runner chạy test]:::agent --> D3{{⚖ Debate kết quả test}}:::debate
+    D2 -- đồng thuận --> ST[Kéo develop mới nhất<br/>assign tester]:::agent
+    H6 --> ST
+    ST -- xung đột --> T
+    ST --> RT[QA Runner chạy test<br/>trên branch đã bằng develop]:::agent --> F1{Branch tụt develop?}:::agent
+    F1 -- tụt: Change request trên MR --> SP
+    F1 -- bằng --> D3{{⚖ Debate kết quả test}}:::debate
     D3 -. gọi người .-> H8[H8 · Tester chốt]:::human
     D3 -- pass --> EV[Evidence: xlsx, ảnh, JSON<br/>đẩy lên git, gửi link]:::agent
     H8 --> EV
-    D3 -- bug thật --> BUG[Log bug issue<br/>MR mới cho bug]:::agent -- chạy lại từ đầu --> S
-    EV --> H11[H11 · Lead duyệt evidence]:::human -- approve --> DONE([Done: đóng bug, rồi issue gốc]):::agent
+    D3 -- bug thật --> BUG[Log bug issue<br/>sửa trên cùng MR]:::agent -- chạy lại từ đầu --> S
+    EV --> H11[H11 · Lead duyệt evidence]:::human -- approve --> F2{Branch tụt develop?}:::agent
+    F2 -- tụt: Change request trên MR --> SP
+    F2 -- bằng --> CI[Chờ CI xanh rồi merge]:::agent --> DONE([Done: đóng bug, rồi issue gốc]):::agent
+    CI -- CI đỏ --> T
     H11 -- change request: test lại, bug thì log bug --> RT
 ```
 
@@ -79,20 +85,21 @@ Lead duyệt evidence nhiều task một lượt; PM Overview đo hiệu quả t
 | 1 | Viết test case từ AC | A4 QA Designer | Todo | |
 | 2 | H3 · Task tự chạy (`manual_task_start: true` để dev bấm Run như cũ) ● kiểm version | engine | | Không |
 | 3 | Đề xuất hướng xử lý: cách làm, file đụng tới, rủi ro (chỉ đọc code) | A5 Solution Agent | In progress | |
-| 4 | **Hội đồng hướng xử lý**: Tech Lead, QA Designer, Review (chỉ khi impact cao), Solution bảo vệ | debate | | |
+| 4 | **Hội đồng hướng xử lý**: Tech Lead, QA Designer, Solution bảo vệ; Review Agent dự bị (trọng tài mời khi thấy rủi ro bảo mật) | debate | | |
 | 5 | H4 · Lead chốt hướng xử lý ● kiểm version | escalation | | Chỉ khi hội đồng gọi |
-| 6 | Case hồi quy, viết test tự động (phải fail trước), code tới khi pass (không sửa test), self-review, soát bảo mật và chất lượng test, AI review | A4, A6, A7, A8 | | |
-| 7 | Mở MR (`Refs #issue`), assign dev, add reviewer khác người code | W2 GitHub Sync | In review | |
+| 6 | Case hồi quy, viết test tự động (phải fail trước), code tới khi pass (không sửa test), **một lượt** AI review (gồm bảo mật và chất lượng test) | A4, A6, A7, A8 | | |
+| 7 | Kéo `develop` mới nhất vào branch (xung đột thì A7 tự gộp), mở hoặc cập nhật MR (`Refs #issue`), assign dev, add reviewer khác người code | W2 GitHub Sync | In review | |
 | 8 | **Hội đồng code review**: Tech Lead, Review Agent, QA dự bị, Dev Agent bảo vệ. Revise thì A7 tự sửa và push lên cùng MR | debate | | |
 | 9 | H6 · Reviewer chốt MR ● kiểm version | escalation | | Chỉ khi hội đồng gọi |
-| 10 | **Chờ CI xanh** rồi merge vào `develop`, assign tester. CI đỏ: comment check đỏ lên MR, Dev Agent sửa trên cùng MR | W2 | Need test | |
+| 10 | **Chưa merge.** Kéo `develop` mới nhất vào branch, assign tester (xung đột thì A7 tự gộp) | W2 | Need test | |
 | 11 | H7 · QA tự chạy (`manual_test_start: true` để tester bấm Run) | engine | | Không |
-| 12 | Chạy test case, chụp màn hình khoanh chỗ được test, kiểm lại bug đã sửa | A9 QA Runner | Testing | |
+| 12 | Pull branch, chạy test case, chụp màn hình khoanh chỗ được test, kiểm lại bug đã sửa. Rồi kiểm branch còn bằng `develop`: tụt thì task bị trả về (comment **Change request** trên MR), quay lại bước 7 | A9 QA Runner, W2 | Testing | |
 | 13 | **Hội đồng kết quả test**: QA Runner; có case fail thì thêm Dev và QA Designer cãi lỗi ở code hay ở test case | debate | | |
-| 14 | H8 · Tester chốt kết quả test. Đồng thuận "bug thật" thì tự log bug issue, sửa ở branch `bug/<BUG-ID>` với **MR mới** link bug và issue gốc | escalation | | Chỉ khi hội đồng gọi |
+| 14 | H8 · Tester chốt kết quả test. Đồng thuận "bug thật" thì tự log bug issue, sửa trên cùng MR của task (chưa merge), MR link tới bug | escalation | | Chỉ khi hội đồng gọi |
 | 15 | Xuất xlsx test case (cột Evidence nhúng ảnh) | W4 | | |
 | 16 | **Evidence**: MR, commit, test tự động, AC → test, ảnh, xlsx, kết luận debate, `evidence.json`; đẩy lên branch `evidence/<TASK-ID>`, link post lên issue | W4 | | |
-| 17 | **H11 · Lead duyệt evidence**: mở link trên git, approve thì Done; thiếu thì chạy lại test | approval | | **Luôn luôn** |
+| 17 | **H11 · Lead duyệt evidence**: mở link trên git, approve thì merge; thiếu thì chạy lại test | approval | | **Luôn luôn** |
+| 17b | Kiểm branch còn bằng `develop` (tụt thì trả về bước 7, Change request trên MR), **chờ CI xanh rồi merge vào `develop`**. CI đỏ: Dev Agent sửa trên cùng MR | W2 | | |
 | 18 | Chốt Done: tool kiểm test pass hết, đóng bug trước, issue gốc sau cùng ● kiểm version | W2 | Done | |
 
 **Khi người được gọi (H1, H2, H4, H6, H8, H9, H11):** issue gắn label `need: confirm` và người cần chốt được **mention trên GitHub**. Màn hình hiện lý do hội đồng gọi người và biên bản debate. A8 soạn sẵn nội dung review. Người sửa rồi bấm **Submit** theo format chung: dòng `Kết quả: Approve | Change request | Reject` (Reject chỉ ở H9), sau đó `Nội dung:`. Change request mở một lượt debate mới, hội đồng nghe góp ý của người.
@@ -127,7 +134,7 @@ Task có cờ xử lý theo trạng thái, task khác chạy tiếp:
 | Done | Không mở lại. W2 tạo task change request mới link issue cũ |
 | Story bị bỏ | Chưa Done: W2 đóng issue, ghi lý do. Đã Done: tạo task gỡ tính năng |
 
-**Điểm kiểm version** (tool tự kiểm, không cần người) nằm ở H3, H4, H6 (trước merge) và Done. Issue có cờ thì dừng; nhờ vậy code theo bản cũ không bị merge và issue theo bản cũ không bị đóng.
+**Điểm kiểm version** (tool tự kiểm, không cần người) nằm ở H3, H4, H6 và Done. Issue có cờ thì dừng; nhờ vậy code theo bản cũ không bị merge và issue theo bản cũ không bị đóng.
 
 ---
 

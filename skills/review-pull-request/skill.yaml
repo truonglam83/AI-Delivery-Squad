@@ -1,7 +1,7 @@
 id: review-pull-request
 version: 1.2.0
 name: Review PR (chấm 100 điểm)
-description: Sub-agent Review chạy trước khi mở MR, đọc diff của branch task so với develop, chấm theo bảng 7 tiêu chí 100 điểm, phân loại blocker và nit, mỗi kết luận có bằng chứng trích từ diff.
+description: Lượt review AI duy nhất trước khi mở MR (gồm bảo mật và chất lượng test), đọc diff của branch task so với develop, chấm theo bảng 7 tiêu chí 100 điểm, phân loại blocker và nit, mỗi kết luận có bằng chứng trích từ diff.
 kind: llm
 inputs:
   - {name: task, contract: Task, description: "Task và AC"}
@@ -14,7 +14,7 @@ output: {contract: ReviewResult, description: "Bảng điểm, finding, kết lu
 steps:
   - {id: 1, action: "Đọc diff branch của task so với develop và đối chiếu ac_evidence với code thật"}
   - {id: 2, action: "Chấm từng tiêu chí REV-DSG-01 đến REV-DOC-07, ghi finding có bằng chứng"}
-  - {id: 3, action: "Gộp lỗi blocker của sub-agent bảo mật và chất lượng test thành finding blocker"}
+  - {id: 3, action: "Tự soát bảo mật và chất lượng test trong cùng lượt (lượt review AI duy nhất trước MR)"}
   - {id: 4, action: "Kết luận PASSED khi tổng >= 85 và không có blocker"}
 rules: [review_checklist, coding_standards, database_standards]
 knowledge: [common_errors]

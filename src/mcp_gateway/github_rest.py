@@ -119,6 +119,25 @@ class GitHubRestClient:
             return "pending", []
         return ("success" if runs or statuses else "none"), []
 
+    def branch_behind(self, branch: str, base: str) -> int:
+        """Số commit của base mà branch chưa có (GitHub compare base...branch)."""
+        from urllib.parse import quote
+
+        return int(self._r("GET", f"/compare/{quote(base, safe='')}...{quote(branch, safe='')}").get("behind_by", 0))
+
+    def merge_base_into(self, branch: str, base: str) -> str:
+        """Merge base vào branch ngay trên GitHub (như "Update branch"). Trả updated | none | conflict."""
+        import urllib.error
+
+        try:
+            d = self._r("POST", "/merges", {"base": branch, "head": base,
+                                            "commit_message": f"Merge {base} vào {branch}: cập nhật trước khi test"})
+        except urllib.error.HTTPError as e:
+            if e.code == 409:
+                return "conflict"
+            raise
+        return "updated" if d else "none"  # 204: không có gì để merge
+
     def merge_pr(self, pr_number: int) -> str:
         return self._r("PUT", f"/pulls/{pr_number}/merge", {"merge_method": "squash"})["sha"]
 

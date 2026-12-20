@@ -1,0 +1,23 @@
+id: sync-branch
+version: 1.0.0
+name: Kéo develop mới nhất vào branch
+description: Trước khi mở hoặc cập nhật MR và trước khi test, so branch của task với nhánh gốc (develop); tụt thì merge develop vào branch ngay trên GitHub. Xung đột thì không đi tiếp, trả về Dev Agent tự gộp.
+kind: deterministic
+implementation: src.workers.github_ops:sync_branch
+inputs:
+  - {name: implementation, contract: ImplementationResult, required: false, description: "Branch Dev Agent vừa push (khi chưa có MR)"}
+  - {name: pull_request, contract: PullRequestRef, required: false, description: "MR của task, có thì lấy branch từ đây"}
+  - {name: issue, contract: PublishedIssue, required: false, description: "Bước trước khi test: issue gốc để assign tester"}
+  - {name: assignment, contract: Assignment, required: false, description: "Bước trước khi test: tester đã chia sẵn"}
+output: {contract: BranchSync, description: "Branch đã bằng develop chưa, xung đột hay không"}
+steps:
+  - {id: 1, action: "So branch với develop (GitHub compare): tụt bao nhiêu commit"}
+  - {id: 2, action: "Tụt thì merge develop vào branch trên GitHub (Update branch)"}
+  - {id: 3, action: "Xung đột thì comment lên MR, trả ok=false để Dev Agent tự gộp"}
+  - {id: 4, action: "Bước trước khi test: assign tester vào issue gốc"}
+tools: [github.compare_branch, github.update_branch, github.comment, github.assign]
+checks:
+  - {id: SK-SYNC-01, method: schema, severity: blocker, description: "BranchSync hợp lệ: xung đột thì ok=false, cập nhật xong thì up_to_date=true"}
+definition_of_done:
+  - Branch chứa mọi commit của develop, hoặc Dev Agent nhận việc gộp xung đột
+failure: {max_attempts: 2, on_exhausted: escalate, escalate_to: lead}

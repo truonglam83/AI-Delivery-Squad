@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from src.contracts.artifacts import (
-    BugIssueSet, CloseResult, IssueSet, MergeResult, PublishedBug, PublishedIssue,
+    BranchSync, BugIssueSet, CloseResult, IssueSet, MergeResult, PublishedBug, PublishedIssue,
     PullRequestRef, TaskPlan, IssueSyncResult, SyncedIssue,
 )
 from src.workers.context import WorkerContext
@@ -47,18 +47,26 @@ def merged_branch(inputs: dict) -> str | None:
 
 
 def open_pull_request(inputs: dict, ctx: WorkerContext) -> PullRequestRef:
-    """Mở MR cho task. Vòng sửa bug (task đã merge) thì mở MR MỚI từ branch riêng, link tới bug và issue gốc."""
+    """Mở MR cho task, hoặc push tiếp lên MR đang mở.
+
+    Task chỉ merge sau khi Lead duyệt evidence (H11), nên bug tìm thấy lúc test được sửa ngay trên MR của task.
+    Nhánh cũ (task đã merge trước khi có flow này) thì vẫn mở MR mới từ branch riêng cho bug."""
     gh, impl, issue, assignment = _gh(ctx), inputs["implementation"], inputs["issue"], inputs["assignment"]
-    bugs = open_bugs(inputs.get("bugs")) if merged_branch(inputs) else []
-    if bugs and impl.branch == merged_branch(inputs):
+    done = merged_branch(inputs)
+    bugs = open_bugs(inputs.get("bugs"))
+    if bugs and done and impl.branch == done:
         raise RuntimeError(f"Sửa bug phải mở MR mới: branch {impl.branch} đã merge, dùng branch bug/<BUG-ID>-<mô tả> tách từ {ctx.base_branch}")
     existing = gh.find_open_pr(impl.branch)
     if existing:
         number, url = existing
         created = False
         gh.comment(number, impl.message)  # lần sửa sau Change request: báo reviewer đã sửa gì, ngay trên MR
+        prev = inputs.get("pull_request")
+        for b in bugs:  # bug sửa trên cùng MR: bug thấy link MR (một lần)
+            if not prev or b.number not in prev.bug_issues:
+                gh.comment(b.number, f"Đang sửa trong MR của task: {url}")
     else:
-        if bugs:
+        if bugs and done:
             ids = ", ".join(b.bug_id for b in bugs)
             title = f"[{ids}] Sửa bug của #{issue.number}"
             head = "Sửa bug: " + ", ".join(f"#{b.number}" for b in bugs) + f"\nIssue gốc: #{issue.number}"
@@ -69,7 +77,7 @@ def open_pull_request(inputs: dict, ctx: WorkerContext) -> PullRequestRef:
         created = True
         for b in bugs:  # bug và issue gốc đều thấy link MR sửa bug
             gh.comment(b.number, f"MR sửa bug: {url}")
-        if bugs:
+        if bugs and done:
             gh.comment(issue.number, f"MR sửa bug {', '.join(f'#{b.number}' for b in bugs)}: {url}")
     if created:
         gh.assign(number, [assignment.developer])  # dev đã code, được ping khi reviewer Change request
@@ -98,18 +106,67 @@ def wait_for_ci(gh, pr_number: int, ctx: WorkerContext) -> tuple[str, list[str]]
         waited += ctx.ci_poll_seconds
 
 
-def merge_pull_request(inputs: dict, ctx: WorkerContext) -> MergeResult:
-    """Merge MR sau cổng G3 (debate đồng thuận hoặc H6), chỉ khi CI xanh; rồi assign tester (engine đổi label sang Need test).
+def _branch(inputs: dict) -> str:
+    pr, impl = inputs.get("pull_request"), inputs.get("implementation")
+    if pr is not None:
+        return pr.head_branch
+    if impl is not None:
+        return impl.branch
+    raise RuntimeError("Cần pull_request hoặc implementation để biết branch của task")
 
-    CI đỏ thì không merge: comment check đỏ lên MR, trả merged=false để workflow đưa về Dev Agent sửa trên cùng MR."""
-    gh, pr, issue, assignment = _gh(ctx), inputs["pull_request"], inputs["issue"], inputs["assignment"]
+
+def sync_branch(inputs: dict, ctx: WorkerContext) -> BranchSync:
+    """Kéo nhánh gốc (develop) mới nhất vào branch của task trên GitHub, trước khi mở/cập nhật MR và trước khi test.
+
+    Xung đột thì không đi tiếp (ok=false): Dev Agent tự gộp develop vào branch rồi push lên cùng MR.
+    Có assignment (bước trước khi test) thì assign tester vào issue gốc, engine chuyển label sang Need test."""
+    gh, branch, base = _gh(ctx), _branch(inputs), ctx.base_branch
+    local = not hasattr(gh, "branch_behind")  # client không so được branch (chạy local): coi như đã bằng
+    behind = 0 if local else gh.branch_behind(branch, base)
+    action = "none"
+    if behind:
+        action = gh.merge_base_into(branch, base)
+        if action == "none":  # GitHub báo không có gì để merge: coi như đã bằng
+            behind = 0
+    if action == "conflict":
+        msg = (f"Branch `{branch}` tụt {behind} commit so với `{base}` và merge tự động bị xung đột. "
+               f"Dev Agent gộp `{base}` vào branch, sửa xung đột rồi push lên MR.")
+        return BranchSync(branch=branch, base=base, behind_by=behind, action="conflict", ok=False, up_to_date=False, note=msg)
+    tester = ""
+    if inputs.get("assignment") is not None and inputs.get("issue") is not None:
+        tester = inputs["assignment"].tester
+        gh.assign(inputs["issue"].number, [tester])
+    note = (f"Đã merge {behind} commit mới của {base} vào {branch}" if action == "updated"
+            else "Client GitHub không so được branch (chạy local)" if local else f"{branch} đã bằng {base}")
+    return BranchSync(branch=branch, base=base, behind_by=behind, action=action, ok=True, up_to_date=True,
+                      tester=tester, note=note)
+
+
+def check_branch_fresh(inputs: dict, ctx: WorkerContext) -> BranchSync:
+    """Chỉ kiểm: branch có tụt so với nhánh gốc không. Tụt thì workflow quay về bước cập nhật MR (sync_pr); engine post Change request lên MR (post_to)."""
+    gh, branch, base = _gh(ctx), _branch(inputs), ctx.base_branch
+    if not hasattr(gh, "branch_behind"):
+        return BranchSync(branch=branch, base=base, action="checked", ok=True, up_to_date=True,
+                          note="Client GitHub không so được branch (chạy local)")
+    behind = gh.branch_behind(branch, base)
+    note = (f"Develop có commit mới mà branch chưa có. Task trả về bước cập nhật MR: kéo `{base}` mới nhất vào branch, "
+            "hội đồng review lại MR rồi test lại trên code mới nhất." if behind else f"{branch} đã bằng {base}")
+    return BranchSync(branch=branch, base=base, behind_by=behind, action="checked", ok=True, up_to_date=not behind, note=note)
+
+
+def merge_pull_request(inputs: dict, ctx: WorkerContext) -> MergeResult:
+    """Merge MR sau khi Lead duyệt evidence (H11), chỉ khi CI xanh. Bước trước đã kiểm branch bằng develop.
+
+    CI đỏ thì không merge: comment check đỏ lên MR, trả merged=false để workflow đưa về Dev Agent sửa trên cùng MR.
+    Repo không có CI (ci_state none) vẫn merge vì người đã duyệt ở H6 và H11; nên bật CI cho repo dự án."""
+    gh, pr, assignment = _gh(ctx), inputs["pull_request"], inputs.get("assignment")
+    tester = assignment.tester if assignment else ""
     state, failures = wait_for_ci(gh, pr.number, ctx)
     if state == "failure":
         gh.comment(pr.number, "CI đỏ, chưa merge. Dev Agent sửa rồi push lên MR này:\n" + "\n".join(f"- {f}" for f in failures))
-        return MergeResult(pr_number=pr.number, merged=False, tester=assignment.tester, ci_state="failure", ci_failures=failures)
+        return MergeResult(pr_number=pr.number, merged=False, tester=tester, ci_state="failure", ci_failures=failures)
     sha = gh.merge_pr(pr.number)
-    gh.assign(issue.number, [assignment.tester])
-    return MergeResult(pr_number=pr.number, merge_sha=sha, tester=assignment.tester, ci_state=state)
+    return MergeResult(pr_number=pr.number, merge_sha=sha, tester=tester, ci_state=state)
 
 
 def publish_bugs(inputs: dict, ctx: WorkerContext) -> BugIssueSet:

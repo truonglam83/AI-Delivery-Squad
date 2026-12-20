@@ -11,7 +11,8 @@ transitions:
   - [todo, in_progress]          # dev bấm Run
   - [in_progress, in_review]     # mở MR, chờ dev duyệt
   - [in_review, in_progress]     # dev góp ý, AI review fail hoặc request changes
-  - [in_review, need_test]  # reviewer approve và merge MR, assign tester
+  - [in_review, need_test]  # reviewer approve, kéo develop vào branch, assign tester (merge sau H11)
   - [need_test, testing]    # tester bấm Run
   - [testing, done]              # pass hết
-  - [testing, in_progress]       # có bug
+  - [testing, in_progress]       # có bug, hoặc CI đỏ lúc merge
+  - [testing, in_review]         # branch tụt develop: cập nhật MR, review và test lại

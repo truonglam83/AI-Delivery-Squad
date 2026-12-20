@@ -65,7 +65,7 @@ nodes:
     question: "Backlog đã đúng phạm vi tài liệu, đủ AC kiểm chứng được và làm được để chuyển sang thiết kế chưa?"
     panel:
       - {agent: pm, lens: "Phạm vi và giá trị: đúng tài liệu, không thừa, không thiếu REQ, ưu tiên hợp lý"}
-      - {agent: qa_designer, lens: "Khả năng test: mỗi AC đo được, có biên, có case lỗi"}
+      - {agent: qa_designer, lens: "Khả năng test: mỗi AC đo được, có biên, có case lỗi", reserve: true}
       - {agent: tech_lead, lens: "Khả thi kỹ thuật: story làm được, không mâu thuẫn, không mơ hồ về dữ liệu"}
       - {agent: ba, lens: "Bảo vệ backlog: nhận điểm đúng, bác điểm sai bằng trích dẫn tài liệu"}
     judge: moderator
@@ -157,7 +157,7 @@ nodes:
     subject: [requirements, spec, data_model, api_contract, tasks]
     question: "Thiết kế và danh sách task đã phủ mọi AC, đơn giản nhất, chia đủ nhỏ, phụ thuộc hợp lý để tạo issue chưa?"
     panel:
-      - {agent: dev, lens: "Khả thi khi code: task đủ rõ để làm ngay, không over-engineering, DB và API dễ hiện thực"}
+      - {agent: dev, lens: "Khả thi khi code: task đủ rõ để làm ngay, không over-engineering, DB và API dễ hiện thực", reserve: true}
       - {agent: pm, lens: "Phạm vi: không thêm tính năng ngoài yêu cầu, mọi story must có task"}
       - {agent: qa_designer, lens: "Khả năng test: mỗi task có AC để viết test case, không task nào chỉ test được khi xong task khác"}
       - {agent: reviewer, lens: "Bảo mật và dữ liệu: phân quyền, dữ liệu nhạy cảm, migration không đảo ngược", reserve: true}

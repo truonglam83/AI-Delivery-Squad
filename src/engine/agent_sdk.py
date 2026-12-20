@@ -60,6 +60,13 @@ class Worktrees:
             self.git("-C", str(self.repo), "worktree", "add", "-B", branch, str(path), start)
             if not remote:
                 self.git("-C", str(path), "push", "-u", "origin", branch)
+        else:
+            # Worktree đã có: kéo branch trên GitHub về (bước sync-branch có thể vừa merge develop vào branch ở remote)
+            try:
+                self.git("-C", str(path), "fetch", "origin", branch)
+                self.git("-C", str(path), "merge", "--ff-only", f"origin/{branch}")
+            except subprocess.CalledProcessError:
+                pass  # chưa có trên remote hoặc lệch: agent tự xử lý khi push bị từ chối
         return path
 
 
@@ -97,7 +104,7 @@ class AgentSdkRunner:
         self.last_usage = Usage()
 
     def _options(self, agent, skill, worktree: Path):
-        tier = self.cfg["tiers"][agent.model]
+        tier = self.cfg["tiers"][skill.model or agent.model]
         extra = {"env": {**os.environ, **(self.github_env or {}), **self.kg_env}} if self.github_env or self.kg_env else {}
         kw = dict(self.options_fn(agent.id, worktree, docs_dir=self.docs_dir, test_command=self.test_command,
                                   audit_log=ROOT / "logs" / "mcp_audit.jsonl", **extra))
@@ -144,7 +151,7 @@ class AgentSdkRunner:
         if feedback:
             prompt += "\n\n# Lần trước bị check chặn, sửa các lỗi sau\n" + "\n".join(f"- {f}" for f in feedback)
         res = asyncio.run(self._run(prompt, self._options(agent, skill, worktree)))
-        tier = self.cfg["tiers"][agent.model]
+        tier = self.cfg["tiers"][skill.model or agent.model]
         self.last_usage = Usage(model=tier["model"], calls=1, cost_usd=float(getattr(res, "total_cost_usd", 0) or 0))
         u = getattr(res, "usage", None) or {}
         self.last_usage.input_tokens = int(u.get("input_tokens", 0) or 0)
