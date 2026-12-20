@@ -1,5 +1,8 @@
 # AI Delivery Squad
 
+[![Release](https://img.shields.io/github/v/release/truonglam83/AI-Delivery-Squad?label=version)](https://github.com/truonglam83/AI-Delivery-Squad/releases/latest)
+[![CI](https://github.com/truonglam83/AI-Delivery-Squad/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/truonglam83/AI-Delivery-Squad/actions/workflows/ci.yml)
+
 **Hệ thống agent tự động hoá việc giao phần mềm: từ tài liệu khách hàng tới issue Done trên GitHub.**
 
 Agent làm việc chính (phân tích, viết yêu cầu, thiết kế, chia task, viết test, code, review, chạy test), con người chỉ duyệt và bắt lỗi. Người bấm chạy một lần, **hội đồng agent tự debate** để chốt từng kết quả quan trọng; người chỉ được gọi khi debate không tự chốt được. Cuối mỗi task, evidence được đẩy lên git và **Lead duyệt thì task mới Done**.
@@ -49,6 +52,10 @@ Bản chốt flow và agent có sơ đồ: [AI Delivery Squad: Bản chốt flow
 ## Đóng góp
 
 Mọi task tách từ `develop`, PR về `develop`; mỗi ngày CI tự release `develop` vào `main`. Chi tiết: [docs/BRANCHING.md](docs/BRANCHING.md).
+
+## Phiên bản
+
+Version đánh theo ngày release, dạng `vYYYY.MM.DD` (ví dụ `v2026.12.19`), do CI tự gắn tag khi merge `develop` vào `main`. Badge ở đầu trang luôn hiện bản mới nhất; danh sách thay đổi từng bản ở [Releases](https://github.com/truonglam83/AI-Delivery-Squad/releases).
 
 ## Hỏi đáp
 
