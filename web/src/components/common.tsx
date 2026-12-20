@@ -128,11 +128,11 @@ export function ActionButtons({ issue, run, compact }: { issue: Issue; run?: Run
   }
 
   const texts: Record<string, [string, string, string]> = {
-    g3_peer_review: ['✓ Chốt merge', '↩ Request changes', 'Cần sửa gì?'],
+    g3_peer_review: ['✓ Chốt MR, chuyển test', '↩ Request changes', 'Cần sửa gì?'],
     g4_test_signoff: ['✓ Chốt pass', '🐞 Xác nhận bug', 'Mô tả bug (sẽ tạo Bug issue)'],
     escalate: ['▶ Cho chạy tiếp', '✎ Đổi hướng', 'Hướng làm tiếp?'],
     g_solution_review: ['✓ Chốt hướng xử lý', '✎ Yêu cầu đổi hướng', 'Hướng xử lý cần đổi thế nào?'],
-    g_evidence: ['✓ Approve evidence, Done', '↩ Change request: test lại', 'Lead thấy sai gì?'],
+    g_evidence: ['✓ Approve evidence, merge', '↩ Change request: test lại', 'Lead thấy sai gì?'],
   }
   const [ok, no, ph] = texts[gate.id] ?? ['Duyệt', 'Từ chối', 'Lý do']
 
