@@ -111,7 +111,7 @@ PM gộp phạm vi, backlog và kết quả debate thành bộ yêu cầu. Cổn
 
 **Lập kế hoạch đợt** · v1.0.0 · LLM
 
-PM đề xuất thứ tự làm task theo đợt, mỗi đợt xong trọn một số story, task must trước, khớp việc develop lên main hằng ngày.
+PM đề xuất thứ tự làm task theo đợt, mỗi đợt xong trọn một số story, task must trước, khớp việc develop lên main hằng tuần.
 
 **Mục tiêu:** Đề xuất thứ tự làm để mỗi lần develop lên main là một phần dùng được.
 
@@ -791,7 +791,7 @@ Dev Agent code task trong git worktree riêng, viết unit test, chạy test, co
 
 **Mục tiêu:** Sinh code cho đúng một task để dev người chỉ cần đọc và duyệt ở cổng G2. Code nằm trong git worktree riêng của task, branch `task/<TASK-ID>-<slug>` do A6 đã tách từ `develop`.
 
-- **Đầu vào:** `task` (Task), `assignment` (Assignment), `spec` (TechSpec), `test_suite` (TestSuite), `solution` (SolutionProposal), `test_code` (TestCodeResult), `review` (ReviewResult, không bắt buộc), `peer_review` (GateDecision, không bắt buộc), `bugs` (BugIssueSet, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
+- **Đầu vào:** `task` (Task), `assignment` (Assignment), `spec` (TechSpec), `test_suite` (TestSuite), `solution` (SolutionProposal), `test_code` (TestCodeResult), `review` (ReviewResult, không bắt buộc), `peer_review` (GateDecision, không bắt buộc), `bugs` (BugIssueSet, không bắt buộc), `pull_request` (PullRequestRef, không bắt buộc), `merge` (MergeResult, không bắt buộc), `debate` (DebateVerdict, không bắt buộc)
 - **Đầu ra:** `ImplementationResult`: Branch, commit, file đổi, kết quả test
 - **Điều kiện:** Task đã bắt đầu (tự chạy, hoặc dev bấm Run khi dự án bật manual_task_start)
 - **Dùng ở:** `task#implement`
@@ -807,6 +807,7 @@ Dev Agent code task trong git worktree riêng, viết unit test, chạy test, co
     - `SK-IMPL-02` (script, blocker): Test pass và mọi AC của task có bằng chứng
     - `SK-IMPL-03` (script, blocker): Vòng sửa bug thì mọi bug được liệt kê trong fixed_bugs
     - `SK-IMPL-04` (script, blocker): Vòng sửa review thì mọi blocker được xử lý
+    - `SK-IMPL-07` (script, blocker): Task đã merge mà còn bug mở thì sửa ở branch mới bug/<BUG-ID>-<mô tả> để mở MR mới
     - `SK-IMPL-06` (script, blocker): Không sửa file test do agent viết test tạo ra
     - `SK-IMPL-05` (llm, major): Chỉ sửa file có trong kế hoạch; file ngoài kế hoạch phải giải thích trong summary
 - **Không được làm:**
@@ -1269,7 +1270,7 @@ Worker thực hiện mọi thao tác ghi lên GitHub, không dùng LLM.
 
 - File: `agents/github_sync.yaml`
 - Model: Không dùng LLM, quyền ghi
-- Tool được dùng: `github.create_issue`, `github.open_pr`, `github.read_pr`, `github.assign`, `github.merge_pr`, `github.close_issue`, `github.comment`, `github.update_labels`
+- Tool được dùng: `github.create_issue`, `github.open_pr`, `github.read_pr`, `github.assign`, `github.ci_status`, `github.merge_pr`, `github.close_issue`, `github.comment`, `github.update_labels`
 
 ### publish-issues
 
@@ -1298,7 +1299,7 @@ Mở PR từ branch của task với Refs issue (không Closes, để issue còn
 
 **Mục tiêu:** Một task có đúng một PR suốt vòng đời, kể cả qua nhiều vòng sửa.
 
-- **Đầu vào:** `implementation` (ImplementationResult), `issue` (PublishedIssue), `assignment` (Assignment)
+- **Đầu vào:** `implementation` (ImplementationResult), `issue` (PublishedIssue), `assignment` (Assignment), `bugs` (BugIssueSet, không bắt buộc), `pull_request` (PullRequestRef, không bắt buộc), `merge` (MergeResult, không bắt buộc)
 - **Đầu ra:** `PullRequestRef`: PR đã mở hoặc cập nhật
 - **Dùng ở:** `task#open_pr`
 - **Các bước:**
@@ -1325,12 +1326,14 @@ Merge MR sau khi cổng G3 qua (hội đồng debate code đồng thuận, hoặ
 - **Điều kiện:** Cổng G3 Approve
 - **Dùng ở:** `task#merge`
 - **Các bước:**
-    1. Merge PR bằng squash
-    2. Assign tester đã chia sẵn vào issue gốc
+    1. Chờ CI của MR xong; đỏ thì không merge, comment check đỏ, trả merged=false
+    2. CI xanh thì merge PR bằng squash
+    3. Assign tester đã chia sẵn vào issue gốc
 - **Check:**
     - `SK-MRG-01` (schema, blocker): Có merge_sha
 - **Không được làm:**
     - Không merge khi G3 chưa Approve.
+    - Không merge khi CI đỏ hoặc còn đang chạy.
 
 ### publish-bugs
 
@@ -1340,12 +1343,13 @@ Tạo GitHub issue loại bug cho từng bug tester đã xác nhận, link tới
 
 **Mục tiêu:** Mỗi bug thành một issue riêng, link về issue gốc của dev để truy vết.
 
-- **Đầu vào:** `test_run` (TestRunResult), `bug_reports` (BugReportSet, không bắt buộc)
+- **Đầu vào:** `test_run` (TestRunResult), `bug_reports` (BugReportSet, không bắt buộc), `bugs` (BugIssueSet, không bắt buộc), `bug_fix` (BugFixVerification, không bắt buộc), `pull_request` (PullRequestRef, không bắt buộc)
 - **Đầu ra:** `BugIssueSet`: Bug issue đã tạo
 - **Điều kiện:** Tester chọn có bug ở cổng G4
 - **Dùng ở:** `task#log_bugs`
 - **Các bước:**
     1. Tạo issue cho từng bug với label type bug, severity, status Todo, body link issue gốc
+    2. Giữ bug các vòng trước; bug test lại đã fixed thì đóng, comment MR đã sửa
 - **Check:**
     - `SK-PBUG-01` (schema, blocker): Mỗi bug nháp có một issue
 - **Không được làm:**
@@ -1359,7 +1363,7 @@ Tạo GitHub issue loại bug cho từng bug tester đã xác nhận, link tới
 
 **Mục tiêu:** Kết thúc vòng đời task trên GitHub khi tester đã nghiệm thu.
 
-- **Đầu vào:** `issue` (PublishedIssue), `test_run` (TestRunResult), `bugs` (BugIssueSet, không bắt buộc)
+- **Đầu vào:** `issue` (PublishedIssue), `test_run` (TestRunResult), `bugs` (BugIssueSet, không bắt buộc), `pull_request` (PullRequestRef, không bắt buộc)
 - **Đầu ra:** `CloseResult`: Issue và bug đã đóng
 - **Điều kiện:** Cổng G4 Approve
 - **Dùng ở:** `task#close`

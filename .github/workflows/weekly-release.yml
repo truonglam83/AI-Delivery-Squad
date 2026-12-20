@@ -1,18 +1,20 @@
-name: Daily release (develop -> main)
+name: Weekly release (develop -> main)
 
-# Mỗi ngày 1 lần: nếu develop có commit mới so với main, chạy test,
-# merge develop vào main, gắn tag vYYYY.MM.DD và tạo GitHub Release.
+# Mỗi tuần 1 lần, 23:59 tối thứ 7 giờ Việt Nam: nếu develop có commit mới so với main,
+# chạy test, merge develop vào main, gắn tag vYYYY.MM.DD và tạo GitHub Release.
+# Hotfix cần lên sớm: bấm Run workflow trong tab Actions.
+# GitHub có thể cho lịch chạy trễ vài tiếng so với giờ đặt.
 # Lưu ý: workflow có lịch (schedule) chỉ chạy từ file nằm trên nhánh mặc định (main).
 on:
   schedule:
-    - cron: "0 17 * * *" # 17:00 UTC = 00:00 giờ Việt Nam
+    - cron: "59 16 * * 6" # 16:59 UTC thứ 7 = 23:59 tối thứ 7 giờ Việt Nam
   workflow_dispatch: {}  # cho phép bấm chạy tay trong tab Actions
 
 permissions:
   contents: write
 
 concurrency:
-  group: daily-release
+  group: weekly-release
   cancel-in-progress: false
 
 jobs:
@@ -43,6 +45,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Bỏ thay đổi do bước test để lại (vd file evidence .xlsx) để checkout main không bị chặn
+          git reset -q --hard
+          git clean -qfd
           git checkout -q -B main origin/main
           git merge --no-ff origin/develop -m "Release $(date -u +%Y.%m.%d): merge develop vào main"
           git push origin main

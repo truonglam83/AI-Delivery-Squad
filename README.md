@@ -51,7 +51,7 @@ Bản chốt flow và agent có sơ đồ: [AI Delivery Squad: Bản chốt flow
 
 ## Đóng góp
 
-Mọi task tách từ `develop`, PR về `develop`; mỗi ngày CI tự release `develop` vào `main`. Chi tiết: [docs/BRANCHING.md](docs/BRANCHING.md).
+Mọi task tách từ `develop`, PR về `develop`; 23:59 tối thứ 7 hằng tuần CI tự release `develop` vào `main`. Chi tiết: [docs/BRANCHING.md](docs/BRANCHING.md).
 
 ## Phiên bản
 
