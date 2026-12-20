@@ -250,7 +250,7 @@ Bảy bước chuẩn bị đã xong (đều test bằng Claude giả, GitHub gi
 4. Trần chi phí mỗi run, ví dụ 15 USD.
 5. Hai, ba tài liệu yêu cầu thật (docx, xlsx, md).
 
-**Lệnh** (cách chính là đăng nhập GitHub, repo và thành viên lấy từ `ADS_PROJECT_FILE`: xem README mục B và đoạn cuối mục này. Cách dưới đây chạy không đăng nhập, repo đặt bằng biến môi trường; `GITHUB_REPO` phải trùng `repo` trong file dự án):
+**Lệnh** (cách chính là đăng nhập GitHub, repo và thành viên lấy từ `ADS_PROJECT_FILE`: xem mục B của [GETTING_STARTED.md](GETTING_STARTED.md) và đoạn cuối mục này. Cách dưới đây chạy không đăng nhập, repo đặt bằng biến môi trường; `GITHUB_REPO` phải trùng `repo` trong file dự án):
 
 ```bash
 export ADS_PROJECT_FILE=config/project.yaml   # tên, repo, thành viên của dự án
