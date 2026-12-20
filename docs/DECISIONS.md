@@ -3,7 +3,7 @@
 Các điều đã chốt với Tom, theo thứ tự thời gian. **Mục 8 (flow tự động bằng hội đồng debate) thay cho phần duyệt người ở mục 2, 3, 4**; các dòng bị thay có ghi chú ⟶ mục 8. Khi làm tiếp ở phiên sau, đọc file này trước để không bàn lại điều đã chốt. Quyết định sau thắng quyết định trước nếu mâu thuẫn.
 
 Tài liệu đi kèm:
-- [README.md](../README.md): flow, agent, cấu trúc, lộ trình.
+- [README.md](../README.md): tổng quan; chi tiết ở [WORKFLOW.md](WORKFLOW.md), [ARCHITECTURE.md](ARCHITECTURE.md), [GETTING_STARTED.md](GETTING_STARTED.md), [ROADMAP.md](ROADMAP.md).
 - [docs/AGENTS_AND_SKILLS.md](AGENTS_AND_SKILLS.md): mô tả mọi agent và skill (sinh tự động bằng `python -m src.registry catalog`).
 - [docs/ENGINE.md](ENGINE.md): engine là gì, còn thiếu gì, làm theo bước nào.
 - [docs/SKILL_SYSTEM.md](SKILL_SYSTEM.md): cách khai báo agent, skill, workflow.
