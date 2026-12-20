@@ -1,7 +1,7 @@
 id: plan-release
 version: 1.0.0
 name: Lập kế hoạch đợt
-description: PM đề xuất thứ tự làm task theo đợt, mỗi đợt xong trọn một số story, task must trước, khớp việc develop lên main hằng ngày.
+description: PM đề xuất thứ tự làm task theo đợt, mỗi đợt xong trọn một số story, task must trước, khớp việc develop lên main hằng tuần.
 kind: llm
 inputs:
 - name: tasks
