@@ -64,7 +64,7 @@ Agent SDK làm được: vòng tool, sub-agent song song, giới hạn độ sâ
 ## 4. Dynamic agent và agent team
 
 - **Dynamic agent:** engine tạo `AgentDefinition` lúc chạy từ `agents/*.yaml` và skill, không viết cứng. Mọi dự án dùng chung bộ agent và skill; muốn đổi model, rule, thêm skill thì sửa YAML một lần cho mọi dự án sau. Tech Lead có thể xin thêm agent chuyên môn từ danh mục mẫu. Mọi agent sinh ra lúc chạy đều qua validator: quyền không rộng hơn mẫu, model kiểm tra khác model code.
-- **Sub-agent:** A8 chạy song song soát bảo mật và chất lượng test; A7 chia task lớn theo AC; A9 mỗi test case một runner; A1 và A2 debate. Giới hạn đề xuất: 1 tầng sub-agent, 5 chạy cùng lúc, có ngân sách tiền mỗi task.
+- **Sub-agent:** A8 soát bảo mật và chất lượng test ngay trong một lượt review; A7 chia task lớn theo AC; A9 mỗi test case một runner; A1 và A2 debate. Giới hạn đề xuất: 1 tầng sub-agent, 5 chạy cùng lúc, có ngân sách tiền mỗi task.
 - **Agent team:** [agent teams của Claude Code](https://code.claude.com/docs/en/agent-teams) đang là thử nghiệm và chỉ chạy trong phiên Claude Code tương tác, không chạy qua Agent SDK hay headless, nên không dùng làm engine trên server. Squad làm "team" theo cùng mô hình nhưng tự quản:
 
 | Agent team của Claude Code | Squad |
@@ -88,7 +88,7 @@ Issue #12 "[TASK-003] Tính thuế theo bậc". Dev An, reviewer Chi, Lead Lan, 
 
 **Thứ hai 11:00**
 
-5. [SDK] A4 thêm case hồi quy; A6 viết test, test đỏ; A7 code tới khi xanh, tự soát diff; A8 soát bảo mật, chất lượng test, AI review PASSED.
+5. [SDK] A4 thêm case hồi quy; A6 viết test, test đỏ; A7 code tới khi xanh; A8 một lượt AI review (gồm bảo mật, chất lượng test) PASSED.
 6. [Worker] W2 mở MR vào `develop`, assign An, add Chi làm reviewer.
 7. [Hội đồng] `debate_code`: Review Agent chỉ ra một chỗ làm tròn sai (blocker), Dev Agent nhận; Moderator revise. [SDK] A7 tự sửa, push cùng MR. Vòng 2 consensus. H6 tự qua. [Worker] W2 kéo `develop` mới nhất vào branch (chưa merge), assign Bình, label "Need test".
 

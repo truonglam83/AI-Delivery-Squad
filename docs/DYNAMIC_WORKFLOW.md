@@ -70,7 +70,7 @@ Engine áp luật này lên kết luận của trọng tài (LLM không tự quy
 
 | Luật | Mặc định | Ý nghĩa |
 |---|---|---|
-| `debate_max_rounds` | 3 | Hết số vòng mà còn điểm chặn thì gọi người |
+| `debate_max_rounds` | 2 | Hết số vòng mà còn điểm chặn thì gọi người |
 | `min_confidence` | 0.7 | Trọng tài đồng thuận nhưng tin cậy thấp hơn thì gọi người |
 | `escalate_risk` | `[high]` | Rủi ro ở mức này (tiền, bảo mật, dữ liệu, migration) luôn cần người |
 | `escalate_on_dissent` | true | Còn agent phản đối ở vòng cuối thì gọi người |
@@ -102,9 +102,9 @@ Khi người góp ý ở cổng (Change request), debate mở **lượt mới**:
 |---|---|---|---|
 | 1 | Test case dạng spec | A4 | |
 | 2 | Đề xuất hướng xử lý | A5 | |
-| 3 | **Hội đồng hướng xử lý**: Tech Lead, QA, Review (khi impact cao), Solution bảo vệ | debate | |
+| 3 | **Hội đồng hướng xử lý**: Tech Lead, QA, Solution bảo vệ; Review dự bị | debate | |
 | 4 | H4 (escalation) | Lead | Chỉ khi hội đồng gọi |
-| 5 | Case hồi quy, viết test trước, code, self-review, soát bảo mật và chất lượng test, AI review | A4, A6, A7, A8 | |
+| 5 | Case hồi quy, viết test trước, code, **một lượt** AI review (gồm bảo mật và chất lượng test) | A4, A6, A7, A8 | |
 | 6 | Kéo develop mới nhất vào branch (xung đột thì Dev Agent tự gộp), mở hoặc cập nhật MR | W2 | |
 | 7 | **Hội đồng code review**: Tech Lead, Review, QA dự bị, Dev bảo vệ; revise thì Dev Agent tự sửa và push lên cùng MR | debate | |
 | 8 | H6 (escalation) | Reviewer | Chỉ khi hội đồng gọi |

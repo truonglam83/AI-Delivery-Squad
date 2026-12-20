@@ -77,26 +77,26 @@ def test_project_happy_path_runs_without_humans_and_spawns_tasks(eng):
 
 
 def test_debate_escalates_to_human_after_max_rounds(eng):
-    """Agent giả luôn phản đối: hết 3 vòng thì luật dự án gọi người chốt ở H1, kèm lý do."""
+    """Agent giả luôn phản đối: hết 2 vòng (debate_max_rounds) thì luật dự án gọi người chốt ở H1, kèm lý do."""
     view = eng.start("project", {"project": PROJECT, "source": SOURCE}, runner="fake")
     rounds = _debates(view, "debate_requirements")
-    assert [r["outcome"] for r in rounds] == ["revise", "revise", "escalate"]
-    assert rounds[-1]["judge_outcome"] == "revise" and "3 vòng" in rounds[-1]["reasons"][0]
-    assert _nodes(view, "skill").count("ba_revise") == 2
+    assert [r["outcome"] for r in rounds] == ["revise", "escalate"]
+    assert rounds[-1]["judge_outcome"] == "revise" and "2 vòng" in rounds[-1]["reasons"][0]
+    assert _nodes(view, "skill").count("ba_revise") == 1
     w = view.waiting
     assert w["gate"] == "g1_requirements" and w["mode"] == "escalation"
     assert w["escalation"] and "requirements_debate" in w["shows"]
     v = eng.data(view.run_id)["requirements_debate"]
-    assert v["outcome"] == "escalate" and len(v["rounds"]) == 3 and v["unresolved"]
+    assert v["outcome"] == "escalate" and len(v["rounds"]) == 2 and v["unresolved"]
 
 
 def test_human_feedback_starts_new_debate_cycle(eng):
     view = eng.start("project", {"project": PROJECT, "source": SOURCE}, runner="fake")
     view = eng.decide(view.run_id, "change_request", actor="mai", comment="Bổ sung AC cho thu nhập bằng 0")
     v = eng.data(view.run_id)["requirements_debate"]
-    assert v["rounds"][3]["cycle"] == 2 and v["rounds"][3]["feedback_at"]  # vòng mới nghe góp ý của người
-    assert view.waiting["gate"] == "g1_requirements"  # lượt 2 cũng hết 3 vòng
-    assert len(v["rounds"]) == 6
+    assert v["rounds"][2]["cycle"] == 2 and v["rounds"][2]["feedback_at"]  # vòng mới nghe góp ý của người
+    assert view.waiting["gate"] == "g1_requirements"  # lượt 2 cũng hết 2 vòng
+    assert len(v["rounds"]) == 4
 
 
 def test_policy_low_confidence_escalates_even_when_judge_agrees(eng):
@@ -156,7 +156,9 @@ def test_panel_changes_with_data_and_judge_invites(eng):
     task = eng.spawn_children(view.run_id)[0]
     starts = {t["node"]: t for t in task.trace if t.get("event") == "debate_start"}
     impact = eng.data(task.run_id)["solution"]["impact"]
-    assert ("reviewer" in starts["debate_solution"]["panel"]) == (impact == "high")
+    # hội đồng tối đa 3 agent chính: Review Agent là dự bị, trọng tài mời khi thấy rủi ro bảo mật
+    assert "reviewer" not in starts["debate_solution"]["panel"] and "reviewer" in starts["debate_solution"]["reserve"]
+    assert all(len(t["panel"]) <= 3 for t in starts.values())
     assert starts["debate_test"]["panel"] == ["qa_runner"]  # test pass: dev và QA Designer không cần vào
     assert "qa_designer" in starts["debate_code"]["reserve"]
 

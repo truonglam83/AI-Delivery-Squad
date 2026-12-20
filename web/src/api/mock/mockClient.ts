@@ -165,24 +165,6 @@ const SCRIPTS: Record<string, NodeScript> = {
       },
     ],
   },
-  self_review: {
-    durationMs: 1500,
-    tokens: 2100,
-    logs: () => ['Dev Agent tự đọc lại diff', 'Dọn 1 import thừa'],
-    summary: () => 'Tự review: sửa 1 lỗi nhỏ',
-  },
-  review_security: {
-    durationMs: 1500,
-    tokens: 2400,
-    logs: () => ['Kiểm tra phân quyền, dữ liệu nhạy cảm, SQL injection'],
-    summary: () => 'Không có lỗ hổng',
-  },
-  review_tests: {
-    durationMs: 1500,
-    tokens: 2200,
-    logs: () => ['Đối chiếu test với AC và test case'],
-    summary: () => 'Test phủ đủ AC',
-  },
   open_pr: {
     durationMs: 1500,
     logs: (i, _r, p) => [
@@ -315,7 +297,7 @@ const iso = (t: number) => new Date(t).toISOString()
 const node = (id: string) => TASK_WORKFLOW.nodes.find((x) => x.id === id)
 const nodeLabel = (id: string) => node(id)?.label ?? id
 const TEST_CHAIN = ['tester_run', 'run_tests', 'verify_fixes', 'check_before_debate', 'debate_test', 'g4_test_signoff', 'export_report', 'build_evidence', 'g_evidence', 'check_before_merge', 'merge', 'close', 'done']
-const FIX_CHAIN = ['implement', 'self_review', 'review_security', 'review_tests', 'review_ai', 'sync_pr', 'open_pr', 'debate_code', 'g3_peer_review']
+const FIX_CHAIN = ['implement', 'review_ai', 'sync_pr', 'open_pr', 'debate_code', 'g3_peer_review']
 const DEV_CHAIN = ['dev_run', 'propose_solution', 'debate_solution', 'g_solution_review', 'design_regression', 'write_tests', ...FIX_CHAIN, 'sync_for_test', ...TEST_CHAIN]
 /** Câu hỏi agent đưa cho người khi dừng ở cổng (khối "Agent cần bạn chốt"), theo cổng. */
 function confirmFor(gate: string, i: Issue, note: string, webBase?: string): ConfirmInfo {
@@ -810,12 +792,6 @@ class MockEngine implements ProjectApi {
       case 'write_tests':
         return 'implement'
       case 'implement':
-        return 'self_review'
-      case 'self_review':
-        return 'review_security'
-      case 'review_security':
-        return 'review_tests'
-      case 'review_tests':
         return 'review_ai'
       case 'review_ai':
         return 'sync_pr'

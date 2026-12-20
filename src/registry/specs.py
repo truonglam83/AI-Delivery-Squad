@@ -104,6 +104,8 @@ class SkillSpec(Spec):
     definition_of_done: list[str] = Field(min_length=1)
     failure: FailurePolicy
     implementation: Optional[str] = Field(default=None, description="module:function cho skill deterministic")
+    model: Optional[Literal["light", "analysis", "worker"]] = Field(
+        default=None, description="Ghi đè tầng model của agent cho riêng skill này (vd light: soạn nháp review, soạn bug)")
 
     @model_validator(mode="after")
     def _shape(self) -> "SkillSpec":
@@ -114,6 +116,8 @@ class SkillSpec(Spec):
             raise ValueError("inputs bị trùng tên")
         if self.kind == "deterministic" and not self.implementation:
             raise ValueError("skill deterministic cần implementation")
+        if self.kind == "deterministic" and self.model:
+            raise ValueError("skill deterministic không dùng LLM, không khai model")
         if self.kind == "llm" and self.implementation:
             raise ValueError("skill llm không có implementation (engine gọi LLM)")
         if not any(c.method == "schema" for c in self.checks):
@@ -129,9 +133,9 @@ class AgentSpec(Spec):
     name: str
     kind: Literal["ai", "worker"]
     persona: str = Field(min_length=10)
-    model: Literal["reasoning", "worker", "verifier", "none"] = Field(
-        description="reasoning: model suy luận mạnh; worker: model thực thi; verifier: model KHÁC họ với "
-                    "worker để kiểm tra độc lập; none: worker không dùng LLM")
+    model: Literal["reasoning", "analysis", "worker", "verifier", "light", "none"] = Field(
+        description="reasoning: model suy luận mạnh (thiết kế); analysis: phân tích yêu cầu (PM, BA); worker: model thực thi; "
+                    "verifier: model KHÁC họ với worker để kiểm tra độc lập; light: model rẻ cho việc soạn chữ; none: worker không dùng LLM")
     access: Literal["read", "write"] = Field(description="read: chỉ được dùng tool effect=read")
     temperature: float = Field(default=0.2, ge=0, le=1)
     triggered_by: Literal["system", "pm", "ba", "lead", "dev", "tester"]

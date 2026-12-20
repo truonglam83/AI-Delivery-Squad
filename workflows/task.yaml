@@ -1,6 +1,6 @@
 id: task
 version: 2.0.0
-description: Vòng đời một issue, tự động từ đầu tới cuối - test case, đề xuất hướng xử lý, hội đồng debate hướng xử lý, viết test trước, code, sub-agent review, kéo develop mới nhất vào branch, mở MR, hội đồng debate code review, test trên branch đã bằng develop, hội đồng debate kết quả test, sửa bug trên cùng MR, Lead duyệt evidence rồi mới merge, đóng issue bằng tool. Người chỉ được gọi ở cổng escalation khi debate không tự chốt được.
+description: Vòng đời một issue, tự động từ đầu tới cuối - test case, đề xuất hướng xử lý, hội đồng debate hướng xử lý, viết test trước, code, một lượt review AI, kéo develop mới nhất vào branch, mở MR, hội đồng debate code review, test trên branch đã bằng develop, hội đồng debate kết quả test, sửa bug trên cùng MR, Lead duyệt evidence rồi mới merge, đóng issue bằng tool. Người chỉ được gọi ở cổng escalation khi debate không tự chốt được.
 scope: issue
 state:
   project: ProjectConfig
@@ -29,9 +29,6 @@ state:
   escalation: GateDecision
   closed: CloseResult
   root_causes: RootCauseReport
-  self_review: SelfReviewResult
-  security: SecurityReview
-  test_quality: TestQualityReview
   bug_reports: BugReportSet
   bug_fix: BugFixVerification
   evidence: EvidencePack
@@ -78,7 +75,7 @@ nodes:
     panel:
       - {agent: tech_lead, lens: "Kiến trúc: đúng thiết kế, đơn giản nhất, không đụng file thừa, rủi ro đã nêu đủ"}
       - {agent: qa_designer, lens: "Test: test case phủ đủ AC, hướng xử lý test được bằng các case đó"}
-      - {agent: reviewer, lens: "Bảo mật và dữ liệu: phân quyền, dữ liệu nhạy cảm, migration", when: {state: solution, field: impact, values: [high]}}
+      - {agent: reviewer, lens: "Bảo mật và dữ liệu: phân quyền, dữ liệu nhạy cảm, migration", reserve: true}
       - {agent: solution, lens: "Bảo vệ hướng xử lý: nhận điểm đúng, bác điểm sai bằng code hiện có"}
     judge: moderator
     feedback: solution_decision
@@ -145,47 +142,20 @@ nodes:
       debate: code_debate
     writes: implementation
     sets_status: in_progress
-    next: self_review
+    next: review_ai
     max_visits: 4
     on_max_visits: escalate
 
-  # Dev Agent tự soát diff (bỏ log debug, code chết) trước khi sub-agent A8 review
-  - id: self_review
-    type: skill
-    agent: dev
-    skill: self-review
-    bind: {task: task, implementation: implementation}
-    writes: self_review
-    next: review_security
-
-  # Sub-agent của A8: soát bảo mật và chất lượng test, kết quả gộp vào review_ai
-  - id: review_security
-    type: skill
-    agent: reviewer
-    skill: review-security
-    bind: {task: task, implementation: implementation}
-    writes: security
-    independent_of: [implement, self_review]
-    next: review_tests
-
-  - id: review_tests
-    type: skill
-    agent: reviewer
-    skill: review-test-quality
-    bind: {task: task, test_suite: test_suite, test_code: test_code}
-    writes: test_quality
-    independent_of: [write_tests]
-    next: review_ai
-
-  # Sub-agent A8 tự check trước khi tạo MR (độc lập với Dev Agent); chưa đạt thì Dev Agent sửa tiếp
+  # Một lượt review AI duy nhất trước khi tạo MR (độc lập với Dev Agent), gồm cả bảo mật và chất lượng test;
+  # chưa đạt thì Dev Agent sửa tiếp. Sau đó chỉ còn hội đồng debate code và reviewer người (H6).
   - id: review_ai
     post_to: issue
     type: skill
     agent: reviewer
     skill: review-pull-request
-    bind: {task: task, spec: spec, test_suite: test_suite, implementation: implementation, security: security, test_quality: test_quality}
+    bind: {task: task, spec: spec, test_suite: test_suite, implementation: implementation}
     writes: review
-    independent_of: [implement, self_review, write_tests]
+    independent_of: [implement, write_tests]
     route:
       field: status
       cases: {PASSED: sync_pr, FAILED: implement}
@@ -221,7 +191,7 @@ nodes:
   - id: debate_code
     post_to: pull_request
     type: debate
-    subject: [task, solution, implementation, review, security, test_quality, pull_request]
+    subject: [task, solution, implementation, review, pull_request]
     question: "MR có làm đúng task theo hướng đã chốt, test pass, đúng nghiệp vụ, an toàn, dễ bảo trì để chuyển sang test chưa? (Merge vào develop chỉ sau khi Lead duyệt evidence ở H11.)"
     panel:
       - {agent: tech_lead, lens: "Đúng hướng xử lý đã chốt, kiến trúc, dễ bảo trì"}

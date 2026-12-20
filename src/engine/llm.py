@@ -95,10 +95,11 @@ class ClaudeSkillRunner:
         self.client = client
         self.last_usage = Usage()
 
-    def tier(self, agent: AgentSpec) -> dict:
-        t = self.cfg["tiers"].get(agent.model)
+    def tier(self, agent: AgentSpec, skill: SkillSpec | None = None) -> dict:
+        name = (skill.model if skill is not None and skill.model else None) or agent.model
+        t = self.cfg["tiers"].get(name)
         if not t:
-            raise SkillFailed(f"Agent {agent.id} có model={agent.model}, không có trong config/models.yaml")
+            raise SkillFailed(f"Agent {agent.id} (skill {getattr(skill, 'id', '')}) có model={name}, không có trong config/models.yaml")
         return t
 
     def _call(self, model: str, effort: str, system: list, messages: list) -> tuple[str, object]:
@@ -121,7 +122,7 @@ class ClaudeSkillRunner:
     def run(self, agent: AgentSpec, skill: SkillSpec, inputs: dict, feedback: list[str] | None = None) -> BaseModel:
         if skill.kind != "llm":
             raise SkillFailed(f"{skill.id} là skill deterministic, cần worker, không gọi LLM")
-        t = self.tier(agent)
+        t = self.tier(agent, skill)
         model_cls = contract(skill.output.contract)
         cache = self.cfg.get("cache", {})
         system = kit.system_blocks(kit.build_parts(self.reg, agent.id, skill.id),

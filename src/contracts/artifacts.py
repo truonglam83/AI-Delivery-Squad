@@ -79,7 +79,7 @@ class ProjectConfig(Contract):
     name: str = Field(min_length=1)
     repo: str = Field(pattern=r"^[\w.-]+/[\w.-]+$")
     members: list[Member] = Field(min_length=1)
-    debate_max_rounds: int = Field(default=3, ge=1, le=5)
+    debate_max_rounds: int = Field(default=2, ge=1, le=5)
     max_review_loops: int = Field(default=3, ge=1, le=10)
     max_bug_loops: int = Field(default=3, ge=1, le=10)
     plan_review_gate: bool = Field(default=True, description="(Cũ) cổng G1b nay là cổng leo thang sau debate kế hoạch; giữ để file cấu hình cũ vẫn đọc được")

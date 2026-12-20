@@ -8,7 +8,7 @@ members:
   - {login: an, role: dev}
   - {login: chi, role: dev}
   - {login: binh, role: tester}
-debate_max_rounds: 3
+debate_max_rounds: 2   # tối đa 2 vòng mỗi hội đồng (giảm chi phí)
 max_review_loops: 3
 max_bug_loops: 3
 # Flow tự động (dynamic workflow): người bấm chạy một lần, hội đồng agent tự debate và tự chốt.

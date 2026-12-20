@@ -72,14 +72,14 @@ def test_request_uses_tier_model_cached_system_and_counts_cost(eng):
     project = eng.reg  # unused
     r, out = _run_skill(eng, fake, "analyze-scope", "pm", {"documents": docs})
     kw = fake.calls[0]
-    assert kw["model"] == "claude-opus-5-5" and kw["output_config"] == {"effort": "high"}
+    assert kw["model"] == "claude-sonnet-5-5" and kw["output_config"] == {"effort": "high"}  # PM dùng tầng analysis (Sonnet)
     # Khối rules (dùng chung nhiều skill) cache 1h, khối skill cache 5m, khối vai trò đứng cuối không cache
     assert [b.get("cache_control") for b in kw["system"]] == [
         {"type": "ephemeral", "ttl": "1h"}, {"type": "ephemeral"}, None]
     assert kw["system"][0]["text"].startswith("# Quy chuẩn: pm_rules") and kw["system"][2]["text"].startswith("# Vai trò")
     assert "documents" in kw["messages"][0]["content"]
     assert type(out).__name__ == "ScopeAnalysis"
-    assert r.last_usage.calls == 1 and r.last_usage.cost_usd == pytest.approx((1000 * 4 + 500 * 20) / 1e6)
+    assert r.last_usage.calls == 1 and r.last_usage.cost_usd == pytest.approx((1000 * 2 + 500 * 10) / 1e6)  # giá Sonnet
 
 
 def test_invalid_json_is_repaired(eng):
@@ -147,3 +147,18 @@ def test_estimate_offline_and_with_count_tokens_api(eng):
     rows = estimate(eng.reg, "task", client=api)
     assert all(r.input_tokens == 1234 and r.counted == "api" for r in rows)
     assert {r.node for r in rows} >= {"propose_solution", "implement", "review_ai"}
+
+
+def test_light_skill_uses_haiku_even_for_opus_agent(eng):
+    """Skill soạn chữ khai model: light thì chạy Haiku, dù agent (Reviewer) ở tầng verifier (Opus)."""
+    from src.engine.llm import load_model_config
+
+    cfg = load_model_config()
+    assert eng.reg.skills["draft-gate-review"].model == "light" and eng.reg.agents["reviewer"].model == "verifier"
+    assert cfg["tiers"]["light"]["model"] == "claude-haiku-5-5" and cfg["tiers"]["verifier"]["model"] == "claude-opus-5-5"
+    from src.engine.llm import ClaudeSkillRunner
+
+    r = ClaudeSkillRunner(eng.reg, client=object())
+    assert r.tier(eng.reg.agents["reviewer"], eng.reg.skills["draft-gate-review"])["model"] == "claude-haiku-5-5"
+    assert r.tier(eng.reg.agents["reviewer"], eng.reg.skills["review-pull-request"])["model"] == "claude-opus-5-5"
+    assert r.tier(eng.reg.agents["tech_lead"])["model"] == "claude-opus-5-5" and r.tier(eng.reg.agents["ba"])["model"] == "claude-sonnet-5-5"

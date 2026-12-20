@@ -104,7 +104,7 @@ class AgentSdkRunner:
         self.last_usage = Usage()
 
     def _options(self, agent, skill, worktree: Path):
-        tier = self.cfg["tiers"][agent.model]
+        tier = self.cfg["tiers"][skill.model or agent.model]
         extra = {"env": {**os.environ, **(self.github_env or {}), **self.kg_env}} if self.github_env or self.kg_env else {}
         kw = dict(self.options_fn(agent.id, worktree, docs_dir=self.docs_dir, test_command=self.test_command,
                                   audit_log=ROOT / "logs" / "mcp_audit.jsonl", **extra))
@@ -151,7 +151,7 @@ class AgentSdkRunner:
         if feedback:
             prompt += "\n\n# Lần trước bị check chặn, sửa các lỗi sau\n" + "\n".join(f"- {f}" for f in feedback)
         res = asyncio.run(self._run(prompt, self._options(agent, skill, worktree)))
-        tier = self.cfg["tiers"][agent.model]
+        tier = self.cfg["tiers"][skill.model or agent.model]
         self.last_usage = Usage(model=tier["model"], calls=1, cost_usd=float(getattr(res, "total_cost_usd", 0) or 0))
         u = getattr(res, "usage", None) or {}
         self.last_usage.input_tokens = int(u.get("input_tokens", 0) or 0)

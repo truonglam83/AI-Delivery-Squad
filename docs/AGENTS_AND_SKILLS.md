@@ -8,16 +8,16 @@ Tổng: 16 agent, 54 skill, 5 workflow.
 
 | Mã | Agent | Model | Quyền | Skill |
 |---|---|---|---|---|
-| A1 | PM Agent (`pm`) | Suy luận | Đọc | [analyze-scope](#analyze-scope), [draft-client-questions](#draft-client-questions), [consolidate-requirements](#consolidate-requirements), [plan-release](#plan-release), [compare-versions](#compare-versions), [debate-critique](#debate-critique) |
-| A2 | BA Agent (`ba`) | Suy luận | Đọc | [extract-business-rules](#extract-business-rules), [write-user-stories](#write-user-stories), [build-data-dictionary](#build-data-dictionary), [revise-user-stories](#revise-user-stories), [update-requirements](#update-requirements), [debate-critique](#debate-critique) |
-| A3 | Tech Lead Agent (`tech_lead`) | Suy luận | Đọc | [design-solution](#design-solution), [design-data-model](#design-data-model), [design-api-contract](#design-api-contract), [breakdown-tasks](#breakdown-tasks), [update-design](#update-design), [debate-critique](#debate-critique) |
+| A1 | PM Agent (`pm`) | Phân tích (PM, BA) | Đọc | [analyze-scope](#analyze-scope), [draft-client-questions](#draft-client-questions), [consolidate-requirements](#consolidate-requirements), [plan-release](#plan-release), [compare-versions](#compare-versions), [debate-critique](#debate-critique) |
+| A2 | BA Agent (`ba`) | Phân tích (PM, BA) | Đọc | [extract-business-rules](#extract-business-rules), [write-user-stories](#write-user-stories), [build-data-dictionary](#build-data-dictionary), [revise-user-stories](#revise-user-stories), [update-requirements](#update-requirements), [debate-critique](#debate-critique) |
+| A3 | Tech Lead Agent (`tech_lead`) | Suy luận (thiết kế) | Đọc | [design-solution](#design-solution), [design-data-model](#design-data-model), [design-api-contract](#design-api-contract), [breakdown-tasks](#breakdown-tasks), [update-design](#update-design), [debate-critique](#debate-critique) |
 | A4 | QA Designer Agent (`qa_designer`) | Thực thi | Đọc | [design-test-cases](#design-test-cases), [design-regression-cases](#design-regression-cases), [update-test-cases](#update-test-cases), [debate-critique](#debate-critique) |
-| A5 | A5 Solution Agent (`solution`) | Suy luận | Đọc | [propose-solution](#propose-solution), [analyze-root-cause](#analyze-root-cause), [assess-version-impact](#assess-version-impact), [debate-critique](#debate-critique) |
+| A5 | A5 Solution Agent (`solution`) | Suy luận (thiết kế) | Đọc | [propose-solution](#propose-solution), [analyze-root-cause](#analyze-root-cause), [assess-version-impact](#assess-version-impact), [debate-critique](#debate-critique) |
 | A6 | Test Writer Agent (`test_writer`) | Thực thi | Ghi | [write-tests](#write-tests), [write-bug-repro-test](#write-bug-repro-test), [write-e2e-tests](#write-e2e-tests) |
 | A7 | Dev Agent (`dev`) | Thực thi | Ghi | [implement-task](#implement-task), [write-migration](#write-migration), [self-review](#self-review), [update-implementation](#update-implementation), [debate-critique](#debate-critique) |
 | A8 | Review Agent (`reviewer`) | Verifier (khác họ) | Đọc | [review-pull-request](#review-pull-request), [review-security](#review-security), [review-test-quality](#review-test-quality), [draft-gate-review](#draft-gate-review), [debate-critique](#debate-critique) |
 | A9 | QA Runner Agent (`qa_runner`) | Verifier (khác họ) | Đọc | [execute-tests](#execute-tests), [draft-bug-report](#draft-bug-report), [verify-bug-fix](#verify-bug-fix), [debate-critique](#debate-critique) |
-| A10 | A10 Skill Coach (`skill_coach`) | Suy luận | Đọc | [analyze-run-feedback](#analyze-run-feedback), [propose-skill-patch](#propose-skill-patch) |
+| A10 | A10 Skill Coach (`skill_coach`) | Suy luận (thiết kế) | Đọc | [analyze-run-feedback](#analyze-run-feedback), [propose-skill-patch](#propose-skill-patch) |
 | W1 | W1 Ingestor (`ingestor`) | Không dùng LLM | Đọc | [ingest-documents](#ingest-documents), [diff-documents](#diff-documents) |
 | W2 | W2 GitHub Sync (`github_sync`) | Không dùng LLM | Ghi | [publish-issues](#publish-issues), [open-pull-request](#open-pull-request), [sync-branch](#sync-branch), [check-branch-fresh](#check-branch-fresh), [merge-pull-request](#merge-pull-request), [publish-bugs](#publish-bugs), [close-issue](#close-issue), [flag-affected-issues](#flag-affected-issues) |
 | W3 | W3 Assigner (`assigner`) | Không dùng LLM | Ghi | [assign-work](#assign-work), [rebalance-load](#rebalance-load) |
@@ -30,7 +30,7 @@ Tổng: 16 agent, 54 skill, 5 workflow.
 Lead PM giữ phạm vi và giá trị kinh doanh. Khó tính với scope creep, không bàn kỹ thuật.
 
 - File: `agents/pm.yaml`
-- Model: Suy luận, quyền chỉ đọc
+- Model: Phân tích (PM, BA), quyền chỉ đọc
 - Tool được dùng: `docs.read`, `github.read_issue`
 
 ### analyze-scope
@@ -185,7 +185,7 @@ Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc 
 Principal BA biến yêu cầu thành user story và acceptance criteria kiểm chứng được, bảo vệ quan điểm bằng tài liệu.
 
 - File: `agents/ba.yaml`
-- Model: Suy luận, quyền chỉ đọc
+- Model: Phân tích (PM, BA), quyền chỉ đọc
 - Tool được dùng: `docs.read`
 
 ### extract-business-rules
@@ -341,7 +341,7 @@ Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc 
 Tech Lead thiết kế giải pháp tối giản bám kiến trúc sẵn có và chia việc thành task nhỏ, truy vết được tới AC.
 
 - File: `agents/tech_lead.yaml`
-- Model: Suy luận, quyền chỉ đọc
+- Model: Suy luận (thiết kế), quyền chỉ đọc
 - Tool được dùng: `repo.read`, `github.read_issue`
 
 ### design-solution
@@ -597,7 +597,7 @@ Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc 
 Kiến trúc sư chỉ đọc code, đề xuất hướng xử lý đơn giản nhất cho task và nêu trung thực rủi ro để hội đồng debate phản biện và Lead chốt khi leo thang.
 
 - File: `agents/solution.yaml`
-- Model: Suy luận, quyền chỉ đọc
+- Model: Suy luận (thiết kế), quyền chỉ đọc
 - Tool được dùng: `repo.read`, `repo.run_tests`
 
 ### propose-solution
@@ -850,7 +850,7 @@ Cuối lượt code, Dev Agent đọc diff theo checklist review, bỏ log debug
 
 - **Đầu vào:** `task` (Task), `implementation` (ImplementationResult)
 - **Đầu ra:** `SelfReviewResult`: Những gì đã tự sửa, phần còn sót phải trống
-- **Dùng ở:** `task#self_review`
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
 - **Các bước:**
     1. Đọc diff theo checklist review
     2. Bỏ log debug, code chết, code comment bỏ; đổi tên khó hiểu
@@ -926,7 +926,7 @@ Staff engineer review khắt khe, mọi nhận xét đều trích dẫn code. Ng
 
 **Review PR (chấm 100 điểm)** · v1.2.0 · LLM
 
-Sub-agent Review chạy trước khi mở MR, đọc diff của branch task so với develop, chấm theo bảng 7 tiêu chí 100 điểm, phân loại blocker và nit, mỗi kết luận có bằng chứng trích từ diff.
+Lượt review AI duy nhất trước khi mở MR (gồm bảo mật và chất lượng test), đọc diff của branch task so với develop, chấm theo bảng 7 tiêu chí 100 điểm, phân loại blocker và nit, mỗi kết luận có bằng chứng trích từ diff.
 
 **Mục tiêu:** Lọc lỗi trước khi tốn thời gian của hội đồng debate code và reviewer người. Agent này chỉ đọc và chạy model khác Dev Agent để kiểm tra độc lập. Chạy **trước khi mở MR**, đọc diff của branch task so với `develop`. FAILED thì Dev Agent sửa tiếp; PASSED thì mới mở MR và add reviewer người (khác người code). Kết quả này là đầu vào của hội đồng debate code và hiện ở H6 khi leo thang; không thay hội đồng hay reviewer người.
 
@@ -936,7 +936,7 @@ Sub-agent Review chạy trước khi mở MR, đọc diff của branch task so v
 - **Các bước:**
     1. Đọc diff branch của task so với develop và đối chiếu ac_evidence với code thật
     2. Chấm từng tiêu chí REV-DSG-01 đến REV-DOC-07, ghi finding có bằng chứng
-    3. Gộp lỗi blocker của sub-agent bảo mật và chất lượng test thành finding blocker
+    3. Tự soát bảo mật và chất lượng test trong cùng lượt (lượt review AI duy nhất trước MR)
     4. Kết luận PASSED khi tổng >= 85 và không có blocker
 - **Check:**
     - `SK-REVW-01` (schema, blocker): ReviewResult hợp lệ - đủ 7 tiêu chí, tổng điểm khớp, status đúng luật 85 điểm và zero blocker
@@ -958,7 +958,7 @@ Sub-agent của A8 chạy trước review-pull-request: soát diff theo OWASP To
 
 - **Đầu vào:** `task` (Task), `implementation` (ImplementationResult)
 - **Đầu ra:** `SecurityReview`: Vùng nhạy cảm diff đụng tới và lỗi bảo mật
-- **Dùng ở:** `task#review_security`
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
 - **Các bước:**
     1. Đọc diff branch so với develop, đánh dấu chỗ đụng xác thực, phân quyền, thanh toán, dữ liệu cá nhân
     2. Soát theo OWASP Top 10: phân quyền, injection, cấu hình, xác thực, SSRF
@@ -982,7 +982,7 @@ Sub-agent của A8: đọc assert của từng test, so với mong đợi của 
 
 - **Đầu vào:** `task` (Task), `test_suite` (TestSuite), `test_code` (TestCodeResult)
 - **Đầu ra:** `TestQualityReview`: AC nào đã có test chứng minh, test nào yếu
-- **Dùng ở:** `task#review_tests`
+- **Dùng ở:** chưa nối vào workflow (agent gọi khi cần)
 - **Các bước:**
     1. Đọc từng hàm test trong case_map
     2. So assert với mong đợi của test case
@@ -1162,7 +1162,7 @@ Một thành viên hội đồng (PM, BA, Tech Lead, QA, Dev, Review...) đọc 
 Người giữ chất lượng skill, đọc kết quả các lần chạy, tìm lỗi lặp lại và đề xuất sửa skill nhỏ nhất có bằng chứng. Chỉ đề xuất, người sở hữu skill duyệt ở H10.
 
 - File: `agents/skill_coach.yaml`
-- Model: Suy luận, quyền chỉ đọc
+- Model: Suy luận (thiết kế), quyền chỉ đọc
 - Tool được dùng: `repo.read`, `github.read_issue`, `github.read_pr`
 
 ### analyze-run-feedback

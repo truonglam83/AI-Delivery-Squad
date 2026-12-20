@@ -85,9 +85,9 @@ Lead duyệt evidence nhiều task một lượt; PM Overview đo hiệu quả t
 | 1 | Viết test case từ AC | A4 QA Designer | Todo | |
 | 2 | H3 · Task tự chạy (`manual_task_start: true` để dev bấm Run như cũ) ● kiểm version | engine | | Không |
 | 3 | Đề xuất hướng xử lý: cách làm, file đụng tới, rủi ro (chỉ đọc code) | A5 Solution Agent | In progress | |
-| 4 | **Hội đồng hướng xử lý**: Tech Lead, QA Designer, Review (chỉ khi impact cao), Solution bảo vệ | debate | | |
+| 4 | **Hội đồng hướng xử lý**: Tech Lead, QA Designer, Solution bảo vệ; Review Agent dự bị (trọng tài mời khi thấy rủi ro bảo mật) | debate | | |
 | 5 | H4 · Lead chốt hướng xử lý ● kiểm version | escalation | | Chỉ khi hội đồng gọi |
-| 6 | Case hồi quy, viết test tự động (phải fail trước), code tới khi pass (không sửa test), self-review, soát bảo mật và chất lượng test, AI review | A4, A6, A7, A8 | | |
+| 6 | Case hồi quy, viết test tự động (phải fail trước), code tới khi pass (không sửa test), **một lượt** AI review (gồm bảo mật và chất lượng test) | A4, A6, A7, A8 | | |
 | 7 | Kéo `develop` mới nhất vào branch (xung đột thì A7 tự gộp), mở hoặc cập nhật MR (`Refs #issue`), assign dev, add reviewer khác người code | W2 GitHub Sync | In review | |
 | 8 | **Hội đồng code review**: Tech Lead, Review Agent, QA dự bị, Dev Agent bảo vệ. Revise thì A7 tự sửa và push lên cùng MR | debate | | |
 | 9 | H6 · Reviewer chốt MR ● kiểm version | escalation | | Chỉ khi hội đồng gọi |

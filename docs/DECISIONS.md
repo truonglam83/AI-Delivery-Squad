@@ -119,3 +119,10 @@ Quyết định này thắng mục 7 và mọi chỗ nói "merge sau H6" hay "bu
 4. Tom nói cả "develop" và "main": nhánh gốc là `ADS_BASE_BRANCH` (mặc định `develop`), vì task tách từ develop và MR vào develop; main chỉ nhận release từ develop.
 5. Vì task chưa merge lúc test, bug sửa **trên cùng MR** của task. Task đã merge từ flow cũ thì vẫn mở MR mới cho bug.
 6. Trạng thái thêm chuyển `testing → in_review` (branch tụt develop: cập nhật MR, review và test lại).
+
+## 12. Giảm chi phí cho tài khoản 100 USD (20/12/2026)
+
+1. Skill soạn chữ chạy **Claude Haiku** (tầng `light`, khai `model: light` trong `skill.yaml`, ghi đè tầng của agent): `draft-gate-review` (nháp review ở cổng), `draft-bug-report` (soạn bug). Trọng tài debate vẫn ở tầng verifier vì quyết định đi tiếp hay gọi người.
+2. **PM và BA dùng Sonnet** (tầng `analysis`). Opus chỉ còn cho thiết kế (Tech Lead, Solution) và Verifier.
+3. **Review AI trước MR còn một lượt** (`review_ai`, tự soát luôn bảo mật và chất lượng test), bỏ `self_review`, `review_security`, `review_tests` khỏi workflow task. Sau đó là hội đồng debate code và reviewer người ở H6, Leader duyệt ở H11. Skill cũ vẫn giữ trong `skills/` nếu cần bật lại.
+4. **Hội đồng tối đa 3 agent chính**, agent thêm để dự bị (trọng tài mời khi cần). Validator chặn hội đồng quá 3 ghế chính. **Tối đa 2 vòng** (`debate_max_rounds: 2`).
