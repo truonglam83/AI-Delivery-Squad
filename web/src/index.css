@@ -415,3 +415,62 @@ label.chk { display: inline-flex; align-items: center; gap: 4px; margin-right: 1
 textarea.auto-grow { resize: none; overflow: hidden; min-height: 3.2em; line-height: 1.5; }
 .btn.warn-btn { background: var(--wait-ink); border-color: var(--wait-ink); color: #fff; }
 .badge.block { background: var(--danger); color: #fff; }
+
+/* workflow dạng chặng (WorkflowLanes) */
+.wf-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+.wf-switch button { border: 0; background: var(--surface); color: var(--text-2); font: inherit; font-size: 12px; padding: 5px 12px; cursor: pointer; }
+.wf-switch button + button { border-left: 1px solid var(--border); }
+.wf-switch button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.wl { overflow-x: auto; padding-bottom: 4px; }
+.wl-phases { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); gap: 22px; min-width: 900px; }
+.wl-phase { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.wl-phase + .wl-phase::before { content: '›'; position: absolute; left: -17px; top: -2px; font-size: 20px; line-height: 1; color: var(--pending); }
+.wl-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.wl-num { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; background: var(--muted-bg); color: var(--text-2); flex: none; }
+.wl-count { margin-left: auto; font-weight: 500; font-size: 11px; color: var(--text-2); }
+.wl-phase.s-done .wl-num { background: var(--ok); color: var(--on-accent); }
+.wl-phase.s-partial .wl-num { background: var(--ok-soft); color: var(--ok-ink); }
+.wl-phase.s-running .wl-num { background: var(--run); color: var(--on-accent); }
+.wl-phase.s-waiting .wl-num { background: var(--wait); color: var(--on-accent); }
+.wl-phase.s-failed .wl-num { background: var(--danger); color: var(--on-accent); }
+.wl-phase.s-pending .wl-name { color: var(--text-2); font-weight: 500; }
+.wl-bar { height: 3px; border-radius: 2px; background: var(--grid); overflow: hidden; }
+.wl-bar span { display: block; height: 100%; background: var(--ok); }
+.wl-list { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.wl-block { position: relative; border: 1.5px solid var(--edge); border-radius: 10px; background: var(--surface); padding: 8px 10px; outline: none; display: flex; flex-direction: column; gap: 3px; }
+.wl-list .wl-block + .wl-block::before { content: ''; position: absolute; left: 50%; top: -15.5px; height: 14px; border-left: 1.5px solid var(--edge); }
+.wl-block.kind-gate { border-style: dashed; border-radius: 6px; }
+.wl-block.kind-worker { background: var(--sunken); }
+.wl-block.kind-debate { border-color: var(--review-ink); background: var(--review-bg); }
+.wl-block.kind-end { border-radius: 999px; }
+.wl-block.s-done { border-color: var(--ok); background: var(--ok-soft); }
+.wl-list .wl-block.s-done + .wl-block::before { border-color: var(--ok); }
+.wl-block.s-running { border-color: var(--run); border-style: solid; border-width: 2px; background: var(--run-soft); animation: wl-glow 1.2s ease-in-out infinite; }
+.wl-block.s-waiting { border-color: var(--wait); border-style: solid; border-width: 2px; background: var(--wait-soft); }
+.wl-block.s-failed { border-color: var(--danger); border-style: solid; background: var(--bug-bg); }
+.wl-block.kind-debate.s-pending { background: var(--surface); }
+.wl-block.pickable { cursor: pointer; }
+.wl-block.sel { box-shadow: 0 0 0 2px var(--review-ink); }
+.wl-block:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+@keyframes wl-glow { 50% { box-shadow: 0 0 0 3px var(--run-soft); } }
+.wl-top { display: flex; align-items: center; gap: 6px; }
+.wl-label { font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
+.wl-block.s-pending .wl-label { color: var(--text-2); }
+.wl-block.s-done .wl-label { color: var(--ok-ink); }
+.wl-block.s-running .wl-label { color: var(--run-ink); }
+.wl-block.s-waiting .wl-label { color: var(--wait-ink); }
+.wl-block.kind-debate .wl-label { color: var(--review-ink); }
+.wl-dots { margin-left: auto; display: inline-flex; gap: 3px; }
+.wf-dot-html { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--pending); background: var(--surface); display: inline-block; }
+.wf-dot-html.s-done { background: var(--ok); border-color: var(--ok); }
+.wf-dot-html.s-running { background: var(--run); border-color: var(--run); }
+.wf-dot-html.s-waiting { background: var(--wait); border-color: var(--wait); }
+.wf-dot-html.s-failed { background: var(--danger); border-color: var(--danger); }
+.wl-sub { font-size: 11px; color: var(--text-2); }
+.wl-who { font-size: 11px; font-weight: 600; color: var(--wait-ink); }
+.wl-back { font-size: 10.5px; color: var(--text-2); opacity: .8; }
+.wl-tip { top: calc(100% + 6px); left: 50%; }
+.wl-tip-back { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--text-2); display: flex; flex-direction: column; gap: 2px; }
+.wl-side { display: flex; align-items: stretch; gap: 12px; margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--border); min-width: 900px; }
+.wl-side-title { font-size: 12px; font-weight: 600; color: var(--text-2); align-self: center; }
+.wl-side .wl-block { flex: 0 1 300px; }
