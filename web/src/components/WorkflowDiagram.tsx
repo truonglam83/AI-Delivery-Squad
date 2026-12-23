@@ -3,7 +3,7 @@ import type { NodeState, RunState, WorkflowDef, WorkflowNode } from '../api'
 import { TASK_GROUPS, lanesFit, type WorkflowGroup } from '../api/workflow'
 import { useTick } from '../state/hooks'
 import { stepProgress } from './common'
-import { WorkflowLanes } from './WorkflowLanes'
+import { WorkflowFlow } from './WorkflowFlow'
 
 /**
  * Vẽ sơ đồ workflow từ định nghĩa (workflows/task.yaml) và tô màu theo RunState.
@@ -42,7 +42,7 @@ type DiagramProps = {
 const VIEW_KEY = 'ads.workflowView'
 
 /**
- * Workflow task mặc định hiện dạng chặng (WorkflowLanes): gọn, chỉ có đường chính. Nút "Sơ đồ đầy đủ" mở lại
+ * Workflow task mặc định hiện dạng chặng (WorkflowFlow, React Flow): đường chính liền, đường quay lại mờ. Nút "Sơ đồ đầy đủ" mở lại
  * sơ đồ mũi tên với mọi đường quay lại. Workflow khác (flow dự án) luôn vẽ sơ đồ.
  */
 export function WorkflowDiagram(props: DiagramProps) {
@@ -56,7 +56,7 @@ export function WorkflowDiagram(props: DiagramProps) {
         <button type="button" className={view === 'lanes' ? 'on' : ''} aria-pressed={view === 'lanes'} onClick={() => pick('lanes')}>Theo chặng</button>
         <button type="button" className={view === 'graph' ? 'on' : ''} aria-pressed={view === 'graph'} onClick={() => pick('graph')}>Sơ đồ đầy đủ</button>
       </div>
-      {view === 'lanes' ? <><WorkflowLanes {...props} /><Legend lanes /></> : <WorkflowGraph {...props} />}
+      {view === 'lanes' ? <><WorkflowFlow {...props} /><Legend lanes /></> : <WorkflowGraph {...props} />}
     </div>
   )
 }
@@ -69,7 +69,7 @@ function Legend({ grouped, lanes }: { grouped?: boolean; lanes?: boolean }) {
       <span><i className="lg s-waiting" /> Chờ người</span>
       <span><i className="lg s-pending" /> Chưa tới</span>
       <span><i className="lg kind-debate" /> ⚖ Hội đồng debate</span>
-      {lanes && <span className="muted">· đọc trái sang phải, trên xuống dưới; ↩ là chỗ có thể quay lại, rê chuột vào khối để xem chi tiết</span>}
+      {lanes && <span className="muted">· nét đậm là đường chính, đỏ là nhánh bug/leo thang, nét mờ là đường quay lại; kéo để di chuyển, nút +/− để phóng to</span>}
       {grouped && <span className="muted">· mỗi chấm là một bước, rê chuột vào khối để xem, bấm khối ⚖ để đọc biên bản</span>}
     </div>
   )

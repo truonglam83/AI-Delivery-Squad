@@ -145,8 +145,8 @@ export const TASK_PHASES: WorkflowPhase[] = [
   { id: 'p_ship', label: 'Bàn giao', blocks: ['b_evidence', 'g_evidence', 'b_merge', 'b_done'] },
 ]
 export const SIDE_BLOCKS: { id: string; hint: string }[] = [
-  { id: 'b_bug', hint: 'H8 thấy bug → soạn bug, tìm gốc → quay lại Code trên cùng MR' },
-  { id: 'escalate', hint: 'Một vòng sửa lặp quá số lần → Lead quyết rồi chạy tiếp' },
+  { id: 'b_bug', hint: 'soạn bug, tìm gốc, làm lại từ đầu trên cùng MR' },
+  { id: 'escalate', hint: 'khi một vòng sửa lặp quá số lần' },
 ]
 
 /** Lanes chỉ dùng được khi mọi node của task đều nằm trong một khối có chặng. */
