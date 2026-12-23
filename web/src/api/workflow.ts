@@ -131,6 +131,32 @@ export const TASK_GROUPS: WorkflowGroup[] = [
   { id: 'b_evidence', label: 'Evidence', nodes: ['export_report', 'build_evidence'], pos: [6, 2] },
 ]
 
+/**
+ * Xếp các khối thành 5 chặng đọc từ trái sang phải, mỗi chặng đọc từ trên xuống. Chỉ vẽ đường chính (happy path);
+ * các đường quay lại (sửa, đổi hướng, tụt develop…) ghi thành chữ nhỏ "↩ về …" trên khối thay vì vẽ mũi tên.
+ * Khối trong SIDE_BLOCKS là nhánh phụ (bug, leo thang), đứng riêng dưới các chặng.
+ */
+export interface WorkflowPhase { id: string; label: string; blocks: string[] }
+export const TASK_PHASES: WorkflowPhase[] = [
+  { id: 'p_solution', label: 'Hướng xử lý', blocks: ['b_start', 'b_checkpoint', 'debate_solution', 'g_solution_review'] },
+  { id: 'p_code', label: 'Code', blocks: ['b_tests', 'b_code', 'b_review'] },
+  { id: 'p_review', label: 'Review MR', blocks: ['b_mr', 'debate_code', 'g3_peer_review'] },
+  { id: 'p_test', label: 'Test', blocks: ['b_to_test', 'b_test', 'debate_test', 'g4_test_signoff'] },
+  { id: 'p_ship', label: 'Bàn giao', blocks: ['b_evidence', 'g_evidence', 'b_merge', 'b_done'] },
+]
+export const SIDE_BLOCKS: { id: string; hint: string }[] = [
+  { id: 'b_bug', hint: 'soạn bug, tìm gốc, làm lại từ đầu trên cùng MR' },
+  { id: 'escalate', hint: 'khi một vòng sửa lặp quá số lần' },
+]
+
+/** Lanes chỉ dùng được khi mọi node của task đều nằm trong một khối có chặng. */
+export function lanesFit(def: WorkflowDef): boolean {
+  if (def.id !== 'task') return false
+  const inGroups = new Set(TASK_GROUPS.flatMap((g) => g.nodes))
+  const placed = new Set([...TASK_PHASES.flatMap((p) => p.blocks), ...SIDE_BLOCKS.map((s) => s.id)])
+  return def.nodes.every((n) => inGroups.has(n.id)) && TASK_GROUPS.every((g) => placed.has(g.id))
+}
+
 /** Model mặc định theo agent (nhóm suy luận / thực thi / verifier). Engine export sẽ ghi đè bằng field model. */
 export const AGENT_MODELS: Record<string, string> = {
   qa_designer: 'worker',

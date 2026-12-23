@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { NodeState, RunState, WorkflowDef, WorkflowNode } from '../api'
-import { TASK_GROUPS, type WorkflowGroup } from '../api/workflow'
+import { TASK_GROUPS, lanesFit, type WorkflowGroup } from '../api/workflow'
 import { useTick } from '../state/hooks'
 import { stepProgress } from './common'
+import { WorkflowFlow } from './WorkflowFlow'
 
 /**
  * Vẽ sơ đồ workflow từ định nghĩa (workflows/task.yaml) và tô màu theo RunState.
@@ -32,13 +33,50 @@ function grouping(def: WorkflowDef): WorkflowGroup[] | undefined {
 
 const OUTCOME: Record<string, string> = { consensus: 'đồng thuận', revise: 'cần sửa', escalate: 'gọi người chốt' }
 
-export function WorkflowDiagram({ def, run, names, selected, onSelect }: {
+type DiagramProps = {
   def: WorkflowDef; run?: RunState; names?: Record<string, string>
   /** Hội đồng debate đang mở biên bản; onSelect khi bấm khối ⚖. */
   selected?: string; onSelect?: (debateNodeId: string) => void
-}) {
-  const [hover, setHover] = useState<string>()
+}
+
+const VIEW_KEY = 'ads.workflowView'
+
+/**
+ * Workflow task mặc định hiện dạng chặng (WorkflowFlow, React Flow): đường chính liền, đường quay lại mờ. Nút "Sơ đồ đầy đủ" mở lại
+ * sơ đồ mũi tên với mọi đường quay lại. Workflow khác (flow dự án) luôn vẽ sơ đồ.
+ */
+export function WorkflowDiagram(props: DiagramProps) {
   useTick(1000)
+  const [view, setView] = useState<'lanes' | 'graph'>(() => (localStorage.getItem(VIEW_KEY) === 'graph' ? 'graph' : 'lanes'))
+  if (!lanesFit(props.def)) return <WorkflowGraph {...props} />
+  const pick = (v: 'lanes' | 'graph') => { setView(v); localStorage.setItem(VIEW_KEY, v) }
+  return (
+    <div>
+      <div className="wf-switch" role="group" aria-label="Kiểu hiển thị workflow">
+        <button type="button" className={view === 'lanes' ? 'on' : ''} aria-pressed={view === 'lanes'} onClick={() => pick('lanes')}>Theo chặng</button>
+        <button type="button" className={view === 'graph' ? 'on' : ''} aria-pressed={view === 'graph'} onClick={() => pick('graph')}>Sơ đồ đầy đủ</button>
+      </div>
+      {view === 'lanes' ? <><WorkflowFlow {...props} /><Legend lanes /></> : <WorkflowGraph {...props} />}
+    </div>
+  )
+}
+
+function Legend({ grouped, lanes }: { grouped?: boolean; lanes?: boolean }) {
+  return (
+    <div className="wf-legend">
+      <span><i className="lg s-done" /> Xong</span>
+      <span><i className="lg s-running" /> Agent đang chạy</span>
+      <span><i className="lg s-waiting" /> Chờ người</span>
+      <span><i className="lg s-pending" /> Chưa tới</span>
+      <span><i className="lg kind-debate" /> ⚖ Hội đồng debate</span>
+      {lanes && <span className="muted">· nét đậm là đường chính, đỏ là nhánh bug/leo thang, nét mờ là đường quay lại; kéo để di chuyển, nút +/− để phóng to</span>}
+      {grouped && <span className="muted">· mỗi chấm là một bước, rê chuột vào khối để xem, bấm khối ⚖ để đọc biên bản</span>}
+    </div>
+  )
+}
+
+function WorkflowGraph({ def, run, names, selected, onSelect }: DiagramProps) {
+  const [hover, setHover] = useState<string>()
   const byId = Object.fromEntries(def.nodes.map((n) => [n.id, n]))
   const groups = grouping(def)
   const blockOf: Record<string, string> = {}
@@ -221,14 +259,7 @@ export function WorkflowDiagram({ def, run, names, selected, onSelect }: {
         </div>
       )}
       </div>
-      <div className="wf-legend">
-        <span><i className="lg s-done" /> Xong</span>
-        <span><i className="lg s-running" /> Agent đang chạy</span>
-        <span><i className="lg s-waiting" /> Chờ người</span>
-        <span><i className="lg s-pending" /> Chưa tới</span>
-        <span><i className="lg kind-debate" /> ⚖ Hội đồng debate</span>
-        {groups && <span className="muted">· mỗi chấm là một bước, rê chuột vào khối để xem, bấm khối ⚖ để đọc biên bản</span>}
-      </div>
+      <Legend grouped={!!groups} />
     </div>
   )
 }
